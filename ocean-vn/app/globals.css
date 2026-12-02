@@ -1,26 +1,121 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+
+  /* Core Brand Palette (from OceanVN logo) */
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #000000;
+  --brand-sky: #38a9f4;
+  --brand-sky-dark: #1d92df;
+  --brand-sky-soft: #eef8ff;
+  --brand-steel: #5e85b1;
+  --brand-steel-dark: #486b94;
+  --brand-steel-soft: #f0f5fa;
+  --brand-coral: #f64e45;
+  --brand-coral-dark: #d9382f;
+  --brand-coral-soft: #fef2f2;
+
+  /* Neutral Zinc Surfaces & Text (color-neutral to keep field photos accurate) */
+  --surface: #fafafa;
+  --surface-muted: #f4f4f5;
+  --foreground-secondary: #3f3f46;
+  --foreground-muted: #52525b;
+  --foreground-subtle: #71717a;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+
+  /* Semantic / Conservation Status */
+  --status-safe: #15803d;
+  --status-safe-soft: #f0fdf4;
+  --status-warning: #b45309;
+  --status-warning-soft: #fffbeb;
+  --status-danger: #f64e45;
+  --status-danger-soft: #fef2f2;
+
+  /* Elevation Shadows */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.04);
+  --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.06), 0 12px 28px rgba(0, 0, 0, 0.06);
+  --shadow-glass: 0 8px 30px rgba(0, 0, 0, 0.08);
 }
 
 @theme inline {
+  /* Colors */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-foreground-secondary: var(--foreground-secondary);
+  --color-foreground-muted: var(--foreground-muted);
+  --color-foreground-subtle: var(--foreground-subtle);
+
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-brand-sky: var(--brand-sky);
+  --color-brand-sky-dark: var(--brand-sky-dark);
+  --color-brand-sky-soft: var(--brand-sky-soft);
+  --color-brand-steel: var(--brand-steel);
+  --color-brand-steel-dark: var(--brand-steel-dark);
+  --color-brand-steel-soft: var(--brand-steel-soft);
+  --color-brand-coral: var(--brand-coral);
+  --color-brand-coral-dark: var(--brand-coral-dark);
+  --color-brand-coral-soft: var(--brand-coral-soft);
+
+  --color-status-safe: var(--status-safe);
+  --color-status-safe-soft: var(--status-safe-soft);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-soft: var(--status-warning-soft);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-soft: var(--status-danger-soft);
+
+  /* Typography */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+
+  /* Shadows */
+  --shadow-card: var(--shadow-card);
+  --shadow-elevated: var(--shadow-elevated);
+  --shadow-glass: var(--shadow-glass);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@utility glass-panel {
+  background-color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(228, 228, 231, 0.85);
+  box-shadow: var(--shadow-glass);
+}
+
+@utility glass-badge {
+  background-color: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+@utility card-elevated {
+  background-color: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-sky);
+  outline-offset: 2px;
 }
