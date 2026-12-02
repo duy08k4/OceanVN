@@ -27,6 +27,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [loadedIndices, setLoadedIndices] = useState<number[]>([0]);
   const [isHovered, setIsHovered] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -37,13 +38,24 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
   const currentSlide = slides[safeIndex];
   const isPaused = isHovered || isSearchFocused || isLightboxOpen;
 
+  function goToSlide(nextIndex: number) {
+    setActiveIndex(nextIndex);
+    setLoadedIndices((prev) =>
+      prev.includes(nextIndex) ? prev : [...prev, nextIndex]
+    );
+  }
+
   useEffect(() => {
     if (slideCount <= 1 || isPaused) {
       return;
     }
 
     const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % slideCount);
+      const nextIndex = (safeIndex + 1) % slideCount;
+      setActiveIndex(nextIndex);
+      setLoadedIndices((prev) =>
+        prev.includes(nextIndex) ? prev : [...prev, nextIndex]
+      );
     }, AUTO_SLIDE_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
@@ -61,9 +73,17 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
       if (event.key === "Escape") {
         setIsLightboxOpen(false);
       } else if (event.key === "ArrowLeft" && slideCount > 1) {
-        setActiveIndex((prev) => (prev - 1 + slideCount) % slideCount);
+        const nextIndex = (safeIndex - 1 + slideCount) % slideCount;
+        setActiveIndex(nextIndex);
+        setLoadedIndices((prev) =>
+          prev.includes(nextIndex) ? prev : [...prev, nextIndex]
+        );
       } else if (event.key === "ArrowRight" && slideCount > 1) {
-        setActiveIndex((prev) => (prev + 1) % slideCount);
+        const nextIndex = (safeIndex + 1) % slideCount;
+        setActiveIndex(nextIndex);
+        setLoadedIndices((prev) =>
+          prev.includes(nextIndex) ? prev : [...prev, nextIndex]
+        );
       }
     }
 
@@ -72,16 +92,16 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isLightboxOpen, slideCount]);
+  }, [isLightboxOpen, safeIndex, slideCount]);
 
   function handlePrevSlide() {
     if (slideCount <= 1) return;
-    setActiveIndex((prev) => (prev - 1 + slideCount) % slideCount);
+    goToSlide((safeIndex - 1 + slideCount) % slideCount);
   }
 
   function handleNextSlide() {
     if (slideCount <= 1) return;
-    setActiveIndex((prev) => (prev + 1) % slideCount);
+    goToSlide((safeIndex + 1) % slideCount);
   }
 
   function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -101,10 +121,14 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
         onMouseLeave={() => setIsHovered(false)}
         className="relative flex min-h-[540px] w-full items-end overflow-hidden border-b border-border bg-surface-muted sm:min-h-[620px] lg:min-h-[680px]"
       >
-        {/* Danh sách slide ảnh nền toàn chiều rộng, tự chuyển và giữ nguyên độ nét */}
+        {/* Danh sách slide ảnh nền toàn chiều rộng, chỉ tải ảnh sau khi được chuyển tới */}
         <div className="absolute inset-0">
           {slides.map((slide, index) => {
             const isActive = index === safeIndex;
+            const shouldMount = isActive || loadedIndices.includes(index);
+            if (!shouldMount) {
+              return null;
+            }
             return (
               <div
                 key={slide.id}
@@ -280,7 +304,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
                             role="tab"
                             aria-selected={isActive}
                             aria-label={`Xem ảnh ${index + 1}: ${slide.imageAlt}`}
-                            onClick={() => setActiveIndex(index)}
+                            onClick={() => goToSlide(index)}
                             className={cn(
                               "h-2 rounded-full transition-all",
                               isActive
