@@ -22,7 +22,7 @@ export default function ArticlesSection({ items }: ArticlesSectionProps) {
             id="home-articles-heading"
             className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
           >
-            Ghi chép & Kiến thức biển
+            Chia sẻ kiến thức
           </h2>
           <p className="mt-1 text-sm text-foreground-muted">
             Bài viết phổ biến kiến thức, hướng dẫn đọc danh pháp và phương pháp ghi nhận ngoài thực địa.
