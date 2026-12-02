@@ -1,7 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, Database, Mail } from "lucide-react";
+import { ArrowUpRight, Database, Mail } from "lucide-react";
 
 const EXPLORE_LINKS = [
   { label: "Trang chủ", href: "/" },
@@ -15,6 +15,38 @@ const ORGANIZATION_LINKS = [
   { label: "Đóng góp dữ liệu", href: "/contribution" },
   { label: "Liên hệ", href: "/contact" },
 ];
+
+const SOCIAL_LINKS = {
+  email: "sinhvatbienvietnam@gmail.com",
+  facebookUrl: "https://www.facebook.com/MarineBiologyOfVietnam/",
+  youtubeUrl: "https://www.youtube.com/@SinhvatbienVietNam",
+};
+
+function FacebookIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M13.5 21v-7.6h2.55l.38-2.96H13.5V8.55c0-.86.24-1.44 1.47-1.44h1.57V4.46c-.27-.04-1.2-.12-2.29-.12-2.27 0-3.82 1.38-3.82 3.92v2.18H7.86v2.96h2.57V21h3.07Z" />
+    </svg>
+  );
+}
+
+function YoutubeIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.93 4.78 12 4.78 12 4.78s-5.93 0-7.64.46A2.75 2.75 0 0 0 2.42 7.2 28.7 28.7 0 0 0 2 12a28.7 28.7 0 0 0 .42 4.81 2.75 2.75 0 0 0 1.94 1.95c1.71.46 7.64.46 7.64.46s5.93 0 7.64-.46a2.75 2.75 0 0 0 1.94-1.95A28.7 28.7 0 0 0 22 12a28.7 28.7 0 0 0-.42-4.81ZM10 15.08V8.92L15.33 12 10 15.08Z" />
+    </svg>
+  );
+}
 
 export default function PublicFooter() {
   const currentYear = new Date().getFullYear();
@@ -93,34 +125,48 @@ export default function PublicFooter() {
             </ul>
           </div>
 
-          {/* Cột 4: Cộng tác nghiên cứu */}
+          {/* Cột 4: Kênh liên lạc */}
           <div className="md:col-span-3">
             <h2 className="text-xs font-semibold tracking-wider text-foreground uppercase">
-              Cộng tác & Tư liệu
+              Kênh liên lạc
             </h2>
-            <div className="mt-4 space-y-3 text-sm text-foreground-muted">
-              <p className="text-justify leading-relaxed">
-                Bạn có ảnh chụp thực địa, mẫu ghi nhận phân bố hoặc tài liệu
-                chuyên ngành muốn chia sẻ?
-              </p>
-              <div className="flex flex-col gap-2">
-                <Link
-                  href="/contribution"
-                  className="inline-flex items-center gap-1.5 font-medium text-brand-coral transition-colors hover:text-brand-coral-dark"
+            <ul className="mt-4 space-y-3 text-sm">
+              <li>
+                <a
+                  href={`mailto:${SOCIAL_LINKS.email}`}
+                  className="inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-sky-dark"
                 >
-                  <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Gửi đóng góp dữ liệu</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                </Link>
-                <Link
-                  href="/contact"
-                  className="inline-flex items-center gap-1.5 font-medium text-brand-steel transition-colors hover:text-brand-sky-dark"
+                  <Mail className="h-4 w-4 shrink-0 text-brand-steel" aria-hidden="true" />
+                  <span className="break-all">{SOCIAL_LINKS.email}</span>
+                </a>
+              </li>
+
+              <li>
+                <a
+                  href={SOCIAL_LINKS.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-sky-dark"
                 >
-                  <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Liên hệ nhóm biên tập</span>
-                </Link>
-              </div>
-            </div>
+                  <FacebookIcon className="h-4 w-4 shrink-0 text-brand-steel" />
+                  <span>Facebook</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-foreground-subtle" aria-hidden="true" />
+                </a>
+              </li>
+
+              <li>
+                <a
+                  href={SOCIAL_LINKS.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-coral"
+                >
+                  <YoutubeIcon className="h-4 w-4 shrink-0 text-brand-coral" />
+                  <span>YouTube</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-foreground-subtle" aria-hidden="true" />
+                </a>
+              </li>
+            </ul>
           </div>
         </div>
 

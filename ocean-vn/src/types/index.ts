@@ -1,3 +1,4 @@
+export type { AboutPageData, TeamMember } from "./about";
 export type {
   EditorialItem,
   EditorialKind,
