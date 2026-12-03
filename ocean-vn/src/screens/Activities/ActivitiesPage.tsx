@@ -2,6 +2,8 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import { FileSearch } from "lucide-react";
+import { ACTIVITIES_PAGE_SIZE } from "@/src/config";
+import { normalizeVietnameseText } from "@/src/lib/format";
 import type {
   ActivitySortOrder,
   ActivityTimeRange,
@@ -9,7 +11,7 @@ import type {
   Post,
 } from "@/src/types";
 import { MOCK_POSTS } from "./activitiesData";
-import { isPublicPost } from "./activityUtils";
+import { isPublicPost } from "./postHelpers";
 import ActivitiesPagination from "./components/ActivitiesPagination";
 import ActivitiesToolbar from "./components/ActivitiesToolbar";
 import ActivityCard from "./components/ActivityCard";
@@ -17,18 +19,6 @@ import FeaturedActivityCard from "./components/FeaturedActivityCard";
 
 interface ActivitiesPageProps {
   posts?: Post[];
-}
-
-const PAGE_SIZE = 9;
-
-function normalizeText(input: string): string {
-  return input
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .toLowerCase()
-    .trim();
 }
 
 function getTimeThreshold(timeRange: ActivityTimeRange, nowMs: number): number | null {
@@ -56,7 +46,7 @@ export default function ActivitiesPage({
   const listTopRef = useRef<HTMLDivElement | null>(null);
 
   const { items, total, totalPages, safePage, countsByType } = useMemo(() => {
-    const normalizedQuery = normalizeText(searchInput);
+    const normalizedQuery = normalizeVietnameseText(searchInput);
     const thresholdMs = getTimeThreshold(timeRange, nowMs);
 
     const baseMatched = posts.filter((post) => {
@@ -75,7 +65,7 @@ export default function ActivitiesPage({
         post.description ?? "",
         post.content ?? "",
         post.source_author ?? "",
-      ].some((field) => normalizeText(field).includes(normalizedQuery));
+      ].some((field) => normalizeVietnameseText(field).includes(normalizedQuery));
     });
 
     const counts: Record<ActivityTypeFilter, number> = {
@@ -104,12 +94,15 @@ export default function ActivitiesPage({
     });
 
     const computedTotal = sorted.length;
-    const computedTotalPages = Math.max(1, Math.ceil(computedTotal / PAGE_SIZE));
+    const computedTotalPages = Math.max(
+      1,
+      Math.ceil(computedTotal / ACTIVITIES_PAGE_SIZE)
+    );
     const currentPage = Math.min(Math.max(1, page), computedTotalPages);
-    const startIndex = (currentPage - 1) * PAGE_SIZE;
+    const startIndex = (currentPage - 1) * ACTIVITIES_PAGE_SIZE;
 
     return {
-      items: sorted.slice(startIndex, startIndex + PAGE_SIZE),
+      items: sorted.slice(startIndex, startIndex + ACTIVITIES_PAGE_SIZE),
       total: computedTotal,
       totalPages: computedTotalPages,
       safePage: currentPage,
@@ -274,7 +267,7 @@ export default function ActivitiesPage({
 
             <ActivitiesPagination
               page={safePage}
-              pageSize={PAGE_SIZE}
+              pageSize={ACTIVITIES_PAGE_SIZE}
               total={total}
               totalPages={totalPages}
               onPageChange={handlePageChange}

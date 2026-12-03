@@ -1,4 +1,4 @@
-export type { AboutPageData, TeamMember } from "./about";
+export type { AboutPageData, TeamMember } from "./about.type";
 export type {
   ActivitySortOrder,
   ActivityTimeRange,
@@ -6,8 +6,9 @@ export type {
   Post,
   PostAsset,
   PostType,
+  PostTypeMeta,
   PublicPostType,
-} from "./activities";
+} from "./activities.type";
 export type {
   EditorialItem,
   EditorialKind,
@@ -18,4 +19,4 @@ export type {
   OverviewStatIcon,
   OverviewStatItem,
   SupportingOrganization,
-} from "./home";
+} from "./home.type";

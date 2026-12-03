@@ -1,12 +1,9 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft, Calendar, ChevronRight } from "lucide-react";
+import { formatDateVi } from "@/src/lib/format";
 import type { Post } from "@/src/types";
-import {
-  formatDateVi,
-  getPrimaryAsset,
-  getSecondaryAssets,
-} from "./activityUtils";
+import { getPrimaryAsset, getSecondaryAssets } from "./postHelpers";
 import ActivityCard from "./components/ActivityCard";
 import ActivityMediaGallery from "./components/ActivityMediaGallery";
 import PostTypeBadge from "./components/PostTypeBadge";

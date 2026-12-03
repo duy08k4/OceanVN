@@ -1,13 +1,10 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ExternalLink, Images } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Globe, Images } from "lucide-react";
+import { formatDateVi, getExternalDomain } from "@/src/lib/format";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
 import type { Post } from "@/src/types";
-import {
-  formatDateVi,
-  getExternalDomain,
-  getPrimaryAsset,
-} from "../activityUtils";
+import { getPrimaryAsset } from "../postHelpers";
 import PostTypeBadge from "./PostTypeBadge";
 
 interface ActivityCardProps {
@@ -23,13 +20,27 @@ export default function ActivityCard({ post }: ActivityCardProps) {
 
   const cardBody = (
     <>
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-surface-muted">
+      <div
+        className={
+          isExternal
+            ? "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-brand-steel/45 bg-surface-muted"
+            : "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-surface-muted"
+        }
+      >
         <MediaPlaceholder
           imageUrl={primaryAsset?.url}
           alt={primaryAsset?.description ?? post.title}
           aspectHint="Ảnh hoạt động 16:10"
           className="transition-transform duration-300 group-hover:scale-[1.02]"
         />
+
+        {isExternal && (
+          <span className="glass-badge absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-brand-steel-dark">
+            <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>{externalDomain ?? "Nguồn ngoài"}</span>
+            <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+          </span>
+        )}
       </div>
 
       <div className="mt-4 flex flex-1 flex-col justify-between">
@@ -44,12 +55,18 @@ export default function ActivityCard({ post }: ActivityCardProps) {
                 {publishedDate}
               </time>
             )}
-            {isExternal && (
-              <span className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] font-medium text-brand-steel-dark">
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                <span>{externalDomain ?? "Nguồn ngoài"}</span>
-              </span>
-            )}
+            <span className="text-foreground-subtle" aria-hidden="true">
+              •
+            </span>
+            <span
+              className={
+                isExternal
+                  ? "font-medium text-brand-steel-dark"
+                  : "font-medium text-foreground-muted"
+              }
+            >
+              {isExternal ? "Bài dẫn nguồn" : "OceanVN biên soạn"}
+            </span>
           </div>
 
           <h3 className="mt-2.5 line-clamp-2 text-lg font-semibold leading-snug text-foreground transition-colors group-hover:text-brand-sky-dark">
@@ -63,35 +80,41 @@ export default function ActivityCard({ post }: ActivityCardProps) {
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
-          {isExternal ? (
-            <>
-              <span className="truncate text-foreground-muted">
+        {isExternal ? (
+          <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-brand-steel/25 bg-brand-steel-soft px-3 py-2 text-xs">
+            <div className="min-w-0">
+              <p className="truncate font-medium text-brand-steel-dark">
                 {post.source_author ?? externalDomain ?? "Nguồn bên ngoài"}
-                {sourceDate ? (
-                  <span className="font-mono"> • {sourceDate}</span>
-                ) : null}
-              </span>
-              <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-brand-sky-dark">
-                <span>Mở nguồn</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="inline-flex items-center gap-1 font-semibold text-brand-sky-dark">
-                <span>Xem chi tiết</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-              {post.assets.length > 1 && (
-                <span className="inline-flex items-center gap-1 font-mono text-foreground-muted">
-                  <Images className="h-3.5 w-3.5 text-brand-steel" aria-hidden="true" />
-                  <span>{post.assets.length} ảnh</span>
-                </span>
+              </p>
+              {sourceDate && (
+                <p className="font-mono text-[11px] text-foreground-muted">
+                  Đăng gốc {sourceDate}
+                </p>
               )}
-            </>
-          )}
-        </div>
+            </div>
+
+            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-background px-2 py-1 font-semibold text-brand-steel-dark transition-colors group-hover:bg-brand-steel group-hover:text-white">
+              <span>Mở nguồn</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          </div>
+        ) : (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
+            <span className="inline-flex items-center gap-1 font-semibold text-brand-sky-dark">
+              <span>Đọc bài viết</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+            {post.assets.length > 1 && (
+              <span className="inline-flex items-center gap-1 font-mono text-foreground-muted">
+                <Images
+                  className="h-3.5 w-3.5 text-brand-steel"
+                  aria-hidden="true"
+                />
+                <span>{post.assets.length} ảnh</span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </>
   );

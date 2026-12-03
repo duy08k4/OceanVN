@@ -12,6 +12,15 @@ export type PublicPostType =
 export type PostType = PublicPostType | "draft";
 
 /**
+ * Thông tin hiển thị (nhãn tiếng Việt, màu sắc badge) cho từng loại bài viết.
+ */
+export interface PostTypeMeta {
+  value: PostType;
+  label: string;
+  badgeClassName: string;
+}
+
+/**
  * Bản ghi tài nguyên đính kèm bài viết (`post_assets`).
  */
 export interface PostAsset {

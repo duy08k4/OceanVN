@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { MOCK_POSTS } from "@/src/screens/Activities/activitiesData";
 import ActivityDetailPage from "@/src/screens/Activities/ActivityDetailPage";
-import { isPublicPost } from "@/src/screens/Activities/activityUtils";
+import { isPublicPost } from "@/src/screens/Activities/postHelpers";
 
 interface ActivityDetailRouteProps {
   params: Promise<{ id: string }>;

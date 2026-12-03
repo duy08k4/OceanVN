@@ -1,7 +1,7 @@
 import React from "react";
 import { cn } from "@/src/lib/cn";
 import type { Post } from "@/src/types";
-import { getPostTypeMeta } from "../activityUtils";
+import { getPostTypeMeta } from "../postHelpers";
 
 interface PostTypeBadgeProps {
   postType: Post["post_type"];

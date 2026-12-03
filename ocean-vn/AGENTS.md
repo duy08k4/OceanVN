@@ -15,8 +15,9 @@ Before building or editing any UI in `ocean-vn`, read [`docs/THEME.md`](./docs/T
 - **`app/` (Route wiring only):** Keep `app/layout.tsx` minimal (`html`, `body`, fonts, `globals.css`, `OceanVN.png` favicon/icons). Use Route Groups (`app/(public)/`, `app/(private)/`) so public and private (admin + auth sharing a layout) do not nest/overlap.
 - **`src/layouts/<scope>/` (Layout shells + colocated components):** Place layout shells here (e.g., `src/layouts/public/PublicLayout.tsx`, `src/layouts/private/`). Components belonging to a layout go inside a `components/` subfolder directly inside that layout folder (e.g., `src/layouts/public/components/PublicHeader.tsx`, `PublicFooter.tsx`).
 - **`src/screens/`:** Page/screen UI implementations imported by `app/` routes. Screen-specific components go in a colocated `components/` subfolder (e.g., `src/screens/Home/components/`, `src/screens/About/components/`).
-- **`src/types/`:** Centralized TypeScript types and interfaces shared across the project (e.g., `src/types/home.ts`, `src/types/about.ts`, re-exported via `src/types/index.ts`). Do not scatter shared domain types inside screen or component files.
-- **`src/lib/`:** Shared utilities (e.g., `src/lib/cn.ts`).
+- **`src/config/`:** Static configuration, option lists, and UI metadata mappings (e.g., `src/config/activities.ts`, re-exported via `src/config/index.ts`).
+- **`src/types/`:** Centralized TypeScript types and interfaces shared across the project, named with the `.type.ts` suffix (e.g., `src/types/home.type.ts`, `src/types/about.type.ts`, `src/types/activities.type.ts`, re-exported via `src/types/index.ts`). Do not scatter shared domain types inside screen or component files.
+- **`src/lib/`:** Shared utilities (e.g., `src/lib/cn.ts`, `src/lib/format.ts`).
 
 ## Public Routes, Content & Deployment Notes
 

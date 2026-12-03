@@ -15,7 +15,7 @@ import type {
   ActivityTimeRange,
   ActivityTypeFilter,
 } from "@/src/types";
-import { ACTIVITY_TYPE_TABS, TIME_RANGE_OPTIONS } from "../activityUtils";
+import { ACTIVITY_TYPE_TABS, TIME_RANGE_OPTIONS } from "@/src/config";
 
 interface ActivitiesToolbarProps {
   searchInput: string;

@@ -1,13 +1,10 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ExternalLink, Images } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Globe, Images } from "lucide-react";
+import { formatDateVi, getExternalDomain } from "@/src/lib/format";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
 import type { Post } from "@/src/types";
-import {
-  formatDateVi,
-  getExternalDomain,
-  getPrimaryAsset,
-} from "../activityUtils";
+import { getPrimaryAsset } from "../postHelpers";
 import PostTypeBadge from "./PostTypeBadge";
 
 interface FeaturedActivityCardProps {
@@ -25,7 +22,13 @@ export default function FeaturedActivityCard({
 
   const cardInner = (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center lg:gap-10">
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-surface-muted lg:col-span-7">
+      <div
+        className={
+          isExternal
+            ? "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-brand-steel/45 bg-surface-muted lg:col-span-7"
+            : "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-surface-muted lg:col-span-7"
+        }
+      >
         <MediaPlaceholder
           imageUrl={primaryAsset?.url}
           alt={primaryAsset?.description ?? post.title}
@@ -33,6 +36,14 @@ export default function FeaturedActivityCard({
           priority
           className="transition-transform duration-300 group-hover:scale-[1.02]"
         />
+
+        {isExternal && (
+          <span className="glass-badge absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-brand-steel-dark">
+            <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Nguồn ngoài • {externalDomain ?? "Liên kết"}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col justify-between lg:col-span-5">
@@ -47,12 +58,18 @@ export default function FeaturedActivityCard({
                 {publishedDate}
               </time>
             )}
-            {isExternal && (
-              <span className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-medium text-brand-steel-dark">
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                <span>{externalDomain ?? "Nguồn ngoài"}</span>
-              </span>
-            )}
+            <span className="text-foreground-subtle" aria-hidden="true">
+              •
+            </span>
+            <span
+              className={
+                isExternal
+                  ? "font-medium text-brand-steel-dark"
+                  : "font-medium text-foreground-muted"
+              }
+            >
+              {isExternal ? "Bài dẫn nguồn" : "OceanVN biên soạn"}
+            </span>
           </div>
 
           <h2 className="mt-3 text-2xl font-bold leading-snug tracking-tight text-foreground transition-colors group-hover:text-brand-sky-dark sm:text-3xl">
@@ -64,34 +81,41 @@ export default function FeaturedActivityCard({
               {post.description}
             </p>
           )}
-
-          {isExternal && (post.source_author || sourceDate) && (
-            <p className="mt-3 text-xs text-foreground-muted">
-              Nguồn: {post.source_author ?? externalDomain ?? "Tác giả ngoài hệ thống"}
-              {sourceDate ? (
-                <span className="font-mono"> • Đăng gốc {sourceDate}</span>
-              ) : null}
-            </p>
-          )}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-sky-dark transition-colors group-hover:text-brand-steel-dark">
-            <span>{isExternal ? "Đọc bài viết gốc" : "Xem chi tiết bài viết"}</span>
-            {isExternal ? (
-              <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-          </span>
+        {isExternal ? (
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-lg border border-brand-steel/25 bg-brand-steel-soft px-3.5 py-2.5 text-xs sm:text-sm">
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-brand-steel-dark">
+                {post.source_author ?? externalDomain ?? "Nguồn bên ngoài"}
+              </p>
+              {sourceDate && (
+                <p className="font-mono text-xs text-foreground-muted">
+                  Đăng gốc {sourceDate}
+                </p>
+              )}
+            </div>
 
-          {!isExternal && post.assets.length > 1 && (
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs text-foreground-muted">
-              <Images className="h-3.5 w-3.5 text-brand-steel" aria-hidden="true" />
-              <span>{post.assets.length} ảnh tư liệu</span>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-background px-3 py-1.5 text-xs font-semibold text-brand-steel-dark transition-colors group-hover:bg-brand-steel group-hover:text-white">
+              <span>Đọc tại nguồn</span>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-sky-dark transition-colors group-hover:text-brand-steel-dark">
+              <span>Đọc chi tiết bài viết</span>
+              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </span>
+
+            {post.assets.length > 1 && (
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-foreground-muted">
+                <Images className="h-3.5 w-3.5 text-brand-steel" aria-hidden="true" />
+                <span>{post.assets.length} ảnh tư liệu</span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
