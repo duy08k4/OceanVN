@@ -1,0 +1,224 @@
+"use client";
+
+import React, { useMemo, useRef, useState } from "react";
+import { BookOpen } from "lucide-react";
+import Pagination from "@/src/components/Pagination";
+import ScrollToTopButton from "@/src/components/ScrollToTopButton";
+import { DOCUMENTS_PAGE_SIZE } from "@/src/config";
+import type {
+  DocumentItem,
+  DocumentSortOption,
+  DocumentYearPeriod,
+} from "@/src/types";
+import { MOCK_DOCUMENTS } from "./documentData";
+import { filterAndSortDocuments, getUniqueLocalities } from "./documentHelpers";
+import DocumentCard from "./components/DocumentCard";
+import DocumentToolbar from "./components/DocumentToolbar";
+
+interface DocumentPageProps {
+  documents?: DocumentItem[];
+}
+
+export default function DocumentPage({
+  documents = MOCK_DOCUMENTS,
+}: DocumentPageProps) {
+  const [searchInput, setSearchInput] = useState("");
+  const [localityFilter, setLocalityFilter] = useState("all");
+  const [yearPeriod, setYearPeriod] = useState<DocumentYearPeriod>("all");
+  const [sort, setSort] = useState<DocumentSortOption>("year-desc");
+  const [page, setPage] = useState(1);
+
+  const listTopRef = useRef<HTMLDivElement | null>(null);
+
+  const localities = useMemo(
+    () => getUniqueLocalities(documents),
+    [documents]
+  );
+
+  const { paginatedItems, total, totalPages, safePage } = useMemo(() => {
+    const matched = filterAndSortDocuments(documents, {
+      query: searchInput,
+      locality: localityFilter,
+      yearPeriod,
+      sort,
+    });
+
+    const computedTotal = matched.length;
+    const computedTotalPages = Math.max(
+      1,
+      Math.ceil(computedTotal / DOCUMENTS_PAGE_SIZE)
+    );
+    const currentPage = Math.min(Math.max(1, page), computedTotalPages);
+    const startIndex = (currentPage - 1) * DOCUMENTS_PAGE_SIZE;
+
+    return {
+      paginatedItems: matched.slice(
+        startIndex,
+        startIndex + DOCUMENTS_PAGE_SIZE
+      ),
+      total: computedTotal,
+      totalPages: computedTotalPages,
+      safePage: currentPage,
+    };
+  }, [documents, localityFilter, page, searchInput, sort, yearPeriod]);
+
+  const appliedQuery = searchInput.trim();
+  const hasActiveFilters =
+    appliedQuery !== "" ||
+    localityFilter !== "all" ||
+    yearPeriod !== "all" ||
+    sort !== "year-desc";
+
+  function handleResetFilters() {
+    setSearchInput("");
+    setLocalityFilter("all");
+    setYearPeriod("all");
+    setSort("year-desc");
+    setPage(1);
+  }
+
+  function handlePageChange(nextPage: number) {
+    setPage(nextPage);
+    listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  return (
+    <div className="bg-background text-foreground">
+      {/* Header giới thiệu Thư viện tài liệu */}
+      <section
+        aria-labelledby="document-page-heading"
+        className="border-b border-border bg-background py-10 sm:py-12"
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="max-w-3xl border-l-4 border-brand-steel pl-4">
+            <h1
+              id="document-page-heading"
+              className="text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+            >
+              Tài liệu &amp; Thư viện khoa học biển
+            </h1>
+            <p className="mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+              Kho sách chuyên khảo, báo cáo đa dạng sinh học và công trình
+              nghiên cứu về vùng biển Việt&nbsp;Nam phục vụ học tập, tra cứu
+              trích dẫn và bảo tồn thiên nhiên biển.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Thanh tìm kiếm/bộ lọc Sticky & Danh mục tài liệu */}
+      <section
+        ref={listTopRef}
+        aria-label="Danh mục tài liệu khoa học biển"
+        className="mx-auto max-w-7xl scroll-mt-[84px] space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:pb-16"
+      >
+        <DocumentToolbar
+          searchInput={searchInput}
+          onSearchInputChange={(value) => {
+            setSearchInput(value);
+            setPage(1);
+          }}
+          onSearchSubmit={(e) => {
+            e.preventDefault();
+            setPage(1);
+          }}
+          onClearSearch={() => {
+            setSearchInput("");
+            setPage(1);
+          }}
+          localityFilter={localityFilter}
+          localities={localities}
+          onLocalityFilterChange={(nextLocality) => {
+            setLocalityFilter(nextLocality);
+            setPage(1);
+          }}
+          yearPeriod={yearPeriod}
+          onYearPeriodChange={(nextPeriod) => {
+            setYearPeriod(nextPeriod);
+            setPage(1);
+          }}
+          sort={sort}
+          onSortChange={(nextSort) => {
+            setSort(nextSort);
+            setPage(1);
+          }}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={handleResetFilters}
+        />
+
+        {/* Dòng trạng thái kết quả */}
+        <div
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground-muted"
+        >
+          <span>
+            Tìm thấy{" "}
+            <strong className="font-mono font-semibold text-foreground">
+              {total}
+            </strong>{" "}
+            tài liệu
+            {appliedQuery ? (
+              <>
+                {" "}
+                cho từ khóa{" "}
+                <span className="font-medium text-foreground">
+                  &ldquo;{appliedQuery}&rdquo;
+                </span>
+              </>
+            ) : null}
+          </span>
+
+          <span className="font-mono text-foreground-muted">
+            Trang {safePage}/{totalPages} • Tối đa {DOCUMENTS_PAGE_SIZE} tài liệu/trang
+          </span>
+        </div>
+
+        {/* Danh sách tài liệu */}
+        {total === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-16 text-center">
+            <BookOpen
+              className="h-10 w-10 text-foreground-subtle"
+              aria-hidden="true"
+            />
+            <h2 className="mt-4 text-lg font-semibold text-foreground">
+              Không tìm thấy tài liệu phù hợp
+            </h2>
+            <p className="mt-1.5 max-w-md text-sm text-foreground-muted">
+              Thử thay đổi từ khóa tìm kiếm, vùng nghiên cứu hoặc mở rộng mốc
+              năm phát hành.
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-brand-sky-dark hover:text-white"
+              >
+                Đặt lại bộ lọc
+              </button>
+            )}
+          </div>
+        ) : (
+          <div>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {paginatedItems.map((doc) => (
+                <DocumentCard key={doc.id} doc={doc} />
+              ))}
+            </div>
+
+            <Pagination
+              page={safePage}
+              pageSize={DOCUMENTS_PAGE_SIZE}
+              total={total}
+              totalPages={totalPages}
+              itemLabel="tài liệu"
+              ariaLabel="Phân trang thư viện tài liệu"
+              onPageChange={handlePageChange}
+            />
+          </div>
+        )}
+      </section>
+
+      <ScrollToTopButton className="fixed right-4 bottom-5 z-40 sm:right-6 sm:bottom-6" />
+    </div>
+  );
+}

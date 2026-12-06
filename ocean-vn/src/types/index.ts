@@ -10,6 +10,11 @@ export type {
   PublicPostType,
 } from "./activities.type";
 export type {
+  DocumentItem,
+  DocumentSortOption,
+  DocumentYearPeriod,
+} from "./document.type";
+export type {
   EditorialItem,
   EditorialKind,
   ForewordData,
@@ -20,3 +25,17 @@ export type {
   OverviewStatItem,
   SupportingOrganization,
 } from "./home.type";
+export type {
+  Species,
+  SpeciesCommonName,
+  SpeciesCoordinate,
+  SpeciesFilterOption,
+  SpeciesMobileColumns,
+  SpeciesMobileLayoutOption,
+  SpeciesReference,
+  SpeciesThreatenedFilter,
+  SpeciesThumbnail,
+  ThreatenedSpeciesLevel,
+  ThreatenedSymbol,
+  VietnamMapLabel,
+} from "./species.type";

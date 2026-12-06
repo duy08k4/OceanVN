@@ -119,3 +119,10 @@ body {
   outline: 2px solid var(--brand-sky);
   outline-offset: 2px;
 }
+
+.maplibregl-popup-content {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: 0;
+}

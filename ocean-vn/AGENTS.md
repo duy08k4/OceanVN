@@ -12,12 +12,21 @@ Before building or editing any UI in `ocean-vn`, read [`docs/THEME.md`](./docs/T
 
 ## OceanVN Folder & Component Conventions
 
-- **`app/` (Route wiring only):** Keep `app/layout.tsx` minimal (`html`, `body`, fonts, `globals.css`, `OceanVN.png` favicon/icons). Use Route Groups (`app/(public)/`, `app/(private)/`) so public and private (admin + auth sharing a layout) do not nest/overlap.
+- **`app/` (Route wiring only):** Keep `app/layout.tsx` minimal (`html`, `body`, fonts, `globals.css`, `OceanVN.png` favicon/icons). Use Route Groups (`app/(website)/`, `app/(private)/`) so public website and private (admin + auth sharing a layout) do not nest/overlap.
 - **`src/layouts/<scope>/` (Layout shells + colocated components):** Place layout shells here (e.g., `src/layouts/public/PublicLayout.tsx`, `src/layouts/private/`). Components belonging to a layout go inside a `components/` subfolder directly inside that layout folder (e.g., `src/layouts/public/components/PublicHeader.tsx`, `PublicFooter.tsx`).
-- **`src/screens/`:** Page/screen UI implementations imported by `app/` routes. Screen-specific components go in a colocated `components/` subfolder (e.g., `src/screens/Home/components/`, `src/screens/About/components/`).
+- **`src/screens/`:** Page/screen UI implementations imported by `app/` routes. Keep screen-specific components in `components/` (e.g., `src/screens/Home/components/`, `src/screens/Activities/components/`), mock data in `*Data.ts`, and screen-specific domain helpers in `*Helpers.ts` (e.g., `postHelpers.ts`).
 - **`src/config/`:** Static configuration, option lists, and UI metadata mappings (e.g., `src/config/activities.ts`, re-exported via `src/config/index.ts`).
 - **`src/types/`:** Centralized TypeScript types and interfaces shared across the project, named with the `.type.ts` suffix (e.g., `src/types/home.type.ts`, `src/types/about.type.ts`, `src/types/activities.type.ts`, re-exported via `src/types/index.ts`). Do not scatter shared domain types inside screen or component files.
-- **`src/lib/`:** Shared utilities (e.g., `src/lib/cn.ts`, `src/lib/format.ts`).
+- **`src/lib/`:** Shared pure utilities and formatters used across screens (e.g., `src/lib/cn.ts`, `src/lib/format.ts`).
+
+## Frontend Scope, Mock Data & Domain Rules
+
+- **UI-First & Mock Data:** Focus only on `ocean-vn` frontend UI unless backend work in `ocean-server` is explicitly requested. Render directly from `*Data.ts` mock data; do **not** add unrequested mock async service layers (`*Service.ts` or fake loading states).
+- **Search, Filters & Pagination:** Do not mutate the browser URL (`?q=...`) when filtering or searching on paginated pages unless asked. Later backend integration will call APIs with filter/page params rather than filtering only the visible page slice.
+- **Activities / Posts Schema (`src/types/activities.type.ts`):**
+  - `PostType` has 6 values: 5 public (`news`, `activity`, `event`, `announcement`, `project`) + `draft` (admin-only). Public `/activities` routes must exclude both `post_type === "draft"` and `published_at === null`.
+  - Time filtering and sorting uniformly use `published_at`.
+  - `is_external = true` posts open `source_url` in a new tab and must remain visually distinct on cards (top-right domain `glass-badge` + external source attribution block with `source_author` and `source_published_at`); `is_external = false` posts link to `/activities/[id]` (`content` paragraphs + `post_assets` gallery with `is_primary` cover and Lightbox).
 
 ## Public Routes, Content & Deployment Notes
 
