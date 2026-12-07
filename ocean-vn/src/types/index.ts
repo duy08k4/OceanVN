@@ -1,5 +1,11 @@
 export type { AboutPageData, TeamMember } from "./about.type";
 export type {
+  ContactChannelItem,
+  ContactChannelKind,
+  ContactOrganizationLocation,
+  ContactPageData,
+} from "./contact.type";
+export type {
   ActivitySortOrder,
   ActivityTimeRange,
   ActivityTypeFilter,

@@ -9,13 +9,13 @@ import {
   setWorkerUrl,
   type GeoJSONSource,
   type MapLayerMouseEvent,
-  type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { VIETNAM_MARINE_MAP_CONFIG } from "@/src/config";
 import {
-  VIETNAM_MARINE_MAP_CONFIG,
-  VIETNAM_SOVEREIGNTY_LABELS,
-} from "@/src/config";
+  fetchCleanVietnamMapStyle,
+  mountVietnamSovereigntyMarkers,
+} from "@/src/lib/vietnamMap";
 import {
   getScientificName,
   getScientificNameSegments,
@@ -49,57 +49,6 @@ const SOURCE_ID = "species-points";
 const CLUSTER_LAYER_ID = "species-clusters";
 const POINT_LAYER_ID = "species-unclustered-points";
 const SELECTED_LAYER_ID = "species-selected-points";
-
-function createSovereigntyMarkerElement(
-  name: string,
-  sublabel: string | undefined,
-  kind: "archipelago" | "sea"
-): HTMLDivElement {
-  const wrapper = document.createElement("div");
-  wrapper.style.pointerEvents = "none";
-  wrapper.style.userSelect = "none";
-  wrapper.style.textAlign = "center";
-
-  if (kind === "archipelago") {
-    wrapper.style.background = "rgba(255, 255, 255, 0.92)";
-    wrapper.style.border = "1px solid #d4d4d8";
-    wrapper.style.borderRadius = "8px";
-    wrapper.style.padding = "4px 8px";
-    wrapper.style.boxShadow = "0 2px 8px rgba(0, 0, 0, 0.08)";
-
-    const titleEl = document.createElement("div");
-    titleEl.textContent = name;
-    titleEl.style.fontSize = "11px";
-    titleEl.style.fontWeight = "700";
-    titleEl.style.color = "#000000";
-    titleEl.style.lineHeight = "1.25";
-    titleEl.style.whiteSpace = "nowrap";
-    wrapper.appendChild(titleEl);
-
-    if (sublabel) {
-      const subEl = document.createElement("div");
-      subEl.textContent = sublabel;
-      subEl.style.fontSize = "10px";
-      subEl.style.fontWeight = "600";
-      subEl.style.color = "#486b94";
-      subEl.style.lineHeight = "1.2";
-      subEl.style.whiteSpace = "nowrap";
-      wrapper.appendChild(subEl);
-    }
-  } else {
-    const seaEl = document.createElement("div");
-    seaEl.textContent = name;
-    seaEl.style.fontSize = "12px";
-    seaEl.style.fontWeight = "700";
-    seaEl.style.letterSpacing = "0.14em";
-    seaEl.style.color = "#5e85b1";
-    seaEl.style.textShadow = "0 1px 4px rgba(255, 255, 255, 0.95)";
-    seaEl.style.whiteSpace = "nowrap";
-    wrapper.appendChild(seaEl);
-  }
-
-  return wrapper;
-}
 
 export default function SpeciesMapCanvas({
   species,
@@ -181,35 +130,10 @@ export default function SpeciesMapCanvas({
     async function initMap() {
       if (!container || isDisposed) return;
 
-      let mapStyle: StyleSpecification = {
-        version: 8,
-        sources: {},
-        layers: [
-          {
-            id: "ocean-fallback-background",
-            type: "background",
-            paint: { "background-color": "#eef8ff" },
-          },
-        ],
-      };
-
-      try {
-        const response = await fetch(VIETNAM_MARINE_MAP_CONFIG.styleUrl, {
-          signal: abortController.signal,
-        });
-        if (response.ok) {
-          const rawStyle = (await response.json()) as StyleSpecification;
-          mapStyle = {
-            ...rawStyle,
-            layers: rawStyle.layers.filter(
-              (layer) =>
-                layer.type !== "symbol" && layer.id !== "boundary_disputed"
-            ),
-          };
-        }
-      } catch {
-        // Fallback sang nền biển tối giản nếu không tải được style
-      }
+      const mapStyle = await fetchCleanVietnamMapStyle({
+        signal: abortController.signal,
+        preserveStreetAndCityLabels: false,
+      });
 
       if (isDisposed || !mapContainerRef.current || mapRef.current) return;
 
@@ -280,17 +204,7 @@ export default function SpeciesMapCanvas({
       }
 
       map.on("load", () => {
-        for (const label of VIETNAM_SOVEREIGNTY_LABELS) {
-          const el = createSovereigntyMarkerElement(
-            label.name,
-            label.sublabel,
-            label.kind
-          );
-          const marker = new Marker({ element: el, anchor: "center" })
-            .setLngLat([label.longitude, label.latitude])
-            .addTo(map);
-          sovereigntyMarkers.push(marker);
-        }
+        sovereigntyMarkers.push(...mountVietnamSovereigntyMarkers(map));
 
         map.addSource(SOURCE_ID, {
           type: "geojson",
