@@ -27,6 +27,10 @@ Before building or editing any UI in `ocean-vn`, read [`docs/THEME.md`](./docs/T
   - `PostType` has 6 values: 5 public (`news`, `activity`, `event`, `announcement`, `project`) + `draft` (admin-only). Public `/activities` routes must exclude both `post_type === "draft"` and `published_at === null`.
   - Time filtering and sorting uniformly use `published_at`.
   - `is_external = true` posts open `source_url` in a new tab and must remain visually distinct on cards (top-right domain `glass-badge` + external source attribution block with `source_author` and `source_published_at`); `is_external = false` posts link to `/activities/[id]` (`content` paragraphs + `post_assets` gallery with `is_primary` cover and Lightbox).
+- **Legal Compliance & ICP Feature Gate (`docs/COMPLIANCE_NOTES.md`):**
+  - OceanVN **does not yet have an ICP license** (*Giấy phép thiết lập trang thông tin điện tử tổng hợp* under Nghị định 147/2024/NĐ-CP). When developing future features involving external news aggregation (`is_external = true`), community submissions, or user comments/social features, remind the user of [`docs/COMPLIANCE_NOTES.md`](./docs/COMPLIANCE_NOTES.md) and **implement the feature with a lock/gate disabled publicly until ICP is obtained**.
+  - On `/contribution`, frame the 2 static donation QR codes strictly as voluntary support for open-data infrastructure/maintenance (not charity fundraising under Nghị định 93/2021/NĐ-CP and not e-commerce under Nghị định 52/2013 & 85/2021).
+  - Always enforce Vietnamese maritime sovereignty labels (Hoàng Sa — Đà Nẵng, Trường Sa — Khánh Hòa, Biển Đông) and strip third-party disputed layers on all maps.
 
 ## Public Routes, Content & Deployment Notes
 

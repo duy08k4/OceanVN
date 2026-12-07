@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Mã QR mẫu tài khoản 1">
+  <rect width="240" height="240" fill="#ffffff" />
+  <rect x="16" y="16" width="56" height="56" fill="none" stroke="#18181b" stroke-width="8" />
+  <rect x="32" y="32" width="24" height="24" fill="#18181b" />
+  <rect x="168" y="16" width="56" height="56" fill="none" stroke="#18181b" stroke-width="8" />
+  <rect x="184" y="32" width="24" height="24" fill="#18181b" />
+  <rect x="16" y="168" width="56" height="56" fill="none" stroke="#18181b" stroke-width="8" />
+  <rect x="32" y="184" width="24" height="24" fill="#18181b" />
+  <path fill="#18181b" d="M88 20h12v12H88zm24 0h12v12h-12zm24 0h12v12h-12zM88 44h12v12H88zm24 12h12v12h-12zm24-12h12v12h-12zM20 88h12v12H20zm24 0h12v12H44zm24 0h12v12H68zm24 0h12v12H92zm48 0h12v12h-12zm24 0h12v12h-12zm24 0h12v12h-12zM20 112h12v12H20zm36 0h12v12H56zm84 0h12v12h-12zm36 0h12v12h-12zm24 0h12v12h-12zM20 136h12v12H20zm24 0h12v12H44zm120 0h12v12h-12zm24 0h12v12h-12zM88 168h12v12H88zm24 0h12v12h-12zm36 0h12v12h-12zm36 0h12v12h-12zm24 0h12v12h-12zM88 192h12v12H88zm24 12h12v12h-12zm24-12h12v12h-12zm36 0h12v12h-12zm24 12h12v12h-12z" />
+  <rect x="66" y="102" width="108" height="36" rx="6" fill="#eef8ff" stroke="#38a9f4" stroke-width="2" />
+  <text x="120" y="118" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#000000">QR MẪU 01</text>
+  <text x="120" y="131" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="600" fill="#486b94">Thay ảnh QR thật</text>
+</svg>
