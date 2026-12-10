@@ -1,4 +1,5 @@
 export type { AboutPageData, TeamMember } from "./about.type";
+export type { AdminLoginFieldErrors, AdminLoginFormValues } from "./auth.type";
 export type {
   ActivitySortOrder,
   ActivityTimeRange,
