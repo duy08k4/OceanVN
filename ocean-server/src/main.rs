@@ -1,7 +1,10 @@
 use axum::{
-    Router,
-    routing::get
+    Router
 };
+
+mod modules;
+
+use crate::modules::health_check::health_check_controller;
 
 #[tokio::main]
 async fn main() {
@@ -14,7 +17,8 @@ async fn main() {
 
     let address = format!("0.0.0.0:{}", port);
 
-    let app = Router::new().route("/", get(|| async { "Set up server" }));
+    let app = Router::new()
+        .merge(health_check_controller::router());
 
     // run our app with hyper, listening globally on port 3001
     let listener = tokio::net::TcpListener::bind(&address).await.unwrap();
