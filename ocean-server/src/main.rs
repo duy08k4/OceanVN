@@ -1,38 +1,38 @@
+mod config;
+mod middleware;
 mod modules;
-mod state;
-mod db;
+mod utils;
 
+use axum::{
+    Router,
+};  
 
-use axum::{ Router };
-use crate::{modules::health_check::health_check_controller, state::AppState};
+use dotenvy::{self};
+
+use crate::{config::{db, state::AppState}, modules::{auth, keep_alive}};
 
 #[tokio::main]
 async fn main() {
-    // dotenv activate
+    // Read environment variables
     dotenvy::dotenv().ok();
 
-    // Server address
-    let port = std::env::var("PORT")
-    .unwrap_or("10000".to_string())
-    .parse::<u16>()
-    .unwrap();
+    let port = dotenvy::var("PORT").unwrap();
+    let pool = db::connect().await.expect("Error: Not to connect the database");
+    // let jwt_secret_key = dotenvy::var("JWT_SECRET_KEY").unwrap();
 
-    let address = format!("0.0.0.0:{}", port);
-
-    // Database connection
-    let pool = db::connect().await.expect("Cannot connect to database");
-
-    // AppState
+    // App state
     let state = AppState {
-        db: pool
+        db: pool,
+        // jwt_secret: jwt_secret_key
     };
 
-    // App router
+    // Router
     let app = Router::new()
-        .merge(health_check_controller::router())
-        .with_state(state);
+    .merge(auth::controller::router())
+    .merge(keep_alive::controller::router())
+    .with_state(state);
 
-    // run our app with hyper, listening globally on port 3001
-    let listener = tokio::net::TcpListener::bind(&address).await.unwrap();
+    // run our app with hyper, listening globally on port 3000
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
