@@ -3,34 +3,65 @@ mod middleware;
 mod modules;
 mod utils;
 
-use axum::{
-    Router,
-};  
-
 use dotenvy::{self};
-
+use utoipa::{
+    Modify, OpenApi,
+    openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
+};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_scalar::{Scalar, Servable};
 use crate::{config::{db, state::AppState}, modules::{auth, keep_alive}};
 
 #[tokio::main]
 async fn main() {
+     // Swagger
+    struct SecurityAddon;
+
+    impl Modify for SecurityAddon {
+        fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+            if let Some(components) = openapi.components.as_mut() {
+                components.add_security_scheme(
+                    "bearer_auth",
+                    SecurityScheme::Http(
+                        HttpBuilder::new()
+                            .scheme(HttpAuthScheme::Bearer)
+                            .bearer_format("JWT")
+                            .build(),
+                    ),
+                );
+            }
+        }
+    }
+
+    #[derive(OpenApi)]
+    #[openapi(
+        info(title = "OceanVN API", version = "0.1.0"),
+        modifiers(&SecurityAddon)
+    )]
+    struct ApiDoc;
+
     // Read environment variables
     dotenvy::dotenv().ok();
 
     let port = dotenvy::var("PORT").unwrap();
     let pool = db::connect().await.expect("Error: Not to connect the database");
-    // let jwt_secret_key = dotenvy::var("JWT_SECRET_KEY").unwrap();
+    let jwt_secret_key = dotenvy::var("JWT_SECRET_KEY").unwrap();
 
     // App state
     let state = AppState {
         db: pool,
-        // jwt_secret: jwt_secret_key
+        jwt_secret: jwt_secret_key
     };
 
     // Router
-    let app = Router::new()
-    .merge(auth::controller::router())
-    .merge(keep_alive::controller::router())
-    .with_state(state);
+    let (router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(auth::controller::router())
+        .split_for_parts();
+
+    let app = router
+        .merge(keep_alive::controller::router())
+        .merge(Scalar::with_url("/scalar", api))
+        .with_state(state);
 
     // run our app with hyper, listening globally on port 3000
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await.unwrap();

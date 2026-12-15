@@ -5,13 +5,16 @@ edition = "2024"
 
 [dependencies]
 axum = { version = "0.8", features = ["macros"] }
-axum-extra = "0.12.6"
+axum-extra = { version = "0.12.6", features = ["cookie", "cookie-signed", "cookie-private"] }
 dotenvy = "0.15.7"
-jsonwebtoken = "12.0.0"
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate"] }
-utoipa = { version = "5", features = ["uuid", "macros"] }
-utoipa-swagger-ui = { version = "9", features = ["axum"] }
+utoipa = { version = "5", features = ["axum_extras"] }
+utoipa-axum = "0.2"
+utoipa-scalar = { version = "0.3", features = ["axum"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
+argon2 = "0.6.0"
+time = "0.3"

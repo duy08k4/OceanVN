@@ -6,7 +6,7 @@ pub async fn connect() -> Result<PgPool, sqlx::Error> {
         .expect("Can't connect to your database");
 
     PgPoolOptions::new()
-        .max_connections(15)
+        .max_connections(10)
         .acquire_timeout(Duration::from_secs(10))
         .connect(&database_url)
         .await
