@@ -1,4 +1,3 @@
--- Add up migration script here
 CREATE TYPE "account_status" AS ENUM (
   'pending_verification',
   'active',
@@ -57,7 +56,6 @@ CREATE TABLE "users" (
   "address" varchar(255),
   "sex" user_sex,
   "role" user_role,
-  "is_detailed_permission" boolean NOT NULL DEFAULT false,
   "avatar_media_id" uuid,
   "updated_at" timestamptz NOT NULL DEFAULT (now()),
   "created_at" timestamptz NOT NULL DEFAULT (now())
@@ -65,8 +63,18 @@ CREATE TABLE "users" (
 
 CREATE TABLE "user_permissions" (
   "id" uuid PRIMARY KEY NOT NULL DEFAULT (gen_random_uuid()),
-  "signed_user" uuid,
-  "permissions" text,
+  "user_id" uuid UNIQUE NOT NULL,
+  "group_id" uuid,
+  "permissions" text[] NOT NULL DEFAULT '{}',
+  "updated_at" timestamptz NOT NULL DEFAULT (now()),
+  "created_at" timestamptz NOT NULL DEFAULT (now())
+);
+
+CREATE TABLE "permission_groups" (
+  "id" uuid PRIMARY KEY NOT NULL DEFAULT (gen_random_uuid()),
+  "group_name" varchar(100) UNIQUE NOT NULL,
+  "description" text,
+  "permissions" text[] NOT NULL DEFAULT '{}',
   "updated_at" timestamptz NOT NULL DEFAULT (now()),
   "created_at" timestamptz NOT NULL DEFAULT (now())
 );
@@ -111,10 +119,10 @@ CREATE TABLE "species" (
   "phylum" varchar(100),
   "class" varchar(100),
   "order" varchar(100),
-  "famila" varchar(100),
+  "family" varchar(100),
   "genus" varchar(100),
   "species" varchar(100),
-  "threatened_symbol" varchar(2),
+  "threatened_symbol" varchar(5),
   "impact" text,
   "description" text,
   "characteristic" text,
@@ -151,17 +159,17 @@ CREATE TABLE "species_thumbnails" (
   "id" uuid PRIMARY KEY NOT NULL DEFAULT (gen_random_uuid()),
   "species_id" uuid NOT NULL,
   "description" text,
-  "thumbnail" varchar(100),
+  "thumbnail" text,
   "is_primary" boolean NOT NULL DEFAULT false,
   "created_at" timestamptz NOT NULL DEFAULT (now()),
   "updated_at" timestamptz NOT NULL DEFAULT (now())
 );
 
-CREATE TABLE "threatend_levels" (
+CREATE TABLE "threatened_levels" (
   "id" uuid PRIMARY KEY NOT NULL DEFAULT (gen_random_uuid()),
   "level" integer,
   "hex_color" varchar(10),
-  "threatend_code" varchar(5),
+  "threatened_code" varchar(5) UNIQUE NOT NULL,
   "label" text,
   "created_at" timestamptz NOT NULL DEFAULT (now()),
   "updated_at" timestamptz NOT NULL DEFAULT (now())
@@ -169,6 +177,7 @@ CREATE TABLE "threatend_levels" (
 
 CREATE TABLE "posts" (
   "id" uuid PRIMARY KEY NOT NULL DEFAULT (gen_random_uuid()),
+  "author_id" uuid,
   "title" text NOT NULL,
   "description" text,
   "content" text NOT NULL,
@@ -231,7 +240,6 @@ CREATE TABLE "system_audit_logs" (
   "id" uuid PRIMARY KEY NOT NULL DEFAULT (gen_random_uuid()),
   "account_id" uuid,
   "user_id" uuid,
-  "tenant_id" uuid,
   "action" varchar(100) NOT NULL,
   "target_table" varchar(100) NOT NULL,
   "target_id" varchar(100) NOT NULL,
@@ -293,6 +301,10 @@ CREATE INDEX ON "auth_verification_tokens" ("account_id", "purpose");
 
 CREATE INDEX ON "auth_verification_tokens" ("expires_at");
 
+CREATE INDEX ON "user_permissions" ("group_id");
+
+CREATE INDEX ON "posts" ("author_id");
+
 CREATE INDEX ON "post_assets" ("post_id");
 
 CREATE INDEX ON "post_assets" ("is_primary");
@@ -301,34 +313,36 @@ CREATE INDEX ON "system_audit_logs" ("user_id");
 
 CREATE INDEX ON "system_audit_logs" ("account_id");
 
-CREATE INDEX ON "system_audit_logs" ("tenant_id");
-
 CREATE INDEX ON "system_audit_logs" ("action");
 
 CREATE INDEX ON "system_audit_logs" ("created_at");
 
-CREATE INDEX ON "system_audit_logs" ("tenant_id", "created_at");
+ALTER TABLE "users" ADD FOREIGN KEY ("account_id") REFERENCES "accounts" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "common_names" ADD FOREIGN KEY ("species_id") REFERENCES "species" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "user_permissions" ADD FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "species_coordinates" ADD FOREIGN KEY ("species_id") REFERENCES "species" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "user_permissions" ADD FOREIGN KEY ("group_id") REFERENCES "permission_groups" ("id") ON DELETE SET NULL DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "references" ADD FOREIGN KEY ("species_id") REFERENCES "species" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "auth_sessions" ADD FOREIGN KEY ("account_id") REFERENCES "accounts" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "species_thumbnails" ADD FOREIGN KEY ("species_id") REFERENCES "species" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "auth_refresh_tokens" ADD FOREIGN KEY ("session_id") REFERENCES "auth_sessions" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "post_assets" ADD FOREIGN KEY ("post_id") REFERENCES "posts" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "auth_verification_tokens" ADD FOREIGN KEY ("account_id") REFERENCES "accounts" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "accounts" ADD FOREIGN KEY ("id") REFERENCES "users" ("account_id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "species" ADD FOREIGN KEY ("threatened_symbol") REFERENCES "threatened_levels" ("threatened_code") ON UPDATE CASCADE ON DELETE SET NULL DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "auth_sessions" ADD FOREIGN KEY ("account_id") REFERENCES "accounts" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "common_names" ADD FOREIGN KEY ("species_id") REFERENCES "species" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "auth_refresh_tokens" ADD FOREIGN KEY ("session_id") REFERENCES "auth_sessions" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "species_coordinates" ADD FOREIGN KEY ("species_id") REFERENCES "species" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "auth_verification_tokens" ADD FOREIGN KEY ("account_id") REFERENCES "accounts" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "references" ADD FOREIGN KEY ("species_id") REFERENCES "species" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "user_permissions" ADD FOREIGN KEY ("id") REFERENCES "users" ("account_id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "species_thumbnails" ADD FOREIGN KEY ("species_id") REFERENCES "species" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "system_audit_logs" ADD FOREIGN KEY ("user_id") REFERENCES "users" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "posts" ADD FOREIGN KEY ("author_id") REFERENCES "users" ("id") ON DELETE SET NULL DEFERRABLE INITIALLY IMMEDIATE;
 
-ALTER TABLE "system_audit_logs" ADD FOREIGN KEY ("account_id") REFERENCES "accounts" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "post_assets" ADD FOREIGN KEY ("post_id") REFERENCES "posts" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "system_audit_logs" ADD FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE SET NULL DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "system_audit_logs" ADD FOREIGN KEY ("account_id") REFERENCES "accounts" ("id") ON DELETE SET NULL DEFERRABLE INITIALLY IMMEDIATE;

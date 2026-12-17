@@ -10,7 +10,7 @@ use utoipa::{
 };
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_scalar::{Scalar, Servable};
-use crate::{config::{db, state::AppState}, modules::{auth, keep_alive}};
+use crate::{config::{db, state::AppState}, modules::{auth, keep_alive, perm}};
 
 #[tokio::main]
 async fn main() {
@@ -56,11 +56,13 @@ async fn main() {
     // Router
     let (router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(auth::controller::router())
+        .merge(perm::controller::router())
         .split_for_parts();
 
     let app = router
         .merge(keep_alive::controller::router())
         .merge(Scalar::with_url("/scalar", api))
+        .layer(axum::Extension(state.clone()))
         .with_state(state);
 
     // run our app with hyper, listening globally on port 3000

@@ -1,1 +1,30 @@
 -- Add down migration script here
+DROP TABLE IF EXISTS "system_audit_logs";
+DROP TABLE IF EXISTS "organization_contributors";
+DROP TABLE IF EXISTS "contributors";
+DROP TABLE IF EXISTS "members";
+DROP TABLE IF EXISTS "organization";
+DROP TABLE IF EXISTS "contribution_forms";
+DROP TABLE IF EXISTS "contribution_qrs";
+DROP TABLE IF EXISTS "documents";
+DROP TABLE IF EXISTS "post_assets";
+DROP TABLE IF EXISTS "posts";
+DROP TABLE IF EXISTS "species_thumbnails";
+DROP TABLE IF EXISTS "references";
+DROP TABLE IF EXISTS "species_coordinates";
+DROP TABLE IF EXISTS "common_names";
+DROP TABLE IF EXISTS "species";
+DROP TABLE IF EXISTS "threatened_levels";
+DROP TABLE IF EXISTS "auth_verification_tokens";
+DROP TABLE IF EXISTS "auth_refresh_tokens";
+DROP TABLE IF EXISTS "auth_sessions";
+DROP TABLE IF EXISTS "user_permissions";
+DROP TABLE IF EXISTS "permission_groups";
+DROP TABLE IF EXISTS "users";
+DROP TABLE IF EXISTS "accounts";
+
+DROP TYPE IF EXISTS "auth_token_purpose";
+DROP TYPE IF EXISTS "post_type";
+DROP TYPE IF EXISTS "user_role";
+DROP TYPE IF EXISTS "user_sex";
+DROP TYPE IF EXISTS "account_status";

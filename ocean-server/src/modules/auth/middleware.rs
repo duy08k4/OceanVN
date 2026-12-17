@@ -1,0 +1,438 @@
+use std::{
+    convert::Infallible,
+    future::Future,
+    pin::Pin,
+    task::{Context, Poll},
+};
+
+use axum::{
+    Json,
+    extract::Request,
+    http::{StatusCode, header::AUTHORIZATION},
+    response::{IntoResponse, Response},
+};
+use jsonwebtoken::{DecodingKey, Validation, decode};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::FromRow;
+use tower::{Layer, Service};
+
+use crate::config::{
+    r#enum::{AccountStatus, UserRole},
+    state::AppState,
+};
+
+/// Authenticated user context attached to request extensions by `require_auth()`.
+#[derive(Debug, Clone)]
+pub struct AuthUser {
+    pub account_id: String,
+    pub user_id: String,
+    pub role: Option<UserRole>,
+    pub permissions: Vec<String>,
+}
+
+impl AuthUser {
+    /// Returns `true` if the user is a `Superadmin` or holds one of `allowed_roles`.
+    pub fn has_any_role(&self, allowed_roles: &[UserRole]) -> bool {
+        match self.role {
+            Some(UserRole::Superadmin) => true,
+            Some(role) => allowed_roles.contains(&role),
+            None => false,
+        }
+    }
+
+    /// Returns `true` if the user is a `Superadmin` or holds a matching permission
+    /// (supporting exact match, `*`, and `<resource>:*` / `<resource>.*` wildcards).
+    pub fn has_permission(&self, required: &str) -> bool {
+        if self.role == Some(UserRole::Superadmin) {
+            return true;
+        }
+        self.permissions
+            .iter()
+            .any(|granted| permission_matches(granted, required))
+    }
+
+    /// Returns `true` if the user satisfies every permission in `required`.
+    pub fn has_all_permissions(&self, required: &[&str]) -> bool {
+        if self.role == Some(UserRole::Superadmin) {
+            return true;
+        }
+        required.iter().all(|perm| self.has_permission(perm))
+    }
+
+    /// Returns `true` if the user satisfies at least one permission in `required`.
+    pub fn has_any_permission(&self, required: &[&str]) -> bool {
+        if self.role == Some(UserRole::Superadmin) {
+            return true;
+        }
+        required.iter().any(|perm| self.has_permission(perm))
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct AccessTokenClaims {
+    pub(super) sub: String,
+    pub(super) token_type: String,
+    pub(super) exp: u64,
+}
+
+#[derive(FromRow)]
+struct AuthUserRow {
+    account_id: String,
+    status: AccountStatus,
+    user_id: String,
+    role: Option<UserRole>,
+    user_permissions: Vec<String>,
+    group_permissions: Vec<String>,
+}
+
+fn error_response(status: StatusCode, message: &str) -> Response {
+    (status, Json(json!({ "message": message }))).into_response()
+}
+
+fn extract_bearer_token(req: &Request) -> Option<&str> {
+    let header_value = req.headers().get(AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = header_value.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+    let token = token.trim();
+    if token.is_empty() { None } else { Some(token) }
+}
+
+pub(super) fn decode_access_token(token: &str, secret_key: &str) -> Option<AccessTokenClaims> {
+    let decoding_key = DecodingKey::from_secret(secret_key.as_bytes()).ok()?;
+    let claims = decode::<AccessTokenClaims>(token, &decoding_key, &Validation::default())
+        .ok()?
+        .claims;
+    if claims.token_type != "access" {
+        return None;
+    }
+    Some(claims)
+}
+
+pub(super) fn resolve_effective_permissions(
+    user_permissions: Vec<String>,
+    group_permissions: Vec<String>,
+) -> Vec<String> {
+    let mut effective = group_permissions;
+    for perm in user_permissions {
+        if !effective.contains(&perm) {
+            effective.push(perm);
+        }
+    }
+    effective
+}
+
+pub(super) fn permission_matches(granted: &str, required: &str) -> bool {
+    if granted == "*" || granted == required {
+        return true;
+    }
+    if granted.ends_with(":*") || granted.ends_with(".*") {
+        let prefix = &granted[..granted.len() - 1];
+        return required.starts_with(prefix);
+    }
+    false
+}
+
+async fn authenticate_request(state: &AppState, req: &mut Request) -> Result<(), Response> {
+    let claims = {
+        let Some(token) = extract_bearer_token(req) else {
+            return Err(error_response(
+                StatusCode::UNAUTHORIZED,
+                "Missing or invalid Authorization header",
+            ));
+        };
+
+        let Some(claims) = decode_access_token(token, &state.jwt_secret) else {
+            return Err(error_response(
+                StatusCode::UNAUTHORIZED,
+                "Invalid or expired access token",
+            ));
+        };
+
+        claims
+    };
+
+    let row = sqlx::query_as::<_, AuthUserRow>(
+        r#"
+        SELECT
+            a.id::text AS account_id,
+            a.status AS status,
+            u.id::text AS user_id,
+            u.role AS role,
+            COALESCE(up.permissions, '{}') AS user_permissions,
+            COALESCE(pg.permissions, '{}') AS group_permissions
+        FROM accounts a
+        INNER JOIN users u ON u.account_id = a.id
+        LEFT JOIN user_permissions up ON up.user_id = u.id
+        LEFT JOIN permission_groups pg ON pg.id = up.group_id
+        WHERE a.id = $1::uuid
+        LIMIT 1
+        "#,
+    )
+    .bind(&claims.sub)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|e| {
+        if let Some(db_err) = e.as_database_error()
+            && db_err.code().as_deref() == Some("22P02")
+        {
+            return error_response(StatusCode::UNAUTHORIZED, "Invalid access token subject");
+        }
+        eprintln!("Failed to query authenticated user: {e:?}");
+        error_response(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
+    })?;
+
+    let Some(row) = row else {
+        return Err(error_response(
+            StatusCode::UNAUTHORIZED,
+            "Account or user profile not found",
+        ));
+    };
+
+    match row.status {
+        AccountStatus::Blocked => {
+            return Err(error_response(StatusCode::FORBIDDEN, "Account is blocked"));
+        }
+        AccountStatus::PendingVerification => {
+            return Err(error_response(
+                StatusCode::FORBIDDEN,
+                "Account is pending verification",
+            ));
+        }
+        AccountStatus::Active => {}
+    }
+
+    let permissions =
+        resolve_effective_permissions(row.user_permissions, row.group_permissions);
+
+    req.extensions_mut().insert(AuthUser {
+        account_id: row.account_id,
+        user_id: row.user_id,
+        role: row.role,
+        permissions,
+    });
+
+    Ok(())
+}
+
+/// 1. Authentication middleware layer:
+/// Verifies the Bearer access JWT, checks that the account exists, is `active`,
+/// has a linked `users` record, and loads effective permissions into `AuthUser`.
+#[derive(Clone, Copy)]
+pub struct AuthLayer;
+
+/// Creates an authentication middleware layer. Requires `Extension<AppState>` on the router.
+pub fn require_auth() -> AuthLayer {
+    AuthLayer
+}
+
+impl<S> Layer<S> for AuthLayer {
+    type Service = AuthMiddleware<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        AuthMiddleware { inner }
+    }
+}
+
+#[derive(Clone)]
+pub struct AuthMiddleware<S> {
+    inner: S,
+}
+
+impl<S> Service<Request> for AuthMiddleware<S>
+where
+    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, mut req: Request) -> Self::Future {
+        let state = req.extensions().get::<AppState>().cloned();
+        let mut inner = self.inner.clone();
+
+        Box::pin(async move {
+            let Some(state) = state else {
+                eprintln!("Missing AppState extension in AuthMiddleware");
+                return Ok(error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Internal server error",
+                ));
+            };
+
+            if let Err(err_resp) = authenticate_request(&state, &mut req).await {
+                return Ok(err_resp);
+            }
+
+            inner.call(req).await
+        })
+    }
+}
+
+/// 2. Role authorization middleware layer:
+/// Allows `UserRole::Superadmin` by default or any user whose role is in `allowed_roles`.
+#[derive(Clone, Copy)]
+pub struct RoleLayer {
+    allowed_roles: &'static [UserRole],
+}
+
+/// Creates a role-checking middleware layer for routes already protected by `require_auth()`.
+pub fn require_roles(allowed_roles: &'static [UserRole]) -> RoleLayer {
+    RoleLayer { allowed_roles }
+}
+
+impl<S> Layer<S> for RoleLayer {
+    type Service = RoleMiddleware<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        RoleMiddleware {
+            inner,
+            allowed_roles: self.allowed_roles,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct RoleMiddleware<S> {
+    inner: S,
+    allowed_roles: &'static [UserRole],
+}
+
+impl<S> Service<Request> for RoleMiddleware<S>
+where
+    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, req: Request) -> Self::Future {
+        let allowed_roles = self.allowed_roles;
+        let auth_user = req.extensions().get::<AuthUser>().cloned();
+        let mut inner = self.inner.clone();
+
+        Box::pin(async move {
+            let Some(user) = auth_user else {
+                return Ok(error_response(
+                    StatusCode::UNAUTHORIZED,
+                    "Authentication required",
+                ));
+            };
+
+            if !user.has_any_role(allowed_roles) {
+                return Ok(error_response(
+                    StatusCode::FORBIDDEN,
+                    "Insufficient role permissions",
+                ));
+            }
+
+            inner.call(req).await
+        })
+    }
+}
+
+/// Matching mode for permission middleware checks.
+#[derive(Clone, Copy)]
+enum PermissionMatchMode {
+    All,
+    Any,
+}
+
+/// 3. Permission authorization middleware layer:
+/// Checks effective permissions on `AuthUser` (with `Superadmin` bypass).
+#[derive(Clone, Copy)]
+pub struct PermissionLayer {
+    required_permissions: &'static [&'static str],
+    mode: PermissionMatchMode,
+}
+
+/// Requires the authenticated user to possess ALL specified permissions.
+pub fn require_permissions(required_permissions: &'static [&'static str]) -> PermissionLayer {
+    PermissionLayer {
+        required_permissions,
+        mode: PermissionMatchMode::All,
+    }
+}
+
+/// Requires the authenticated user to possess AT LEAST ONE of the specified permissions.
+pub fn require_any_permissions(required_permissions: &'static [&'static str]) -> PermissionLayer {
+    PermissionLayer {
+        required_permissions,
+        mode: PermissionMatchMode::Any,
+    }
+}
+
+impl<S> Layer<S> for PermissionLayer {
+    type Service = PermissionMiddleware<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        PermissionMiddleware {
+            inner,
+            required_permissions: self.required_permissions,
+            mode: self.mode,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct PermissionMiddleware<S> {
+    inner: S,
+    required_permissions: &'static [&'static str],
+    mode: PermissionMatchMode,
+}
+
+impl<S> Service<Request> for PermissionMiddleware<S>
+where
+    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, req: Request) -> Self::Future {
+        let required = self.required_permissions;
+        let mode = self.mode;
+        let auth_user = req.extensions().get::<AuthUser>().cloned();
+        let mut inner = self.inner.clone();
+
+        Box::pin(async move {
+            let Some(user) = auth_user else {
+                return Ok(error_response(
+                    StatusCode::UNAUTHORIZED,
+                    "Authentication required",
+                ));
+            };
+
+            let authorized = match mode {
+                PermissionMatchMode::All => user.has_all_permissions(required),
+                PermissionMatchMode::Any => user.has_any_permission(required),
+            };
+
+            if !authorized {
+                return Ok(error_response(
+                    StatusCode::FORBIDDEN,
+                    "Insufficient permissions",
+                ));
+            }
+
+            inner.call(req).await
+        })
+    }
+}
