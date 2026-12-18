@@ -10,7 +10,7 @@ use utoipa::{
 };
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_scalar::{Scalar, Servable};
-use crate::{config::{db, state::AppState}, modules::{auth, keep_alive, perm}};
+use crate::{config::{db, state::AppState}, modules::{auth, keep_alive, org, perm}};
 
 #[tokio::main]
 async fn main() {
@@ -56,6 +56,7 @@ async fn main() {
     // Router
     let (router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(auth::controller::router())
+        .merge(org::controller::router())
         .merge(perm::controller::router())
         .split_for_parts();
 
