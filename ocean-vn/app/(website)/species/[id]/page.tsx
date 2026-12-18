@@ -55,7 +55,7 @@ export async function generateMetadata({
       scientificName,
       ...species.common_names.map((c) => c.name),
       species.group ?? "",
-      species.famila ?? "",
+      species.family ?? "",
       "sinh vật biển Việt Nam",
       "OceanVN",
     ].filter(Boolean),

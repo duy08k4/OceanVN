@@ -119,7 +119,7 @@ export default function SpeciesCard({
             {item.group && (
               <p className="mt-1 line-clamp-1 text-[11px] text-foreground-muted">
                 {item.group}
-                {item.famila ? ` • ${item.famila}` : ""}
+                {item.family ? ` • ${item.family}` : ""}
               </p>
             )}
           </div>

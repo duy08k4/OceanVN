@@ -79,7 +79,7 @@ export interface Species {
   phylum: string | null;
   class: string | null;
   order: string | null;
-  famila: string | null;
+  family: string | null;
   genus: string | null;
   species: string | null;
   threatened_symbol: ThreatenedSymbol;

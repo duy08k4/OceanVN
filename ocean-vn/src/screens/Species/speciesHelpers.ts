@@ -148,7 +148,7 @@ export function getTaxonomyRows(
     { label: "Ngành", value: item.phylum },
     { label: "Lớp", value: item.class },
     { label: "Bộ", value: item.order },
-    { label: "Họ", value: item.famila },
+    { label: "Họ", value: item.family },
     { label: "Chi", value: item.genus },
     { label: "Loài", value: item.species },
   ].filter((row): row is { label: string; value: string } =>
@@ -192,7 +192,7 @@ export function filterSpeciesList(
       item.phylum ?? "",
       item.class ?? "",
       item.order ?? "",
-      item.famila ?? "",
+      item.family ?? "",
       item.genus ?? "",
       item.species ?? "",
       ...item.common_names.map((cn) => cn.name),
