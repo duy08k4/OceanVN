@@ -27,7 +27,7 @@ export async function generateMetadata({
 
   if (!species) {
     return {
-      title: "Không tìm thấy loài sinh vật | OceanVN",
+      title: "Không tìm thấy loài sinh vật | SVBVN",
       robots: { index: false, follow: false },
     };
   }
@@ -49,7 +49,7 @@ export async function generateMetadata({
   const description = summaryParts.join(" ");
 
   return {
-    title: `${titlePrefix} | Dữ liệu sinh vật biển | OceanVN`,
+    title: `${titlePrefix} | Dữ liệu sinh vật biển | SVBVN`,
     description,
     keywords: [
       scientificName,
@@ -57,20 +57,20 @@ export async function generateMetadata({
       species.group ?? "",
       species.family ?? "",
       "sinh vật biển Việt Nam",
-      "OceanVN",
+      "SVBVN",
     ].filter(Boolean),
     alternates: {
       canonical: `/species/${species.id}`,
     },
     openGraph: {
-      title: `${titlePrefix} | OceanVN`,
+      title: `${titlePrefix} | SVBVN`,
       description,
       type: "article",
       images: primaryThumb ? [{ url: primaryThumb.thumbnail }] : undefined,
     },
     twitter: {
       card: "summary_large_image",
-      title: `${titlePrefix} | OceanVN`,
+      title: `${titlePrefix} | SVBVN`,
       description,
       images: primaryThumb ? [primaryThumb.thumbnail] : undefined,
     },

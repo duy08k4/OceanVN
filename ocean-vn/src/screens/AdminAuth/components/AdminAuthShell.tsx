@@ -19,7 +19,7 @@ export default function AdminAuthShell({
   backHref = "/admin/login",
   backLabel = "Quay lại đăng nhập",
   bannerSrc = "/banners/banner1.jpg",
-  bannerBadge = "Khảo sát đa dạng sinh học • OceanVN",
+  bannerBadge = "Khảo sát đa dạng sinh học • SVBVN",
   children,
 }: AdminAuthShellProps) {
   const currentYear = new Date().getFullYear();
@@ -51,7 +51,7 @@ export default function AdminAuthShell({
           </Link>
 
           <span className="font-mono text-[11px] text-foreground-subtle">
-            OceanVN Admin
+            SVBVN Admin
           </span>
         </div>
 
@@ -59,7 +59,7 @@ export default function AdminAuthShell({
           <Link href="/" className="inline-flex items-center gap-3">
             <Image
               src="/OceanVN.png"
-              alt="Logo OceanVN"
+              alt="Logo SVBVN"
               width={40}
               height={40}
               priority
@@ -88,7 +88,7 @@ export default function AdminAuthShell({
         </div>
 
         <p className="text-center text-xs text-foreground-subtle lg:text-left">
-          © {currentYear} OceanVN • Chỉ dành cho tài khoản được cấp quyền
+          © {currentYear} SVBVN • Chỉ dành cho tài khoản được cấp quyền
         </p>
       </div>
     </div>

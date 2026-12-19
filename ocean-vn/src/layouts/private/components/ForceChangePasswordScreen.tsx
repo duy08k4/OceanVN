@@ -115,14 +115,14 @@ export default function ForceChangePasswordScreen({
           <div className="flex items-center gap-2.5">
             <Image
               src="/OceanVN.png"
-              alt="Logo OceanVN"
+              alt="Logo SVBVN"
               width={32}
               height={32}
               className="h-8 w-8 shrink-0 object-contain"
             />
             <div className="leading-tight">
               <p className="text-sm font-semibold tracking-tight text-foreground">
-                OceanVN
+                SVBVN
               </p>
               <p className="text-[11px] text-foreground-muted">
                 Cổng quản trị dữ liệu

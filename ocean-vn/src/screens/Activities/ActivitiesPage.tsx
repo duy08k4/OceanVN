@@ -153,7 +153,7 @@ export default function ActivitiesPage({
             </h1>
             <p className="mt-2 text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
               Cập nhật các đợt khảo sát thực địa, tin tức sinh học biển, sự kiện
-              cộng đồng, thông báo dữ liệu và các dự án bảo tồn do OceanVN thực
+              cộng đồng, thông báo dữ liệu và các dự án bảo tồn do SVBVN thực
               hiện hoặc tổng hợp từ nguồn khoa học uy tín.
             </p>
           </div>

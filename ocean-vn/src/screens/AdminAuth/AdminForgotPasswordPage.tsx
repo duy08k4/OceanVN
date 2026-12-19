@@ -134,7 +134,7 @@ export default function AdminForgotPasswordPage() {
           : "Nhập mã OTP 6 chữ số vừa nhận cùng mật khẩu mới."
       }
       bannerSrc="/banners/banner4.jpg"
-      bannerBadge="Giáo dục bảo tồn biển • OceanVN"
+      bannerBadge="Giáo dục bảo tồn biển • SVBVN"
     >
       <div className="mb-5 flex items-center gap-1 rounded-md border border-border bg-surface p-1 text-xs font-medium">
         <button
@@ -187,7 +187,7 @@ export default function AdminForgotPasswordPage() {
                 setEmail(e.target.value);
                 setError(null);
               }}
-              placeholder="admin@oceanvn.org"
+              placeholder="admin@svbvn.org"
               className="h-10 w-full rounded-md border border-border-strong bg-background px-3 text-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
             />
           </div>

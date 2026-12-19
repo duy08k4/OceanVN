@@ -200,7 +200,7 @@ export default function CreateAccountModal({
                 setError(null);
                 setValues((prev) => ({ ...prev, email: e.target.value }));
               }}
-              placeholder="ctv@oceanvn.org"
+              placeholder="ctv@svbvn.org"
               className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm disabled:opacity-60"
             />
           </div>

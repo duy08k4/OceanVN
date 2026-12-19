@@ -60,7 +60,7 @@ export default function PublicFooter() {
             <Link href="/" className="inline-flex items-center gap-3">
               <Image
                 src="/OceanVN.png"
-                alt="Logo OceanVN - Sinh vật biển Việt Nam"
+                alt="Logo SVBVN - Sinh vật biển Việt Nam"
                 width={40}
                 height={40}
                 className="h-10 w-10 shrink-0 object-contain"
@@ -70,7 +70,7 @@ export default function PublicFooter() {
                   Sinh vật biển Việt Nam
                 </span>
                 <span className="text-xs font-medium text-brand-steel">
-                  OceanVN Open Marine Data
+                  SVBVN Open Marine Data
                 </span>
               </div>
             </Link>
@@ -173,7 +173,7 @@ export default function PublicFooter() {
         {/* Bottom bar */}
         <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-foreground-subtle sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {currentYear} OceanVN — Sinh vật biển Việt Nam.
+            © {currentYear} SVBVN — Sinh vật biển Việt Nam.
           </p>
           <p>
             Xây dựng cho mục đích giáo dục, bảo tồn và nghiên cứu khoa học biển.

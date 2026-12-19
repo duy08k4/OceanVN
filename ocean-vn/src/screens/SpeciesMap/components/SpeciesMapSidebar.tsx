@@ -335,18 +335,18 @@ export default function SpeciesMapSidebar({
       <div className="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-2 sm:hidden">
         <Link
           href="/"
-          aria-label="Về trang chủ OceanVN"
+          aria-label="Về trang chủ SVBVN"
           className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-white/95 px-3 shadow-elevated"
         >
           <Image
             src="/OceanVN.png"
-            alt="Logo OceanVN"
+            alt="Logo SVBVN"
             width={20}
             height={20}
             className="h-5 w-5 shrink-0 object-contain"
           />
           <span className="text-xs font-bold tracking-wide text-foreground uppercase">
-            OceanVN
+            SVBVN
           </span>
         </Link>
 
@@ -391,13 +391,13 @@ export default function SpeciesMapSidebar({
             >
               <Image
                 src="/OceanVN.png"
-                alt="Logo OceanVN"
+                alt="Logo SVBVN"
                 width={24}
                 height={24}
                 className="h-6 w-6 shrink-0 object-contain"
               />
               <span className="text-xs font-bold tracking-wide text-foreground uppercase">
-                OceanVN
+                SVBVN
               </span>
               <span className="text-[11px] font-medium text-brand-steel">
                 • Bản đồ

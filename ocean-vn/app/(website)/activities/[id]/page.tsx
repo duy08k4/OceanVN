@@ -26,12 +26,12 @@ export async function generateMetadata({
 
   if (!post) {
     return {
-      title: "Không tìm thấy bài viết | OceanVN",
+      title: "Không tìm thấy bài viết | SVBVN",
     };
   }
 
   return {
-    title: `${post.title} | OceanVN`,
+    title: `${post.title} | SVBVN`,
     description:
       post.description ??
       "Chi tiết hoạt động, tin tức và dự án bảo tồn sinh vật biển Việt Nam.",

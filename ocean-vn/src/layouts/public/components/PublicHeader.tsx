@@ -41,7 +41,7 @@ export default function PublicHeader() {
         className="h-[3px] w-full bg-[linear-gradient(90deg,var(--brand-sky)_0%,var(--brand-steel)_92%,var(--brand-coral)_100%)]"
       />
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-[72px] lg:px-8">
-        {/* Phần 1: Logo OceanVN + Tên tổ chức */}
+        {/* Phần 1: Logo SVBVN + Tên tổ chức */}
         <Link
           href="/"
           className="group flex shrink-0 items-center gap-3 rounded-lg py-1 pr-2 transition-opacity hover:opacity-90"
@@ -49,7 +49,7 @@ export default function PublicHeader() {
         >
           <Image
             src="/OceanVN.png"
-            alt="Logo OceanVN - Sinh vật biển Việt Nam"
+            alt="Logo SVBVN - Sinh vật biển Việt Nam"
             width={44}
             height={44}
             priority
@@ -60,7 +60,7 @@ export default function PublicHeader() {
               Sinh vật biển Việt Nam
             </span>
             <span className="text-[11px] font-medium tracking-wide text-brand-steel">
-              OceanVN • Dữ liệu Mở
+              SVBVN • Dữ liệu Mở
             </span>
           </div>
         </Link>

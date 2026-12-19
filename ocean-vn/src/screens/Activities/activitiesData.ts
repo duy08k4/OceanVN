@@ -13,7 +13,7 @@ export const MOCK_POSTS: Post[] = [
     description:
       "Đội ngũ tình nguyện viên và các nhà nghiên cứu cộng tác vừa hoàn tất 14 ca lặn chụp ảnh định danh theo tuyến mặt cắt, bổ sung bộ tư liệu thực địa kèm tọa độ GPS và độ sâu chi tiết.",
     content:
-      "Trong hai tuần cuối tháng 11, nhóm khảo sát thực địa của OceanVN phối hợp cùng các thợ lặn sinh học biển tại Khánh Hòa đã triển khai đợt ghi nhận đa dạng sinh học định kỳ tại khu vực Hòn Mun và Hòn Tằm.\n\nToàn bộ hình ảnh thu thập được chụp bằng máy ảnh không gương lật kèm đèn strobes chuẩn màu, hạn chế tối đa sai lệch sắc tố dưới độ sâu 6–18 mét. Mỗi cá thể đều được ghi chú thời gian, độ sâu, kiểu nền đáy (rạn san hô cứng, bãi cát vụn hoặc thảm cỏ biển) và hành vi kiếm ăn.\n\nSau giai đoạn sơ loại, hơn 320 bức ảnh đạt tiêu chuẩn đã được đối chiếu danh pháp hai phần theo hệ thống WoRMS (World Register of Marine Species). Đáng chú ý, nhóm ghi nhận lại sự hiện diện ổn định của một số loài sên biển (Nudibranchia) và cá bướm đặc trưng cho vùng rạn phục hồi.\n\nToàn bộ hồ sơ ảnh và thông số môi trường sẽ được hiệu đính lần cuối trước khi công bố mở trên mục Dữ liệu sinh vật vào đầu tháng tới, phục vụ tra cứu học tập và giám sát sinh thái dài hạn.",
+      "Trong hai tuần cuối tháng 11, nhóm khảo sát thực địa của SVBVN phối hợp cùng các thợ lặn sinh học biển tại Khánh Hòa đã triển khai đợt ghi nhận đa dạng sinh học định kỳ tại khu vực Hòn Mun và Hòn Tằm.\n\nToàn bộ hình ảnh thu thập được chụp bằng máy ảnh không gương lật kèm đèn strobes chuẩn màu, hạn chế tối đa sai lệch sắc tố dưới độ sâu 6–18 mét. Mỗi cá thể đều được ghi chú thời gian, độ sâu, kiểu nền đáy (rạn san hô cứng, bãi cát vụn hoặc thảm cỏ biển) và hành vi kiếm ăn.\n\nSau giai đoạn sơ loại, hơn 320 bức ảnh đạt tiêu chuẩn đã được đối chiếu danh pháp hai phần theo hệ thống WoRMS (World Register of Marine Species). Đáng chú ý, nhóm ghi nhận lại sự hiện diện ổn định của một số loài sên biển (Nudibranchia) và cá bướm đặc trưng cho vùng rạn phục hồi.\n\nToàn bộ hồ sơ ảnh và thông số môi trường sẽ được hiệu đính lần cuối trước khi công bố mở trên mục Dữ liệu sinh vật vào đầu tháng tới, phục vụ tra cứu học tập và giám sát sinh thái dài hạn.",
     post_type: "activity",
     is_external: false,
     published_at: "2026-12-01T08:30:00+07:00",
@@ -70,9 +70,9 @@ export const MOCK_POSTS: Post[] = [
     title:
       "Thông báo mở đợt tiếp nhận ảnh chụp sinh vật biển thực địa Quý IV/2026",
     description:
-      "OceanVN kêu gọi thợ lặn, nhiếp ảnh gia dưới nước và sinh viên chuyên ngành đóng góp ảnh chụp kèm thông tin vùng biển để mở rộng kho dữ liệu mở.",
+      "SVBVN kêu gọi thợ lặn, nhiếp ảnh gia dưới nước và sinh viên chuyên ngành đóng góp ảnh chụp kèm thông tin vùng biển để mở rộng kho dữ liệu mở.",
     content:
-      "Nhằm làm phong phú bộ tư liệu hình ảnh thực địa cho các nhóm loài ít được ghi nhận như cá bống rạn, giáp xác nhỏ và động vật thân mềm vùng triều, OceanVN chính thức mở đợt tiếp nhận đóng góp cộng đồng Quý IV/2026.\n\nNgười đóng góp chỉ cần gửi ảnh gốc (không qua chỉnh sửa làm sai lệch màu sắc tự nhiên), kèm ngày chụp, khu vực biển (hoặc tọa độ ước lượng) và độ sâu nếu có. Đội ngũ biên tập sẽ hỗ trợ định danh tới cấp loài hoặc chi, đồng thời ghi nhận đầy đủ tên tác giả trên hồ sơ loài tương ứng.\n\nThời hạn tiếp nhận cho đợt tổng hợp cuối năm kéo dài đến hết ngày 25/12/2026 qua mục Đóng góp hoặc email chính thức của dự án.",
+      "Nhằm làm phong phú bộ tư liệu hình ảnh thực địa cho các nhóm loài ít được ghi nhận như cá bống rạn, giáp xác nhỏ và động vật thân mềm vùng triều, SVBVN chính thức mở đợt tiếp nhận đóng góp cộng đồng Quý IV/2026.\n\nNgười đóng góp chỉ cần gửi ảnh gốc (không qua chỉnh sửa làm sai lệch màu sắc tự nhiên), kèm ngày chụp, khu vực biển (hoặc tọa độ ước lượng) và độ sâu nếu có. Đội ngũ biên tập sẽ hỗ trợ định danh tới cấp loài hoặc chi, đồng thời ghi nhận đầy đủ tên tác giả trên hồ sơ loài tương ứng.\n\nThời hạn tiếp nhận cho đợt tổng hợp cuối năm kéo dài đến hết ngày 25/12/2026 qua mục Đóng góp hoặc email chính thức của dự án.",
     post_type: "announcement",
     is_external: false,
     published_at: "2026-11-29T10:00:00+07:00",
@@ -128,7 +128,7 @@ export const MOCK_POSTS: Post[] = [
     description:
       "Dự án hợp tác dài hạn nhằm theo dõi tỷ lệ sống của các tập đoàn san hô cành bản địa được gắn giá thể tại vùng rạn suy thoái.",
     content:
-      "Dự án Phục hồi rạn san hô Cù Lao Chàm được triển khai với mục tiêu xây dựng mô hình theo dõi khoa học minh bạch cho hoạt động phục hồi san hô quy mô cộng đồng.\n\nTrong giai đoạn đầu, nhóm kỹ thuật tiến hành chụp ghép ảnh toàn cảnh (photomosaic) khu vực thí điểm rộng 400 m² để làm đường cơ sở định lượng. Các mảnh san hô gãy tự nhiên thuộc họ Acroporidae được thu gom và cố định trên khung vườn ươm dưới độ sâu 7–10 m.\n\nDữ liệu sinh trưởng, tỷ lệ tẩy trắng theo biến động nhiệt độ nước biển và sự quay trở lại của các loài cá chỉ thị sẽ được cập nhật định kỳ mỗi quý trên hệ thống dữ liệu mở OceanVN.",
+      "Dự án Phục hồi rạn san hô Cù Lao Chàm được triển khai với mục tiêu xây dựng mô hình theo dõi khoa học minh bạch cho hoạt động phục hồi san hô quy mô cộng đồng.\n\nTrong giai đoạn đầu, nhóm kỹ thuật tiến hành chụp ghép ảnh toàn cảnh (photomosaic) khu vực thí điểm rộng 400 m² để làm đường cơ sở định lượng. Các mảnh san hô gãy tự nhiên thuộc họ Acroporidae được thu gom và cố định trên khung vườn ươm dưới độ sâu 7–10 m.\n\nDữ liệu sinh trưởng, tỷ lệ tẩy trắng theo biến động nhiệt độ nước biển và sự quay trở lại của các loài cá chỉ thị sẽ được cập nhật định kỳ mỗi quý trên hệ thống dữ liệu mở SVBVN.",
     post_type: "project",
     is_external: false,
     published_at: "2026-11-20T14:00:00+07:00",
@@ -167,7 +167,7 @@ export const MOCK_POSTS: Post[] = [
     description:
       "Buổi chia sẻ kỹ thuật dành cho sinh viên, nghiên cứu viên trẻ và tình nguyện viên quan tâm tới chuẩn hóa dữ liệu ghi nhận loài.",
     content:
-      "Sự kiện trực tuyến kéo dài 90 phút tập trung giới thiệu cấu trúc dữ liệu Darwin Core (DwC) — chuẩn quốc tế đang được OBIS và GBIF sử dụng để trao đổi dữ liệu phân bố sinh vật biển.\n\nNội dung chính gồm: cách ghi nhận tọa độ WGS84, chuẩn hóa mã định danh phân loại AphiaID từ WoRMS, kiểm tra chất lượng ngày quan sát theo chuẩn ISO 8601 và quy trình đóng gói bộ dữ liệu phục vụ xuất bản khoa học.\n\nNgười tham dự sẽ được cung cấp bộ mẫu bảng tính thực hành và tài liệu hướng dẫn tiếng Việt do nhóm chuyên môn OceanVN biên soạn.",
+      "Sự kiện trực tuyến kéo dài 90 phút tập trung giới thiệu cấu trúc dữ liệu Darwin Core (DwC) — chuẩn quốc tế đang được OBIS và GBIF sử dụng để trao đổi dữ liệu phân bố sinh vật biển.\n\nNội dung chính gồm: cách ghi nhận tọa độ WGS84, chuẩn hóa mã định danh phân loại AphiaID từ WoRMS, kiểm tra chất lượng ngày quan sát theo chuẩn ISO 8601 và quy trình đóng gói bộ dữ liệu phục vụ xuất bản khoa học.\n\nNgười tham dự sẽ được cung cấp bộ mẫu bảng tính thực hành và tài liệu hướng dẫn tiếng Việt do nhóm chuyên môn SVBVN biên soạn.",
     post_type: "event",
     is_external: false,
     published_at: "2026-11-14T16:30:00+07:00",
@@ -185,7 +185,7 @@ export const MOCK_POSTS: Post[] = [
     description:
       "Hơn 180 kg lưới cước mắc rạn và rác nhựa khó phân hủy đã được trục vớt an toàn khỏi vùng rạn san hô ven bờ trong đợt ra quân cuối tuần.",
     content:
-      "Nhận được phản ánh từ cộng đồng lặn tự do về nhiều mảng lưới đánh cá bỏ sót mắc vào rạn san hô nông tại vịnh Vân Phong, nhóm tình nguyện viên OceanVN đã phối hợp với đơn vị lặn địa phương tổ chức buổi dọn sạch đáy biển có kiểm soát.\n\nTrước khi tháo gỡ từng mảng lưới, tình nguyện viên kiểm tra kỹ để tránh làm gãy tập đoàn san hô bên dưới và giải cứu kịp thời một số cá thể cua, sao biển bị vướng mắc. Toàn bộ rác thu hồi được phân loại, cân trọng lượng và bàn giao cho đơn vị xử lý chất thải tại bờ.\n\nHoạt động đồng thời ghi lại vị trí các điểm thường xuyên tích tụ rác dòng chảy để làm cơ sở đề xuất phao cảnh báo khu vực rạn nhạy cảm.",
+      "Nhận được phản ánh từ cộng đồng lặn tự do về nhiều mảng lưới đánh cá bỏ sót mắc vào rạn san hô nông tại vịnh Vân Phong, nhóm tình nguyện viên SVBVN đã phối hợp với đơn vị lặn địa phương tổ chức buổi dọn sạch đáy biển có kiểm soát.\n\nTrước khi tháo gỡ từng mảng lưới, tình nguyện viên kiểm tra kỹ để tránh làm gãy tập đoàn san hô bên dưới và giải cứu kịp thời một số cá thể cua, sao biển bị vướng mắc. Toàn bộ rác thu hồi được phân loại, cân trọng lượng và bàn giao cho đơn vị xử lý chất thải tại bờ.\n\nHoạt động đồng thời ghi lại vị trí các điểm thường xuyên tích tụ rác dòng chảy để làm cơ sở đề xuất phao cảnh báo khu vực rạn nhạy cảm.",
     post_type: "activity",
     is_external: false,
     published_at: "2026-11-08T09:00:00+07:00",
@@ -269,7 +269,7 @@ export const MOCK_POSTS: Post[] = [
     description:
       "Chuỗi hoạt động trải nghiệm trực quan giúp các em nhận biết loài rùa biển, vai trò của thảm cỏ biển và thói quen giảm rác thải nhựa dùng một lần.",
     content:
-      "Với mong muốn gieo mầm tình yêu đại dương từ lứa tuổi học sinh tại chính các cộng đồng ven biển, OceanVN đã tổ chức buổi giao lưu học tập cùng hơn 120 em nhỏ tại Ninh Thuận.\n\nThông qua bộ thẻ minh họa sinh vật biển Việt Nam, kính lúp quan sát vỏ ốc và các trò chơi phân loại rác, các em được tự tay tìm hiểu về vòng đời của đồi mồi (Eretmochelys imbricata) và lý do không chạm tay vào san hô khi tắm biển.\n\nBộ tài liệu trình chiếu và tranh tô màu khoa học của chương trình cũng được chia sẻ miễn phí cho giáo viên địa phương tiếp tục sử dụng trong giờ ngoại khóa.",
+      "Với mong muốn gieo mầm tình yêu đại dương từ lứa tuổi học sinh tại chính các cộng đồng ven biển, SVBVN đã tổ chức buổi giao lưu học tập cùng hơn 120 em nhỏ tại Ninh Thuận.\n\nThông qua bộ thẻ minh họa sinh vật biển Việt Nam, kính lúp quan sát vỏ ốc và các trò chơi phân loại rác, các em được tự tay tìm hiểu về vòng đời của đồi mồi (Eretmochelys imbricata) và lý do không chạm tay vào san hô khi tắm biển.\n\nBộ tài liệu trình chiếu và tranh tô màu khoa học của chương trình cũng được chia sẻ miễn phí cho giáo viên địa phương tiếp tục sử dụng trong giờ ngoại khóa.",
     post_type: "activity",
     is_external: false,
     published_at: "2026-10-03T15:10:00+07:00",

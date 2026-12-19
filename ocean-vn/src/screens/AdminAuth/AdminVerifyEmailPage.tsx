@@ -113,7 +113,7 @@ export default function AdminVerifyEmailPage() {
       title="Xác thực email tài khoản"
       subtitle="Nhập email đã được cấp và mã OTP 6 chữ số để kích hoạt tài khoản trước khi đăng nhập."
       bannerSrc="/banners/banner3.jpg"
-      bannerBadge="Bảo tồn biển Vân Phong • OceanVN"
+      bannerBadge="Bảo tồn biển Vân Phong • SVBVN"
     >
       <form onSubmit={handleVerify} noValidate className="space-y-4">
         <div className="space-y-1.5">
@@ -132,7 +132,7 @@ export default function AdminVerifyEmailPage() {
               setEmailOverride(e.target.value);
               setError(null);
             }}
-            placeholder="ten@oceanvn.org"
+            placeholder="ten@svbvn.org"
             className="h-10 w-full rounded-md border border-border-strong bg-background px-3 text-sm text-foreground placeholder:text-foreground-subtle focus:border-foreground focus:outline-none disabled:opacity-60"
           />
         </div>

@@ -140,7 +140,7 @@ export default function AdminLoginPage() {
       <div className="relative hidden overflow-hidden bg-surface-muted lg:col-span-6 lg:block xl:col-span-7">
         <Image
           src="/banners/banner2.jpg"
-          alt="Hoạt động bảo tồn và trồng phục hồi san hô OceanVN"
+          alt="Hoạt động bảo tồn và trồng phục hồi san hô SVBVN"
           fill
           priority
           sizes="(min-width: 1280px) 58vw, (min-width: 1024px) 50vw, 100vw"
@@ -163,7 +163,7 @@ export default function AdminLoginPage() {
           <Link href="/" className="inline-flex items-center gap-3">
             <Image
               src="/OceanVN.png"
-              alt="Logo OceanVN"
+              alt="Logo SVBVN"
               width={36}
               height={36}
               priority
@@ -236,7 +236,7 @@ export default function AdminLoginPage() {
                 disabled={loginMutation.isPending}
                 value={values.email}
                 onChange={(e) => handleFieldChange("email", e.target.value)}
-                placeholder="admin@oceanvn.org"
+                placeholder="admin@svbvn.org"
                 aria-invalid={Boolean(errors.email)}
                 className={cn(
                   "h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground transition-colors placeholder:text-foreground-subtle focus:outline-none disabled:opacity-60",
@@ -352,7 +352,7 @@ export default function AdminLoginPage() {
         </div>
 
         <p className="text-center text-xs text-foreground-subtle lg:text-left">
-          © {currentYear} OceanVN
+          © {currentYear} SVBVN
         </p>
       </div>
     </div>

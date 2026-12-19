@@ -77,7 +77,7 @@ export const DEFAULT_HOME_DATA: HomePageData = {
       "Dù bạn là người yêu thích khám phá đại dương, sinh viên đang tìm kiếm tài liệu hay nhà nghiên cứu cần nguồn dữ liệu tham khảo, chúng tôi hy vọng website sẽ mang đến cho bạn những thông tin hữu ích và những trải nghiệm khám phá thú vị.",
       "Bởi hiểu biết về đại dương chính là một trong những khởi đầu cho hành trình gìn giữ đại dương. 💙"
     ],
-    signature: "OceanVN - Sinh Vật Biển Việt Nam",
+    signature: "SVBVN - Sinh Vật Biển Việt Nam",
     ctaLabel: "Về chúng tôi",
     ctaHref: "/about",
   },

@@ -29,11 +29,11 @@ export const MOCK_CONTRIBUTION_QRS: ContributionQr[] = [
   {
     id: "qr-01",
     group_name: "Nhóm Sinh Vật Biển Việt Nam",
-    representative: "Đại diện Nhóm OceanVN (mẫu)",
+    representative: "Đại diện Nhóm SVBVN (mẫu)",
     account_number: "0123456789",
     bank_name: "Ngân hàng TMCP Ngoại thương Việt Nam (Vietcombank)",
     qr_url: "/images/contribution/qr-sample-1.svg",
-    note: "Gợi ý nội dung: Ung ho duy tri du lieu mo OceanVN",
+    note: "Gợi ý nội dung: Ung ho duy tri du lieu mo SVBVN",
     is_active: true,
     created_at: "2026-12-07T00:00:00Z",
     updated_at: "2026-12-07T00:00:00Z",

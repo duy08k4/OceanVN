@@ -3,7 +3,7 @@ import type { ContactPageData } from "@/src/types";
 export const CONTACT_PAGE_DATA: ContactPageData = {
   title: "Liên hệ",
   subtitle:
-    "Kết nối trực tiếp với nhóm Sinh vật biển Việt Nam (OceanVN) qua các kênh truyền thông chính thức hoặc tìm địa điểm đơn vị gắn bó chuyên môn tại TP. Hồ Chí Minh.",
+    "Kết nối trực tiếp với nhóm Sinh vật biển Việt Nam (SVBVN) qua các kênh truyền thông chính thức hoặc tìm địa điểm đơn vị gắn bó chuyên môn tại TP. Hồ Chí Minh.",
   channels: [
     {
       id: "facebook",
@@ -46,7 +46,7 @@ export const CONTACT_PAGE_DATA: ContactPageData = {
     englishName: "Institute of Coastal and Offshore Engineering",
     address: "91 Hải Thượng Lãn Ông, Chợ Lớn, Hồ Chí Minh, Vietnam",
     relationNote:
-      "Đơn vị công tác của trưởng nhóm điều hành OceanVN và là nơi các thành viên từng gắn bó nghiên cứu, thực tập chuyên môn về kỹ thuật và môi trường biển.",
+      "Đơn vị công tác của trưởng nhóm điều hành SVBVN và là nơi các thành viên từng gắn bó nghiên cứu, thực tập chuyên môn về kỹ thuật và môi trường biển.",
     // Tọa độ trục đường Hải Thượng Lãn Ông (khu vực gần giao lộ Triệu Quang Phục, Chợ Lớn) trên nền OpenStreetMap.
     latitude: 10.751,
     longitude: 106.6606,

@@ -213,7 +213,7 @@ function QrFormDrawer({
             disabled={isSaving}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Tài trợ tự nguyện duy trì hạ tầng dữ liệu mở OceanVN"
+            placeholder="Tài trợ tự nguyện duy trì hạ tầng dữ liệu mở SVBVN"
             className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm disabled:opacity-60"
           />
         </div>

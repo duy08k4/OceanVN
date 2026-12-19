@@ -106,14 +106,14 @@ function SidebarContent({
         >
           <Image
             src="/OceanVN.png"
-            alt="Logo OceanVN"
+            alt="Logo SVBVN"
             width={28}
             height={28}
             className="h-7 w-7 shrink-0 object-contain"
           />
           <div className="flex flex-col leading-tight">
             <span className="text-[13px] font-semibold tracking-tight text-foreground">
-              OceanVN
+              SVBVN
             </span>
             <span className="text-[11px] text-foreground-muted">
               Quản trị dữ liệu

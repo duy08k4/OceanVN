@@ -65,7 +65,7 @@ export default function ActivityCard({ post }: ActivityCardProps) {
                   : "font-medium text-foreground-muted"
               }
             >
-              {isExternal ? "Bài dẫn nguồn" : "OceanVN biên soạn"}
+              {isExternal ? "Bài dẫn nguồn" : "SVBVN biên soạn"}
             </span>
           </div>
 

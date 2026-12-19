@@ -116,7 +116,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
   return (
     <>
       <section
-        aria-label="Banner giới thiệu OceanVN"
+        aria-label="Banner giới thiệu SVBVN"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         className="relative flex min-h-[540px] w-full items-end overflow-hidden border-b border-border bg-surface-muted sm:min-h-[620px] lg:min-h-[680px]"
@@ -197,14 +197,14 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
                   <div className="inline-flex items-center gap-2.5">
                     <Image
                       src="/OceanVN.png"
-                      alt="Logo OceanVN"
+                      alt="Logo SVBVN"
                       width={32}
                       height={32}
                       className="h-8 w-8 shrink-0 object-contain"
                     />
                     <span className="inline-flex items-center gap-2 rounded-full border border-brand-sky/35 bg-brand-sky-soft/90 px-3 py-1 text-xs font-semibold text-brand-steel-dark">
                       <span className="h-1.5 w-1.5 rounded-full bg-brand-coral" aria-hidden="true" />
-                      <span>Chào mừng đến với OceanVN</span>
+                      <span>Chào mừng đến với SVBVN</span>
                     </span>
                   </div>
 
@@ -212,7 +212,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
                     href="/about"
                     className="rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-brand-steel-dark transition-colors hover:bg-white hover:text-brand-sky-dark"
                   >
-                    Tìm hiểu về tổ chức →
+                    Tìm hiểu về chúng tôi →
                   </Link>
                 </div>
 

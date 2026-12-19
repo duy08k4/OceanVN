@@ -74,7 +74,7 @@ export default function ContributionPage({
               id="contribution-page-heading"
               className="text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
             >
-              Đóng góp cho OceanVN
+              Đóng góp cho SVBVN
             </h1>
             <p className="mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
               Chung tay xây dựng kho dữ liệu mở miễn phí về đa dạng sinh học
@@ -135,7 +135,7 @@ export default function ContributionPage({
                   </h2>
                   <p className="max-w-3xl text-pretty text-justify text-sm leading-relaxed text-foreground-secondary">
                     Hai hình thức đóng góp thiết thực nhất giúp làm giàu trực
-                    tiếp dữ liệu sinh vật và kho tài liệu khoa học trên OceanVN
+                    tiếp dữ liệu sinh vật và kho tài liệu khoa học trên SVBVN
                     được tiếp nhận qua Google Form bên dưới:
                   </p>
                 </div>

@@ -72,7 +72,7 @@ export default function ForewordSection({ foreword }: ForewordSectionProps) {
               {foreword.highlights && foreword.highlights.length > 0 && (
                 <div className="rounded-xl border border-border bg-surface p-5">
                   <p className="text-xs font-semibold tracking-wider text-brand-steel-dark uppercase">
-                    Tại OceanVN, bạn có thể
+                    Tại SVBVN, bạn có thể
                   </p>
                   <ul className="mt-3 space-y-2.5">
                     {foreword.highlights.map((item, index) => (
