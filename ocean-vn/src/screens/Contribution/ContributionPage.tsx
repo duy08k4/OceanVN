@@ -1,6 +1,17 @@
+"use client";
+
 import React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Info } from "lucide-react";
-import type { ContributionForm, ContributionQr } from "@/src/types";
+import {
+  fetchPublicContributions,
+  ORG_QUERY_KEYS,
+} from "@/src/screens/AdminOrg/service";
+import type {
+  ContributionForm,
+  ContributionFormPresentation,
+  ContributionQr,
+} from "@/src/types";
 import {
   CONTRIBUTION_CLOSING_MESSAGE,
   CONTRIBUTION_FINANCIAL_PURPOSES,
@@ -18,12 +29,37 @@ interface ContributionPageProps {
   forms?: ContributionForm[];
 }
 
+const DEFAULT_FORM_PRESENTATION: ContributionFormPresentation = {
+  description:
+    "Tiếp nhận thông tin và tư liệu đóng góp trực tiếp từ cộng đồng qua Google Form.",
+  note: "Thông tin đóng góp được ban quản trị rà soát trước khi công bố.",
+  ctaLabel: "Mở biểu mẫu đóng góp",
+};
+
 export default function ContributionPage({
   qrs = MOCK_CONTRIBUTION_QRS,
   forms = MOCK_CONTRIBUTION_FORMS,
 }: ContributionPageProps) {
-  const activeQrs = qrs.filter((item) => item.is_active);
-  const activeForms = forms.filter((item) => item.is_active);
+  const contributionsQuery = useQuery({
+    queryKey: ORG_QUERY_KEYS.publicContributions,
+    queryFn: fetchPublicContributions,
+    retry: 1,
+  });
+
+  const resolvedQrs = contributionsQuery.isSuccess
+    ? contributionsQuery.data.qrs
+    : contributionsQuery.isError
+      ? qrs
+      : [];
+
+  const resolvedForms = contributionsQuery.isSuccess
+    ? contributionsQuery.data.forms
+    : contributionsQuery.isError
+      ? forms
+      : [];
+
+  const activeQrs = resolvedQrs.filter((item) => item.is_active);
+  const activeForms = resolvedForms.filter((item) => item.is_active);
 
   return (
     <div className="bg-background text-foreground">
@@ -73,95 +109,111 @@ export default function ContributionPage({
           </div>
         </section>
 
-        {/* Phần 1 & 2 (Ưu tiên hàng đầu): Đóng góp Hình ảnh & Video và Tài liệu & Sách qua Google Form */}
-        {activeForms.length > 0 && (
-          <section
-            aria-labelledby="contribution-forms-heading"
-            className="space-y-5"
-          >
-            <div className="space-y-2">
-              <h2
-                id="contribution-forms-heading"
-                className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+        {contributionsQuery.isPending ? (
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {Array.from({ length: 2 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-52 animate-pulse rounded-xl border border-border bg-surface"
+              />
+            ))}
+          </div>
+        ) : (
+          <>
+            {/* Phần 1 & 2 (Ưu tiên hàng đầu): Đóng góp Hình ảnh & Video và Tài liệu & Sách qua Google Form */}
+            {activeForms.length > 0 && (
+              <section
+                aria-labelledby="contribution-forms-heading"
+                className="space-y-5"
               >
-                Bạn có thể đóng góp tư liệu như thế nào?
-              </h2>
-              <p className="max-w-3xl text-pretty text-justify text-sm leading-relaxed text-foreground-secondary">
-                Hai hình thức đóng góp thiết thực nhất giúp làm giàu trực tiếp
-                dữ liệu sinh vật và kho tài liệu khoa học trên OceanVN được
-                tiếp nhận qua Google Form bên dưới:
-              </p>
-            </div>
+                <div className="space-y-2">
+                  <h2
+                    id="contribution-forms-heading"
+                    className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+                  >
+                    Bạn có thể đóng góp tư liệu như thế nào?
+                  </h2>
+                  <p className="max-w-3xl text-pretty text-justify text-sm leading-relaxed text-foreground-secondary">
+                    Hai hình thức đóng góp thiết thực nhất giúp làm giàu trực
+                    tiếp dữ liệu sinh vật và kho tài liệu khoa học trên OceanVN
+                    được tiếp nhận qua Google Form bên dưới:
+                  </p>
+                </div>
 
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              {activeForms.map((form, index) => (
-                <ContributionFormCard
-                  key={form.id}
-                  orderNumber={index + 1}
-                  form={form}
-                  presentation={CONTRIBUTION_FORM_PRESENTATIONS[form.kind]}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Phần 3 (Ưu tiên cuối cùng, hoàn toàn tự nguyện): Ủng hộ tài chính qua mã QR tĩnh */}
-        {activeQrs.length > 0 && (
-          <section
-            aria-labelledby="contribution-qr-heading"
-            className="space-y-5 border-t border-border pt-10"
-          >
-            <div className="space-y-2">
-              <h2
-                id="contribution-qr-heading"
-                className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
-              >
-                3. Ủng hộ tài chính (tùy điều kiện)
-              </h2>
-              <p className="max-w-3xl text-pretty text-justify text-sm leading-relaxed text-foreground-secondary">
-                Nếu có điều kiện và mong muốn tiếp sức thêm cho nhóm, bạn có thể
-                ủng hộ tự nguyện thông qua mã QR bên dưới. Mọi sự đồng hành — dù
-                chỉ là chia sẻ bài viết hay một bức ảnh đẹp — đều vô cùng đáng
-                quý.
-              </p>
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-border bg-surface p-4 text-xs text-foreground-secondary sm:p-5 sm:text-sm">
-              <div>
-                <h3 className="text-sm font-semibold text-foreground">
-                  Mục đích sử dụng khoản đóng góp tài chính
-                </h3>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-pretty text-justify leading-relaxed">
-                  {CONTRIBUTION_FINANCIAL_PURPOSES.map((purpose) => (
-                    <li key={purpose}>{purpose}</li>
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                  {activeForms.map((form, index) => (
+                    <ContributionFormCard
+                      key={form.id}
+                      orderNumber={index + 1}
+                      form={form}
+                      presentation={
+                        CONTRIBUTION_FORM_PRESENTATIONS[form.kind] ??
+                        DEFAULT_FORM_PRESENTATION
+                      }
+                    />
                   ))}
-                </ul>
-              </div>
+                </div>
+              </section>
+            )}
 
-              <div className="flex items-start gap-2 border-t border-border pt-3 text-xs text-foreground-muted">
-                <Info
-                  className="mt-0.5 h-4 w-4 shrink-0 text-brand-steel"
-                  aria-hidden="true"
-                />
-                <p className="text-pretty text-justify leading-relaxed">
-                  Website không tích hợp cổng thanh toán trực tuyến và hoàn toàn
-                  không mang tính bắt buộc; đây là thông tin chuyển khoản tĩnh do
-                  đại diện{" "}
-                  <strong className="font-semibold text-foreground">
-                    Nhóm Sinh Vật Biển Việt Nam
-                  </strong>{" "}
-                  cung cấp.
-                </p>
-              </div>
-            </div>
+            {/* Phần 3 (Ưu tiên cuối cùng, hoàn toàn tự nguyện): Ủng hộ tài chính qua mã QR tĩnh */}
+            {activeQrs.length > 0 && (
+              <section
+                aria-labelledby="contribution-qr-heading"
+                className="space-y-5 border-t border-border pt-10"
+              >
+                <div className="space-y-2">
+                  <h2
+                    id="contribution-qr-heading"
+                    className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+                  >
+                    3. Ủng hộ tài chính (tùy điều kiện)
+                  </h2>
+                  <p className="max-w-3xl text-pretty text-justify text-sm leading-relaxed text-foreground-secondary">
+                    Nếu có điều kiện và mong muốn tiếp sức thêm cho nhóm, bạn có
+                    thể ủng hộ tự nguyện thông qua mã QR bên dưới. Mọi sự đồng
+                    hành — dù chỉ là chia sẻ bài viết hay một bức ảnh đẹp — đều
+                    vô cùng đáng quý.
+                  </p>
+                </div>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              {activeQrs.map((qr) => (
-                <ContributionQrCard key={qr.id} item={qr} />
-              ))}
-            </div>
-          </section>
+                <div className="space-y-3 rounded-xl border border-border bg-surface p-4 text-xs text-foreground-secondary sm:p-5 sm:text-sm">
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Mục đích sử dụng khoản đóng góp tài chính
+                    </h3>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-pretty text-justify leading-relaxed">
+                      {CONTRIBUTION_FINANCIAL_PURPOSES.map((purpose) => (
+                        <li key={purpose}>{purpose}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="flex items-start gap-2 border-t border-border pt-3 text-xs text-foreground-muted">
+                    <Info
+                      className="mt-0.5 h-4 w-4 shrink-0 text-brand-steel"
+                      aria-hidden="true"
+                    />
+                    <p className="text-pretty text-justify leading-relaxed">
+                      Website không tích hợp cổng thanh toán trực tuyến và hoàn
+                      toàn không mang tính bắt buộc; đây là thông tin chuyển
+                      khoản tĩnh do đại diện{" "}
+                      <strong className="font-semibold text-foreground">
+                        Nhóm Sinh Vật Biển Việt Nam
+                      </strong>{" "}
+                      cung cấp.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  {activeQrs.map((qr) => (
+                    <ContributionQrCard key={qr.id} item={qr} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
 
         {/* Lời cảm ơn & chữ ký cuối trang */}

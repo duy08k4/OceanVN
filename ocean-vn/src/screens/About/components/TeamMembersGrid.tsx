@@ -4,31 +4,41 @@ import { User } from "lucide-react";
 import type { TeamMember } from "@/src/types";
 
 interface TeamMembersGridProps {
+  sectionId?: string;
   title: string;
+  countLabel?: string;
   members: TeamMember[];
+  borderedTop?: boolean;
 }
 
 export default function TeamMembersGrid({
+  sectionId = "about-members-heading",
   title,
+  countLabel = "thành viên",
   members,
+  borderedTop = false,
 }: TeamMembersGridProps) {
   if (members.length === 0) return null;
 
   return (
     <section
-      aria-labelledby="about-members-heading"
-      className="bg-background py-12 sm:py-16"
+      aria-labelledby={sectionId}
+      className={
+        borderedTop
+          ? "border-t border-border bg-background py-12 sm:py-16"
+          : "bg-background py-12 sm:py-16"
+      }
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2
-            id="about-members-heading"
+            id={sectionId}
             className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
           >
             {title}
           </h2>
           <span className="font-mono text-xs text-foreground-muted">
-            {members.length} thành viên
+            {members.length} {countLabel}
           </span>
         </div>
 
@@ -61,9 +71,16 @@ export default function TeamMembersGrid({
                 <h3 className="text-base font-semibold leading-snug text-foreground">
                   {member.name}
                 </h3>
-                <p className="mt-1 text-sm leading-snug text-brand-steel">
-                  {member.affiliation}
-                </p>
+                {member.affiliation && (
+                  <p className="mt-1 text-sm leading-snug text-brand-steel">
+                    {member.affiliation}
+                  </p>
+                )}
+                {member.description && (
+                  <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-foreground-muted">
+                    {member.description}
+                  </p>
+                )}
               </div>
             </article>
           ))}

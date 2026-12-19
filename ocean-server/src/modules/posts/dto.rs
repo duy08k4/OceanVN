@@ -153,7 +153,7 @@ pub struct PostAssetInput {
     pub is_primary: bool,
     #[schema(example = "Đội khảo sát thiết lập tuyến mặt cắt lặn ở độ sâu 12 m.")]
     pub description: Option<String>,
-    #[schema(example = "oceanvn/posts/survey-01")]
+    #[schema(example = "svbvn_web/posts/survey-01")]
     pub cloudinary_public_id: Option<String>,
 }
 

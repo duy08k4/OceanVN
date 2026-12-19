@@ -19,10 +19,15 @@ Before building or editing any UI in `ocean-vn`, read [`docs/THEME.md`](./docs/T
 - **`src/types/`:** Centralized TypeScript types and interfaces shared across the project, named with the `.type.ts` suffix (e.g., `src/types/home.type.ts`, `src/types/about.type.ts`, `src/types/activities.type.ts`, re-exported via `src/types/index.ts`). Do not scatter shared domain types inside screen or component files.
 - **`src/lib/`:** Shared pure utilities and formatters used across screens (e.g., `src/lib/cn.ts`, `src/lib/format.ts`).
 
-## Frontend Scope, Mock Data & Domain Rules
+## Frontend API Integration, Notifications & Domain Rules
 
-- **UI-First & Mock Data:** Focus only on `ocean-vn` frontend UI unless backend work in `ocean-server` is explicitly requested. Render directly from `*Data.ts` mock data; do **not** add unrequested mock async service layers (`*Service.ts` or fake loading states).
-- **Search, Filters & Pagination:** Do not mutate the browser URL (`?q=...`) when filtering or searching on paginated pages unless asked. Later backend integration will call APIs with filter/page params rather than filtering only the visible page slice.
+- **API & Service Layer (`@tanstack/react-query`):**
+  - Use `src/lib/apiClient.ts` (`NEXT_PUBLIC_API_BASE_URL`, in-memory bearer token, single-flight `/auth/admin/refresh`, `credentials: "include"`) wrapped with `@tanstack/react-query` (`src/components/AppQueryProvider.tsx`).
+  - Each connected screen defines its API functions in a colocated `service.ts` inside `src/screens/<Screen>/service.ts`. Screens not yet connected to `ocean-server` still read from `*Data.ts` mock data (check root `AGENTS.md` for current BE↔FE wiring status).
+- **Toast Notifications (`sonner`):** `<Toaster theme="light" position="top-right" richColors closeButton />` is mounted globally in `src/components/AppQueryProvider.tsx`; trigger `toast.success` / `toast.warning` / `toast.error` / `toast.info` on API mutations and admin actions.
+- **Static Export / SSR Safety:** Avoid `useSearchParams()` in client pages unless wrapped in `<Suspense>` (breaks Next.js static prerendering). Use `useClientSearchParams()` from `src/lib/useClientSearchParams.ts` (`useSyncExternalStore`) to read query params safely on the client.
+- **Cloudinary & Species Batch Import:** Image uploads go directly browser → Cloudinary using signed requests from `POST /admin/media/cloudinary-signature` (`CloudinaryFolderScope` in `src/screens/AdminSpecies/service.ts`: `species`, `posts`, `org_members`, `org_contributors`, `org_partners`, `org_qrs`, `documents`, stored under `svbvn_web/...`). Species Excel batch import parses via `read-excel-file` and uploads in chunks of `30` with abort/rollback cleanup.
+- **Search, Filters & Pagination:** Do not mutate the browser URL (`?q=...`) when filtering or searching on paginated pages unless asked. Backend integration calls APIs with filter/page params rather than filtering only the visible page slice.
 - **Activities / Posts Schema (`src/types/activities.type.ts`):**
   - `PostType` has 6 values: 5 public (`news`, `activity`, `event`, `announcement`, `project`) + `draft` (admin-only). Public `/activities` routes must exclude both `post_type === "draft"` and `published_at === null`.
   - Time filtering and sorting uniformly use `published_at`.

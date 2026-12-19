@@ -32,7 +32,7 @@ pub struct ThumbnailInput {
     #[serde(default)]
     #[schema(example = true)]
     pub is_primary: bool,
-    #[schema(example = "oceanvn/species/isopora-palifera-1")]
+    #[schema(example = "svbvn_web/species/isopora-palifera-1")]
     pub cloudinary_public_id: Option<String>,
 }
 

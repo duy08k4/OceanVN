@@ -21,6 +21,7 @@ use crate::{
 const DEFAULT_CONTRIBUTION_GROUP_NAME: &str = "Nhóm Sinh Vật Biển Việt Nam";
 const MAX_ACCOUNT_NUMBER_CHARS: usize = 50;
 const MAX_FORM_KIND_CHARS: usize = 20;
+const MAX_CLOUDINARY_ID_CHARS: usize = 255;
 
 #[derive(Clone, Copy)]
 enum PersonTable {
@@ -32,12 +33,12 @@ impl PersonTable {
     fn list_sql(self) -> &'static str {
         match self {
             Self::Members => {
-                "SELECT id::text, thumbnail, name, affiliation, description
+                "SELECT id::text, thumbnail, cloudinary_public_id, name, affiliation, description
                  FROM members
                  ORDER BY created_at ASC, name ASC"
             }
             Self::Contributors => {
-                "SELECT id::text, thumbnail, name, affiliation, description
+                "SELECT id::text, thumbnail, cloudinary_public_id, name, affiliation, description
                  FROM contributors
                  ORDER BY created_at ASC, name ASC"
             }
@@ -47,14 +48,14 @@ impl PersonTable {
     fn create_sql(self) -> &'static str {
         match self {
             Self::Members => {
-                "INSERT INTO members (name, thumbnail, affiliation, description)
-                 VALUES ($1, $2, $3, $4)
-                 RETURNING id::text, thumbnail, name, affiliation, description"
+                "INSERT INTO members (name, thumbnail, cloudinary_public_id, affiliation, description)
+                 VALUES ($1, $2, $3, $4, $5)
+                 RETURNING id::text, thumbnail, cloudinary_public_id, name, affiliation, description"
             }
             Self::Contributors => {
-                "INSERT INTO contributors (name, thumbnail, affiliation, description)
-                 VALUES ($1, $2, $3, $4)
-                 RETURNING id::text, thumbnail, name, affiliation, description"
+                "INSERT INTO contributors (name, thumbnail, cloudinary_public_id, affiliation, description)
+                 VALUES ($1, $2, $3, $4, $5)
+                 RETURNING id::text, thumbnail, cloudinary_public_id, name, affiliation, description"
             }
         }
     }
@@ -65,21 +66,23 @@ impl PersonTable {
                 "UPDATE members
                  SET name = $2,
                      thumbnail = $3,
-                     affiliation = $4,
-                     description = $5,
+                     cloudinary_public_id = $4,
+                     affiliation = $5,
+                     description = $6,
                      updated_at = NOW()
                  WHERE id = $1::uuid
-                 RETURNING id::text, thumbnail, name, affiliation, description"
+                 RETURNING id::text, thumbnail, cloudinary_public_id, name, affiliation, description"
             }
             Self::Contributors => {
                 "UPDATE contributors
                  SET name = $2,
                      thumbnail = $3,
-                     affiliation = $4,
-                     description = $5,
+                     cloudinary_public_id = $4,
+                     affiliation = $5,
+                     description = $6,
                      updated_at = NOW()
                  WHERE id = $1::uuid
-                 RETURNING id::text, thumbnail, name, affiliation, description"
+                 RETURNING id::text, thumbnail, cloudinary_public_id, name, affiliation, description"
             }
         }
     }
@@ -94,14 +97,14 @@ impl PersonTable {
     fn select_one_sql(self) -> &'static str {
         match self {
             Self::Members => {
-                "SELECT id::text, thumbnail, name, affiliation, description
+                "SELECT id::text, thumbnail, cloudinary_public_id, name, affiliation, description
                  FROM members
                  WHERE id = $1::uuid
                  LIMIT 1
                  FOR UPDATE"
             }
             Self::Contributors => {
-                "SELECT id::text, thumbnail, name, affiliation, description
+                "SELECT id::text, thumbnail, cloudinary_public_id, name, affiliation, description
                  FROM contributors
                  WHERE id = $1::uuid
                  LIMIT 1
@@ -222,6 +225,7 @@ struct OrganizationRow {
 struct PersonRow {
     id: String,
     thumbnail: Option<String>,
+    cloudinary_public_id: Option<String>,
     name: String,
     affiliation: Option<String>,
     description: Option<String>,
@@ -232,6 +236,7 @@ struct PartnerRow {
     id: String,
     name: String,
     logo_url: String,
+    cloudinary_public_id: Option<String>,
     website_url: String,
 }
 
@@ -243,8 +248,11 @@ struct ContributionQrRow {
     account_number: String,
     bank_name: String,
     qr_url: String,
+    cloudinary_public_id: Option<String>,
     note: Option<String>,
     is_active: bool,
+    created_at: String,
+    updated_at: String,
 }
 
 #[derive(Serialize, FromRow)]
@@ -254,6 +262,8 @@ struct ContributionFormRow {
     title: String,
     form_url: String,
     is_active: bool,
+    created_at: String,
+    updated_at: String,
 }
 
 fn internal_server_error() -> (StatusCode, Json<Value>) {
@@ -300,6 +310,34 @@ pub(super) fn require_non_empty_max(
     Ok(trimmed)
 }
 
+pub(super) fn normalize_optional_max(
+    raw: Option<String>,
+    field_label: &str,
+    max_chars: usize,
+) -> Result<Option<String>, (StatusCode, Json<Value>)> {
+    let Some(trimmed) = normalize_optional(raw) else {
+        return Ok(None);
+    };
+    if trimmed.chars().count() > max_chars {
+        return Err(bad_request(&format!(
+            "{field_label} must be at most {max_chars} characters"
+        )));
+    }
+    Ok(Some(trimmed))
+}
+
+pub(super) fn compute_removed_public_ids(
+    before_public_id: Option<&str>,
+    after_public_id: Option<&str>,
+) -> Vec<String> {
+    match before_public_id {
+        Some(old_pid) if !old_pid.is_empty() && after_public_id != Some(old_pid) => {
+            vec![old_pid.to_string()]
+        }
+        _ => Vec::new(),
+    }
+}
+
 fn is_invalid_uuid_err(err: &sqlx::Error) -> bool {
     err.as_database_error()
         .and_then(|db_err| db_err.code())
@@ -328,6 +366,15 @@ async fn create_person_row(
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let name = require_non_empty(body.name, "Name")?;
     let thumbnail = normalize_optional(body.thumbnail);
+    let cloudinary_public_id = if thumbnail.is_some() {
+        normalize_optional_max(
+            body.cloudinary_public_id,
+            "Cloudinary public_id",
+            MAX_CLOUDINARY_ID_CHARS,
+        )?
+    } else {
+        None
+    };
     let affiliation = normalize_optional(body.affiliation);
     let description = normalize_optional(body.description);
 
@@ -339,6 +386,7 @@ async fn create_person_row(
     let created = sqlx::query_as::<_, PersonRow>(table.create_sql())
         .bind(&name)
         .bind(&thumbnail)
+        .bind(&cloudinary_public_id)
         .bind(&affiliation)
         .bind(&description)
         .fetch_one(&mut *tx)
@@ -389,6 +437,15 @@ async fn update_person_row(
 
     let name = require_non_empty(body.name, "Name")?;
     let thumbnail = normalize_optional(body.thumbnail);
+    let cloudinary_public_id = if thumbnail.is_some() {
+        normalize_optional_max(
+            body.cloudinary_public_id,
+            "Cloudinary public_id",
+            MAX_CLOUDINARY_ID_CHARS,
+        )?
+    } else {
+        None
+    };
     let affiliation = normalize_optional(body.affiliation);
     let description = normalize_optional(body.description);
 
@@ -417,6 +474,7 @@ async fn update_person_row(
         .bind(&id)
         .bind(&name)
         .bind(&thumbnail)
+        .bind(&cloudinary_public_id)
         .bind(&affiliation)
         .bind(&description)
         .fetch_one(&mut *tx)
@@ -425,6 +483,11 @@ async fn update_person_row(
             eprintln!("Failed to update {}: {e:?}", table.label());
             internal_server_error()
         })?;
+
+    let removed_cloudinary_public_ids = compute_removed_public_ids(
+        before.cloudinary_public_id.as_deref(),
+        updated.cloudinary_public_id.as_deref(),
+    );
 
     record_audit_log_in_tx(
         &mut tx,
@@ -449,6 +512,7 @@ async fn update_person_row(
         Json(json!({
             "message": format!("Updated {} successfully", table.label()),
             table.label(): updated,
+            "removed_cloudinary_public_ids": removed_cloudinary_public_ids,
         })),
     ))
 }
@@ -485,6 +549,14 @@ async fn delete_by_id(
         return Err(not_found(target.not_found_message()));
     };
 
+    let deleted_cloudinary_public_ids: Vec<String> = deleted_row
+        .get("cloudinary_public_id")
+        .and_then(|value| value.as_str())
+        .map(|pid| pid.trim().to_string())
+        .filter(|pid| !pid.is_empty())
+        .into_iter()
+        .collect();
+
     record_audit_log_in_tx(
         &mut tx,
         audit,
@@ -508,6 +580,7 @@ async fn delete_by_id(
         Json(json!({
             "message": target.success_message(),
             "id": deleted_id,
+            "deleted_cloudinary_public_ids": deleted_cloudinary_public_ids,
         })),
     ))
 }
@@ -861,7 +934,7 @@ pub async fn list_partners(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let partners = sqlx::query_as::<_, PartnerRow>(
-        "SELECT id::text, name, logo_url, website_url
+        "SELECT id::text, name, logo_url, cloudinary_public_id, website_url
          FROM organization_contributors
          ORDER BY created_at ASC, name ASC",
     )
@@ -896,6 +969,11 @@ pub async fn create_partner(
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let name = require_non_empty(body.name, "Partner name")?;
     let logo_url = require_non_empty(body.logo_url, "Logo URL")?;
+    let cloudinary_public_id = normalize_optional_max(
+        body.cloudinary_public_id,
+        "Cloudinary public_id",
+        MAX_CLOUDINARY_ID_CHARS,
+    )?;
     let website_url = require_non_empty(body.website_url, "Website URL")?;
 
     let mut tx = state.db.begin().await.map_err(|e| {
@@ -904,12 +982,13 @@ pub async fn create_partner(
     })?;
 
     let partner = sqlx::query_as::<_, PartnerRow>(
-        "INSERT INTO organization_contributors (name, logo_url, website_url)
-         VALUES ($1, $2, $3)
-         RETURNING id::text, name, logo_url, website_url",
+        "INSERT INTO organization_contributors (name, logo_url, cloudinary_public_id, website_url)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id::text, name, logo_url, cloudinary_public_id, website_url",
     )
     .bind(&name)
     .bind(&logo_url)
+    .bind(&cloudinary_public_id)
     .bind(&website_url)
     .fetch_one(&mut *tx)
     .await
@@ -974,6 +1053,11 @@ pub async fn update_partner(
 
     let name = require_non_empty(body.name, "Partner name")?;
     let logo_url = require_non_empty(body.logo_url, "Logo URL")?;
+    let cloudinary_public_id = normalize_optional_max(
+        body.cloudinary_public_id,
+        "Cloudinary public_id",
+        MAX_CLOUDINARY_ID_CHARS,
+    )?;
     let website_url = require_non_empty(body.website_url, "Website URL")?;
 
     let mut tx = state.db.begin().await.map_err(|e| {
@@ -982,7 +1066,7 @@ pub async fn update_partner(
     })?;
 
     let before = sqlx::query_as::<_, PartnerRow>(
-        "SELECT id::text, name, logo_url, website_url
+        "SELECT id::text, name, logo_url, cloudinary_public_id, website_url
          FROM organization_contributors
          WHERE id = $1::uuid
          LIMIT 1
@@ -1007,14 +1091,16 @@ pub async fn update_partner(
         "UPDATE organization_contributors
          SET name = $2,
              logo_url = $3,
-             website_url = $4,
+             cloudinary_public_id = $4,
+             website_url = $5,
              updated_at = NOW()
          WHERE id = $1::uuid
-         RETURNING id::text, name, logo_url, website_url",
+         RETURNING id::text, name, logo_url, cloudinary_public_id, website_url",
     )
     .bind(&id)
     .bind(&name)
     .bind(&logo_url)
+    .bind(&cloudinary_public_id)
     .bind(&website_url)
     .fetch_one(&mut *tx)
     .await
@@ -1022,6 +1108,11 @@ pub async fn update_partner(
         eprintln!("Failed to update partner: {e:?}");
         internal_server_error()
     })?;
+
+    let removed_cloudinary_public_ids = compute_removed_public_ids(
+        before.cloudinary_public_id.as_deref(),
+        partner.cloudinary_public_id.as_deref(),
+    );
 
     record_audit_log_in_tx(
         &mut tx,
@@ -1046,6 +1137,7 @@ pub async fn update_partner(
         Json(json!({
             "message": "Updated partner successfully",
             "partner": partner,
+            "removed_cloudinary_public_ids": removed_cloudinary_public_ids,
         })),
     ))
 }
@@ -1079,7 +1171,18 @@ async fn fetch_contributions(
     active_only: bool,
 ) -> Result<(Vec<ContributionQrRow>, Vec<ContributionFormRow>), (StatusCode, Json<Value>)> {
     let qrs = sqlx::query_as::<_, ContributionQrRow>(
-        "SELECT id::text, group_name, representative, account_number, bank_name, qr_url, note, is_active
+        "SELECT
+            id::text,
+            group_name,
+            representative,
+            account_number,
+            bank_name,
+            qr_url,
+            cloudinary_public_id,
+            note,
+            is_active,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
          FROM contribution_qrs
          WHERE ($1 = false OR is_active = true)
          ORDER BY created_at ASC",
@@ -1093,7 +1196,14 @@ async fn fetch_contributions(
     })?;
 
     let forms = sqlx::query_as::<_, ContributionFormRow>(
-        "SELECT id::text, kind, title, form_url, is_active
+        "SELECT
+            id::text,
+            kind,
+            title,
+            form_url,
+            is_active,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
          FROM contribution_forms
          WHERE ($1 = false OR is_active = true)
          ORDER BY created_at ASC",
@@ -1174,6 +1284,11 @@ pub async fn create_contribution_qr(
         require_non_empty_max(body.account_number, "Account number", MAX_ACCOUNT_NUMBER_CHARS)?;
     let bank_name = require_non_empty(body.bank_name, "Bank name")?;
     let qr_url = require_non_empty(body.qr_url, "QR URL")?;
+    let cloudinary_public_id = normalize_optional_max(
+        body.cloudinary_public_id,
+        "Cloudinary public_id",
+        MAX_CLOUDINARY_ID_CHARS,
+    )?;
     let note = normalize_optional(body.note);
     let is_active = body.is_active.unwrap_or(true);
 
@@ -1184,15 +1299,27 @@ pub async fn create_contribution_qr(
 
     let qr = sqlx::query_as::<_, ContributionQrRow>(
         "INSERT INTO contribution_qrs
-             (group_name, representative, account_number, bank_name, qr_url, note, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id::text, group_name, representative, account_number, bank_name, qr_url, note, is_active",
+             (group_name, representative, account_number, bank_name, qr_url, cloudinary_public_id, note, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING
+            id::text,
+            group_name,
+            representative,
+            account_number,
+            bank_name,
+            qr_url,
+            cloudinary_public_id,
+            note,
+            is_active,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at",
     )
     .bind(&group_name)
     .bind(&representative)
     .bind(&account_number)
     .bind(&bank_name)
     .bind(&qr_url)
+    .bind(&cloudinary_public_id)
     .bind(&note)
     .bind(is_active)
     .fetch_one(&mut *tx)
@@ -1262,6 +1389,11 @@ pub async fn update_contribution_qr(
         require_non_empty_max(body.account_number, "Account number", MAX_ACCOUNT_NUMBER_CHARS)?;
     let bank_name = require_non_empty(body.bank_name, "Bank name")?;
     let qr_url = require_non_empty(body.qr_url, "QR URL")?;
+    let cloudinary_public_id = normalize_optional_max(
+        body.cloudinary_public_id,
+        "Cloudinary public_id",
+        MAX_CLOUDINARY_ID_CHARS,
+    )?;
     let note = normalize_optional(body.note);
 
     let mut tx = state.db.begin().await.map_err(|e| {
@@ -1270,7 +1402,18 @@ pub async fn update_contribution_qr(
     })?;
 
     let before = sqlx::query_as::<_, ContributionQrRow>(
-        "SELECT id::text, group_name, representative, account_number, bank_name, qr_url, note, is_active
+        "SELECT
+            id::text,
+            group_name,
+            representative,
+            account_number,
+            bank_name,
+            qr_url,
+            cloudinary_public_id,
+            note,
+            is_active,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
          FROM contribution_qrs
          WHERE id = $1::uuid
          LIMIT 1
@@ -1298,11 +1441,23 @@ pub async fn update_contribution_qr(
              account_number = $4,
              bank_name = $5,
              qr_url = $6,
-             note = $7,
-             is_active = COALESCE($8, is_active),
+             cloudinary_public_id = $7,
+             note = $8,
+             is_active = COALESCE($9, is_active),
              updated_at = NOW()
          WHERE id = $1::uuid
-         RETURNING id::text, group_name, representative, account_number, bank_name, qr_url, note, is_active",
+         RETURNING
+            id::text,
+            group_name,
+            representative,
+            account_number,
+            bank_name,
+            qr_url,
+            cloudinary_public_id,
+            note,
+            is_active,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at",
     )
     .bind(&id)
     .bind(&group_name)
@@ -1310,6 +1465,7 @@ pub async fn update_contribution_qr(
     .bind(&account_number)
     .bind(&bank_name)
     .bind(&qr_url)
+    .bind(&cloudinary_public_id)
     .bind(&note)
     .bind(body.is_active)
     .fetch_one(&mut *tx)
@@ -1318,6 +1474,11 @@ pub async fn update_contribution_qr(
         eprintln!("Failed to update contribution QR: {e:?}");
         internal_server_error()
     })?;
+
+    let removed_cloudinary_public_ids = compute_removed_public_ids(
+        before.cloudinary_public_id.as_deref(),
+        qr.cloudinary_public_id.as_deref(),
+    );
 
     record_audit_log_in_tx(
         &mut tx,
@@ -1342,6 +1503,7 @@ pub async fn update_contribution_qr(
         Json(json!({
             "message": "Updated contribution QR successfully",
             "qr": qr,
+            "removed_cloudinary_public_ids": removed_cloudinary_public_ids,
         })),
     ))
 }
@@ -1399,7 +1561,14 @@ pub async fn upsert_contribution_form(
     })?;
 
     let before = sqlx::query_as::<_, ContributionFormRow>(
-        "SELECT id::text, kind, title, form_url, is_active
+        "SELECT
+            id::text,
+            kind,
+            title,
+            form_url,
+            is_active,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
          FROM contribution_forms
          WHERE kind = $1
          LIMIT 1
@@ -1421,7 +1590,14 @@ pub async fn upsert_contribution_form(
              form_url = EXCLUDED.form_url,
              is_active = EXCLUDED.is_active,
              updated_at = NOW()
-         RETURNING id::text, kind, title, form_url, is_active",
+         RETURNING
+            id::text,
+            kind,
+            title,
+            form_url,
+            is_active,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at",
     )
     .bind(&kind)
     .bind(&title)

@@ -17,6 +17,8 @@ pub struct PersonUpsertRequest {
     pub name: String,
     #[schema(example = "/images/team/member-1.jpg")]
     pub thumbnail: Option<String>,
+    #[schema(example = "svbvn_web/org/members/member-1")]
+    pub cloudinary_public_id: Option<String>,
     #[schema(example = "Viện Hải dương học")]
     pub affiliation: Option<String>,
     #[schema(example = "Phụ trách tổng hợp dữ liệu sinh vật biển.")]
@@ -29,6 +31,8 @@ pub struct PartnerUpsertRequest {
     pub name: String,
     #[schema(example = "/images/partners/vnio.png")]
     pub logo_url: String,
+    #[schema(example = "svbvn_web/org/partners/vnio")]
+    pub cloudinary_public_id: Option<String>,
     #[schema(example = "https://www.vnio.org.vn")]
     pub website_url: String,
 }
@@ -45,6 +49,8 @@ pub struct ContributionQrUpsertRequest {
     pub bank_name: String,
     #[schema(example = "/images/contribution/qr-1.png")]
     pub qr_url: String,
+    #[schema(example = "svbvn_web/org/qrs/qr-1")]
+    pub cloudinary_public_id: Option<String>,
     #[schema(example = "Ung ho duy tri du lieu mo OceanVN")]
     pub note: Option<String>,
     #[schema(example = true)]

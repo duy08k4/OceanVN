@@ -3,6 +3,7 @@ export interface TeamMember {
   name: string;
   affiliation: string;
   avatarUrl?: string;
+  description?: string;
 }
 
 export interface AboutPageData {
@@ -13,4 +14,6 @@ export interface AboutPageData {
   signature?: string;
   membersTitle: string;
   members: TeamMember[];
+  contributorsTitle?: string;
+  contributors?: TeamMember[];
 }

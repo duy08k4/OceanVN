@@ -6,7 +6,14 @@ use utoipa::ToSchema;
 pub enum CloudinaryFolderScope {
     Species,
     Posts,
-    Org,
+    #[serde(alias = "org/members")]
+    OrgMembers,
+    #[serde(alias = "org/contributors")]
+    OrgContributors,
+    #[serde(alias = "org/partners")]
+    OrgPartners,
+    #[serde(alias = "org/qrs")]
+    OrgQrs,
     Documents,
 }
 
@@ -15,7 +22,10 @@ impl CloudinaryFolderScope {
         match self {
             Self::Species => "species",
             Self::Posts => "posts",
-            Self::Org => "org",
+            Self::OrgMembers => "org/members",
+            Self::OrgContributors => "org/contributors",
+            Self::OrgPartners => "org/partners",
+            Self::OrgQrs => "org/qrs",
             Self::Documents => "documents",
         }
     }
@@ -39,7 +49,7 @@ pub struct CloudinarySignatureResponse {
 
 #[derive(Deserialize, ToSchema)]
 pub struct CloudinaryDeleteRequest {
-    #[schema(example = json!(["oceanvn/species/isopora-palifera-1"]))]
+    #[schema(example = json!(["svbvn_web/species/isopora-palifera-1"]))]
     pub public_ids: Vec<String>,
 }
 

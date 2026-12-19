@@ -11,7 +11,7 @@ use crate::modules::media::dto::{
     CloudinarySignatureRequest, CloudinarySignatureResponse,
 };
 
-pub const DEFAULT_CLOUDINARY_FOLDER_PREFIX: &str = "oceanvn";
+pub const DEFAULT_CLOUDINARY_FOLDER_PREFIX: &str = "svbvn_web";
 pub const MAX_CLOUDINARY_PUBLIC_ID_CHARS: usize = 255;
 pub const MAX_CLOUDINARY_DELETE_BATCH: usize = 100;
 const CLOUDINARY_DELETE_CONCURRENCY: usize = 5;
@@ -39,22 +39,13 @@ impl CloudinaryConfig {
         let api_secret = clean_non_empty(api_secret)
             .ok_or_else(|| service_unavailable("Cloudinary upload is not configured on server"))?;
 
-        let raw_prefix = folder_prefix
-            .map(|s| s.trim().trim_matches('/'))
-            .filter(|s| !s.is_empty())
-            .unwrap_or(DEFAULT_CLOUDINARY_FOLDER_PREFIX);
-
-        if raw_prefix.contains("..") {
-            return Err(service_unavailable(
-                "Invalid CLOUDINARY_FOLDER_PREFIX configuration",
-            ));
-        }
+        let folder_prefix = normalize_folder_prefix(folder_prefix)?;
 
         Ok(Self {
             cloud_name,
             api_key,
             api_secret,
-            folder_prefix: raw_prefix.to_string(),
+            folder_prefix,
         })
     }
 
@@ -75,6 +66,30 @@ impl CloudinaryConfig {
 
 fn clean_non_empty(raw: Option<&str>) -> Option<String> {
     raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+fn normalize_folder_prefix(raw: Option<&str>) -> Result<String, (StatusCode, Json<Value>)> {
+    let trimmed = raw
+        .map(|s| s.trim().trim_matches('/'))
+        .filter(|s| !s.is_empty());
+
+    let Some(prefix) = trimmed else {
+        return Ok(DEFAULT_CLOUDINARY_FOLDER_PREFIX.to_string());
+    };
+
+    if prefix.contains("..") {
+        return Err(service_unavailable(
+            "Invalid CLOUDINARY_FOLDER_PREFIX configuration",
+        ));
+    }
+
+    if prefix == DEFAULT_CLOUDINARY_FOLDER_PREFIX
+        || prefix.starts_with(&format!("{DEFAULT_CLOUDINARY_FOLDER_PREFIX}/"))
+    {
+        Ok(prefix.to_string())
+    } else {
+        Ok(format!("{DEFAULT_CLOUDINARY_FOLDER_PREFIX}/{prefix}"))
+    }
 }
 
 fn bad_request(message: &str) -> (StatusCode, Json<Value>) {

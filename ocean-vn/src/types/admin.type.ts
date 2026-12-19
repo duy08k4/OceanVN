@@ -76,6 +76,7 @@ export interface OrgPersonItem {
   id: string;
   name: string;
   thumbnail: string | null;
+  cloudinary_public_id?: string | null;
   affiliation: string | null;
   description: string | null;
 }
@@ -84,6 +85,7 @@ export interface OrgPartnerItem {
   id: string;
   name: string;
   logo_url: string;
+  cloudinary_public_id?: string | null;
   website_url: string;
 }
 

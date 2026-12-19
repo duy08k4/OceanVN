@@ -20,9 +20,10 @@ mod tests {
                     UpsertContributionFormRequest, UpsertOrganizationRequest,
                 },
                 service::{
-                    create_contribution_qr, create_contributor, create_member, create_partner,
-                    delete_contribution_form, delete_contribution_qr, delete_contributor,
-                    delete_member, delete_partner, normalize_optional, require_non_empty,
+                    compute_removed_public_ids, create_contribution_qr, create_contributor,
+                    create_member, create_partner, delete_contribution_form,
+                    delete_contribution_qr, delete_contributor, delete_member, delete_partner,
+                    normalize_optional, normalize_optional_max, require_non_empty,
                     require_non_empty_max, update_contribution_qr, update_contributor,
                     update_member, update_partner, upsert_contribution_form, upsert_organization,
                 },
@@ -59,6 +60,21 @@ mod tests {
         assert_eq!(
             require_non_empty_max("  media  ".into(), "Kind", 20).unwrap(),
             "media"
+        );
+
+        assert_eq!(normalize_optional_max(Some("   ".into()), "PID", 255).unwrap(), None);
+        assert!(normalize_optional_max(Some("p".repeat(256)), "PID", 255).is_err());
+        assert_eq!(
+            compute_removed_public_ids(Some("svbvn_web/org/members/a"), Some("svbvn_web/org/members/a")),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            compute_removed_public_ids(Some("svbvn_web/org/members/a"), Some("svbvn_web/org/members/b")),
+            vec!["svbvn_web/org/members/a".to_string()]
+        );
+        assert_eq!(
+            compute_removed_public_ids(Some("svbvn_web/org/members/a"), None),
+            vec!["svbvn_web/org/members/a".to_string()]
         );
     }
 
@@ -157,6 +173,7 @@ mod tests {
             Json(PersonUpsertRequest {
                 name: "   ".into(),
                 thumbnail: None,
+                cloudinary_public_id: None,
                 affiliation: None,
                 description: None,
             }),
@@ -165,12 +182,28 @@ mod tests {
         .unwrap_err();
         assert_eq!(member_err.0, StatusCode::BAD_REQUEST);
 
+        let member_pid_err = create_member(
+            State(state.clone()),
+            AuditContext::default(),
+            Json(PersonUpsertRequest {
+                name: "Member A".into(),
+                thumbnail: Some("https://res.cloudinary.com/demo/image/upload/a.jpg".into()),
+                cloudinary_public_id: Some("x".repeat(256)),
+                affiliation: None,
+                description: None,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(member_pid_err.0, StatusCode::BAD_REQUEST);
+
         let contributor_err = create_contributor(
             State(state.clone()),
             AuditContext::default(),
             Json(PersonUpsertRequest {
                 name: "   ".into(),
                 thumbnail: None,
+                cloudinary_public_id: None,
                 affiliation: None,
                 description: None,
             }),
@@ -185,6 +218,7 @@ mod tests {
             Json(PartnerUpsertRequest {
                 name: "VNIO".into(),
                 logo_url: "   ".into(),
+                cloudinary_public_id: None,
                 website_url: "https://vnio.org.vn".into(),
             }),
         )
@@ -201,6 +235,7 @@ mod tests {
                 account_number: "1".repeat(51),
                 bank_name: "VCB".into(),
                 qr_url: "/qr.png".into(),
+                cloudinary_public_id: None,
                 note: None,
                 is_active: None,
             }),
@@ -231,6 +266,7 @@ mod tests {
                 Json(PersonUpsertRequest {
                     name: "A".into(),
                     thumbnail: None,
+                    cloudinary_public_id: None,
                     affiliation: None,
                     description: None,
                 }),
@@ -259,6 +295,7 @@ mod tests {
                 Json(PersonUpsertRequest {
                     name: "A".into(),
                     thumbnail: None,
+                    cloudinary_public_id: None,
                     affiliation: None,
                     description: None,
                 }),
@@ -287,6 +324,7 @@ mod tests {
                 Json(PartnerUpsertRequest {
                     name: "VNIO".into(),
                     logo_url: "/logo.png".into(),
+                    cloudinary_public_id: None,
                     website_url: "https://vnio.org.vn".into(),
                 }),
             )
@@ -317,6 +355,7 @@ mod tests {
                     account_number: "123".into(),
                     bank_name: "VCB".into(),
                     qr_url: "/qr.png".into(),
+                    cloudinary_public_id: None,
                     note: None,
                     is_active: None,
                 }),

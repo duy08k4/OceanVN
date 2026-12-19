@@ -1,3 +1,4 @@
+import { hasAnyPermission } from "@/src/lib/permissions";
 import type { UserRole } from "@/src/types";
 
 export type AdminNavIconKey =
@@ -183,28 +184,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   },
 ];
 
-function permissionMatches(granted: string, required: string): boolean {
-  if (granted === "*" || granted === required) return true;
-  if (granted.endsWith(":*") || granted.endsWith(".*")) {
-    return required.startsWith(granted.slice(0, -1));
-  }
-  return false;
-}
-
-function canAccessItem(
-  role: UserRole | null,
-  permissions: string[],
-  superadminOnly?: boolean,
-  requiredPermissions?: string[]
-): boolean {
-  if (role === "superadmin") return true;
-  if (superadminOnly) return false;
-  if (!requiredPermissions || requiredPermissions.length === 0) return true;
-  return requiredPermissions.some((req) =>
-    permissions.some((granted) => permissionMatches(granted, req))
-  );
-}
-
 export function filterAdminNavGroups(
   role: UserRole | null,
   permissions: string[]
@@ -213,11 +192,11 @@ export function filterAdminNavGroups(
     const items = group.items
       .map<AdminNavItem | null>((item) => {
         if (
-          !canAccessItem(
+          !hasAnyPermission(
             role,
             permissions,
-            item.superadminOnly,
-            item.requiredPermissions
+            item.requiredPermissions,
+            item.superadminOnly
           )
         ) {
           return null;
@@ -225,11 +204,11 @@ export function filterAdminNavGroups(
 
         if (item.children?.length) {
           const visibleChildren = item.children.filter((child) =>
-            canAccessItem(
+            hasAnyPermission(
               role,
               permissions,
-              child.superadminOnly,
-              child.requiredPermissions
+              child.requiredPermissions,
+              child.superadminOnly
             )
           );
           if (visibleChildren.length === 0) return null;

@@ -33,35 +33,72 @@ mod tests {
 
     #[test]
     fn computes_standard_cloudinary_sha1_signatures_and_folders() {
+        let default_config = CloudinaryConfig::from_values(
+            Some("demo_cloud"),
+            Some("1234567890"),
+            Some("my_secret"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(default_config.folder_prefix, "svbvn_web");
+
+        let sub_env_config = CloudinaryConfig::from_values(
+            Some("demo_cloud"),
+            Some("1234567890"),
+            Some("my_secret"),
+            Some("staging"),
+        )
+        .unwrap();
+        assert_eq!(sub_env_config.folder_prefix, "svbvn_web/staging");
+
         let config = CloudinaryConfig::from_values(
             Some("demo_cloud"),
             Some("1234567890"),
             Some("my_secret"),
-            Some(" /oceanvn/ "),
+            Some(" /svbvn_web/ "),
         )
         .unwrap();
 
-        assert_eq!(config.folder_prefix, "oceanvn");
+        assert_eq!(config.folder_prefix, "svbvn_web");
         assert_eq!(
             resolve_target_folder(&config.folder_prefix, CloudinaryFolderScope::Species),
-            "oceanvn/species"
+            "svbvn_web/species"
         );
         assert_eq!(
             resolve_target_folder(&config.folder_prefix, CloudinaryFolderScope::Posts),
-            "oceanvn/posts"
+            "svbvn_web/posts"
         );
         assert_eq!(
-            resolve_target_folder(&config.folder_prefix, CloudinaryFolderScope::Org),
-            "oceanvn/org"
+            resolve_target_folder(&config.folder_prefix, CloudinaryFolderScope::OrgMembers),
+            "svbvn_web/org/members"
+        );
+        assert_eq!(
+            resolve_target_folder(&config.folder_prefix, CloudinaryFolderScope::OrgContributors),
+            "svbvn_web/org/contributors"
+        );
+        assert_eq!(
+            resolve_target_folder(&config.folder_prefix, CloudinaryFolderScope::OrgPartners),
+            "svbvn_web/org/partners"
+        );
+        assert_eq!(
+            resolve_target_folder(&config.folder_prefix, CloudinaryFolderScope::OrgQrs),
+            "svbvn_web/org/qrs"
         );
         assert_eq!(
             resolve_target_folder(&config.folder_prefix, CloudinaryFolderScope::Documents),
-            "oceanvn/documents"
+            "svbvn_web/documents"
         );
 
+        let snake_scope: CloudinaryFolderScope =
+            serde_json::from_str("\"org_members\"").unwrap();
+        let path_scope: CloudinaryFolderScope =
+            serde_json::from_str("\"org/qrs\"").unwrap();
+        assert_eq!(snake_scope, CloudinaryFolderScope::OrgMembers);
+        assert_eq!(path_scope, CloudinaryFolderScope::OrgQrs);
+
         let payload = build_signature_payload(&config, CloudinaryFolderScope::Species, 1700000000);
-        // Verified against SHA-1("folder=oceanvn/species&timestamp=1700000000my_secret")
-        assert_eq!(payload.folder, "oceanvn/species");
+        // Verified against SHA-1("folder=svbvn_web/species&timestamp=1700000000my_secret")
+        assert_eq!(payload.folder, "svbvn_web/species");
         assert_eq!(
             payload.upload_url,
             "https://api.cloudinary.com/v1_1/demo_cloud/image/upload"
@@ -69,7 +106,7 @@ mod tests {
         assert_eq!(payload.signature.len(), 40);
 
         let sig_unsorted = sign_cloudinary_params(
-            &[("timestamp", "1700000000"), ("folder", "oceanvn/species")],
+            &[("timestamp", "1700000000"), ("folder", "svbvn_web/species")],
             "my_secret",
         );
         assert_eq!(sig_unsorted, payload.signature);
@@ -82,26 +119,26 @@ mod tests {
 
         assert!(normalize_basic_public_ids(vec![]).is_err());
         assert!(normalize_basic_public_ids(vec!["   ".into()]).is_err());
-        assert!(normalize_basic_public_ids(vec!["oceanvn/../etc".into()]).is_err());
-        assert!(normalize_basic_public_ids(vec!["/oceanvn/species/a".into()]).is_err());
+        assert!(normalize_basic_public_ids(vec!["svbvn_web/../etc".into()]).is_err());
+        assert!(normalize_basic_public_ids(vec!["/svbvn_web/species/a".into()]).is_err());
 
-        let too_many: Vec<String> = (0..101).map(|i| format!("oceanvn/species/{i}")).collect();
+        let too_many: Vec<String> = (0..101).map(|i| format!("svbvn_web/species/{i}")).collect();
         assert!(normalize_basic_public_ids(too_many).is_err());
 
         let wrong_prefix =
-            validate_public_ids_with_prefix(vec!["other_app/species/a".into()], "oceanvn");
+            validate_public_ids_with_prefix(vec!["other_app/species/a".into()], "svbvn_web");
         assert_eq!(wrong_prefix.unwrap_err().0, StatusCode::BAD_REQUEST);
 
         let deduped = validate_public_ids_with_prefix(
             vec![
-                " oceanvn/species/a ".into(),
-                "oceanvn/species/a".into(),
+                " svbvn_web/species/a ".into(),
+                "svbvn_web/species/a".into(),
                 "".into(),
             ],
-            "oceanvn",
+            "svbvn_web",
         )
         .unwrap();
-        assert_eq!(deduped, vec!["oceanvn/species/a"]);
+        assert_eq!(deduped, vec!["svbvn_web/species/a"]);
     }
 
     #[tokio::test]

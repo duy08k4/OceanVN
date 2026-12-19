@@ -7,6 +7,7 @@ export interface ContributionQr {
   account_number: string;
   bank_name: string;
   qr_url: string;
+  cloudinary_public_id?: string | null;
   note: string | null;
   is_active: boolean;
   created_at: string;
