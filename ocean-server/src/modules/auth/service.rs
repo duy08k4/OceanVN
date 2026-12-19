@@ -1975,7 +1975,3 @@ pub(super) fn decode_token(token: &str, secret_key: &str) -> Option<TokenClaims>
         .ok()
         .map(|data| data.claims)
 }
-
-pub fn verify_token(token: &str, secret_key: &str) -> bool {
-    decode_token(token, secret_key).is_some()
-}

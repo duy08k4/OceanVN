@@ -115,15 +115,15 @@ mod tests {
 
         let configured = collect_allowed_origins(
             Some(" http://localhost:3000/ "),
-            Some("https://oceanvn.sinhvatbienvietnam-web.workers.dev/"),
-            Some("https://oceanvn.vn/, https://oceanvn.sinhvatbienvietnam-web.workers.dev, "),
+            Some("https://app.example.test/"),
+            Some("https://portal.example.test/, https://app.example.test, "),
         );
         assert_eq!(
             configured,
             vec![
                 HeaderValue::from_static("http://localhost:3000"),
-                HeaderValue::from_static("https://oceanvn.sinhvatbienvietnam-web.workers.dev"),
-                HeaderValue::from_static("https://oceanvn.vn"),
+                HeaderValue::from_static("https://app.example.test"),
+                HeaderValue::from_static("https://portal.example.test"),
             ]
         );
     }
@@ -134,14 +134,11 @@ mod tests {
             .route("/auth/me", get(|| async { StatusCode::OK }))
             .layer(build_cors_layer_from_env(
                 Some("http://localhost:3000/"),
-                Some("https://oceanvn.sinhvatbienvietnam-web.workers.dev/"),
+                Some("https://app.example.test/"),
                 None,
             ));
 
-        for origin in [
-            "http://localhost:3000",
-            "https://oceanvn.sinhvatbienvietnam-web.workers.dev",
-        ] {
+        for origin in ["http://localhost:3000", "https://app.example.test"] {
             let preflight = app
                 .clone()
                 .oneshot(

@@ -40,7 +40,6 @@ mod tests {
                 ensure_account_active, forgot_password, generate_otp_code, generate_token,
                 hash_verification_otp, normalize_and_validate_email, resend_verification,
                 reset_password, sha256_hex, update_me, validate_otp_code, verify_email,
-                verify_token,
             },
         },
         },
@@ -388,8 +387,7 @@ mod tests {
         assert_eq!(refresh_claims.token_type, "refresh");
         assert_eq!(refresh_claims.sid.as_deref(), Some("sess-99"));
 
-        assert!(verify_token(&access, secret));
-        assert!(!verify_token(&access, "wrong-secret"));
+        assert!(decode_token(&access, "wrong-secret").is_none());
     }
 
     #[test]
