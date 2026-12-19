@@ -71,6 +71,7 @@ async fn main() {
         .merge(keep_alive::controller::router())
         .merge(Scalar::with_url("/scalar", api))
         .layer(axum::Extension(state.clone()))
+        .layer(middleware::cors::build_cors_layer())
         .with_state(state);
 
     // run our app with hyper, listening globally on port 3000
