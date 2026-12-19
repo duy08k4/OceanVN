@@ -6,18 +6,35 @@ import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   ExternalLink,
+  Loader2,
   LogOut,
   Menu,
   UserCircle2,
 } from "lucide-react";
-import { MOCK_CURRENT_ADMIN } from "@/src/screens/Admin/adminData";
+import type { UserRole } from "@/src/types";
 import { getAdminBreadcrumbs } from "./adminNav";
 
 interface AdminTopbarProps {
+  userName: string;
+  userRole: UserRole | null;
   onOpenMobileMenu: () => void;
+  onLogout: () => void;
+  loggingOut?: boolean;
 }
 
-export default function AdminTopbar({ onOpenMobileMenu }: AdminTopbarProps) {
+const ROLE_BADGE_LABELS: Record<UserRole, string> = {
+  superadmin: "Superadmin",
+  operator: "Operator",
+  user: "User",
+};
+
+export default function AdminTopbar({
+  userName,
+  userRole,
+  onOpenMobileMenu,
+  onLogout,
+  loggingOut = false,
+}: AdminTopbarProps) {
   const pathname = usePathname();
   const crumbs = getAdminBreadcrumbs(pathname);
 
@@ -47,7 +64,7 @@ export default function AdminTopbar({ onOpenMobileMenu }: AdminTopbarProps) {
             {crumbs.map((segment, index) => {
               const isLast = index === crumbs.length - 1;
               return (
-                <React.Fragment key={segment}>
+                <React.Fragment key={`${index}-${segment}`}>
                   <ChevronRight
                     className="hidden h-3.5 w-3.5 shrink-0 text-foreground-subtle sm:inline"
                     aria-hidden="true"
@@ -87,18 +104,29 @@ export default function AdminTopbar({ onOpenMobileMenu }: AdminTopbarProps) {
               aria-hidden="true"
             />
             <span className="hidden max-w-[140px] truncate md:inline">
-              {MOCK_CURRENT_ADMIN.name}
+              {userName}
             </span>
+            {userRole && (
+              <span className="hidden rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground-muted lg:inline">
+                {ROLE_BADGE_LABELS[userRole]}
+              </span>
+            )}
           </Link>
 
-          <Link
-            href="/admin/login"
-            title="Đăng nhập / Chuyển tài khoản"
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={onLogout}
+            title="Đăng xuất"
             aria-label="Đăng xuất"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted transition-colors hover:bg-surface hover:text-foreground"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted transition-colors hover:bg-surface hover:text-foreground disabled:opacity-60"
           >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+            {loggingOut ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
         </div>
       </div>
     </header>

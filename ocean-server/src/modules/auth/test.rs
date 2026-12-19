@@ -62,6 +62,14 @@ mod tests {
             user_id: "550e8400-e29b-41d4-a716-446655440001".to_string(),
             role,
             permissions: permissions.into_iter().map(str::to_string).collect(),
+            must_change_password: false,
+        }
+    }
+
+    fn make_pending_pw_user(role: Option<UserRole>, permissions: Vec<&str>) -> AuthUser {
+        AuthUser {
+            must_change_password: true,
+            ..make_user(role, permissions)
         }
     }
 
@@ -218,8 +226,24 @@ mod tests {
             .extensions_mut()
             .insert(make_user(Some(UserRole::Superadmin), vec![]));
         assert_eq!(
-            superadmin_app.oneshot(super_ok).await.unwrap().status(),
+            superadmin_app.clone().oneshot(super_ok).await.unwrap().status(),
             StatusCode::OK
+        );
+
+        let mut must_change_pw_denied = Request::builder()
+            .uri("/superadmin-only")
+            .body(Body::empty())
+            .unwrap();
+        must_change_pw_denied
+            .extensions_mut()
+            .insert(make_pending_pw_user(Some(UserRole::Superadmin), vec!["*"]));
+        assert_eq!(
+            superadmin_app
+                .oneshot(must_change_pw_denied)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
         );
     }
 
@@ -272,7 +296,16 @@ mod tests {
             .extensions_mut()
             .insert(make_user(Some(UserRole::Operator), vec!["species:read"]));
         assert_eq!(
-            app.oneshot(req_none_any).await.unwrap().status(),
+            app.clone().oneshot(req_none_any).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+
+        let mut req_must_change_pw = Request::builder().uri("/any").body(Body::empty()).unwrap();
+        req_must_change_pw
+            .extensions_mut()
+            .insert(make_pending_pw_user(Some(UserRole::Operator), vec!["*"]));
+        assert_eq!(
+            app.oneshot(req_must_change_pw).await.unwrap().status(),
             StatusCode::FORBIDDEN
         );
     }
@@ -509,6 +542,7 @@ mod tests {
                 name: "   ".into(),
                 email: "a@b.com".into(),
                 phone: None,
+                role: None,
                 password: "Password1!".into(),
                 confirm_password: "Password1!".into(),
             }),
@@ -517,6 +551,22 @@ mod tests {
         .unwrap_err();
         assert_eq!(empty_name.0, StatusCode::BAD_REQUEST);
 
+        let superadmin_role_rejected = admin_register(
+            State(state.clone()),
+            AuditContext::default(),
+            Json(AdminRequestRegister {
+                name: "Tester".into(),
+                email: "a@b.com".into(),
+                phone: None,
+                role: Some(UserRole::Superadmin),
+                password: "Password1!".into(),
+                confirm_password: "Password1!".into(),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(superadmin_role_rejected.0, StatusCode::BAD_REQUEST);
+
         let empty_email = admin_register(
             State(state.clone()),
             AuditContext::default(),
@@ -524,6 +574,7 @@ mod tests {
                 name: "Tester".into(),
                 email: "   ".into(),
                 phone: None,
+                role: None,
                 password: "Password1!".into(),
                 confirm_password: "Password1!".into(),
             }),
@@ -531,6 +582,21 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(empty_email.0, StatusCode::BAD_REQUEST);
+
+        let update_me_blocked_until_pw_changed = update_me(
+            State(state.clone()),
+            Extension(make_pending_pw_user(Some(UserRole::Operator), vec![])),
+            AuditContext::default(),
+            Json(UpdateMeRequest {
+                name: Some("Valid Name".into()),
+                phone: None,
+                address: None,
+                sex: None,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(update_me_blocked_until_pw_changed.0, StatusCode::FORBIDDEN);
 
         let empty_profile_name = update_me(
             State(state.clone()),

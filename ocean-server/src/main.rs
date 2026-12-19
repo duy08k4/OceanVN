@@ -12,7 +12,7 @@ use utoipa::{
 };
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_scalar::{Scalar, Servable};
-use crate::{config::{db, state::AppState}, modules::{audit, auth, documents, keep_alive, org, perm, posts, species, users}};
+use crate::{config::{db, state::AppState}, modules::{audit, auth, documents, keep_alive, media, org, perm, posts, species, users}};
 
 #[tokio::main]
 async fn main() {
@@ -60,6 +60,7 @@ async fn main() {
         .merge(audit::controller::router())
         .merge(auth::controller::router())
         .merge(documents::controller::router())
+        .merge(media::controller::router())
         .merge(org::controller::router())
         .merge(perm::controller::router())
         .merge(posts::controller::router())

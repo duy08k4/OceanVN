@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Plus, Save, Trash2, Users } from "lucide-react";
 import { cn } from "@/src/lib/cn";
 import { validatePermissionGroupInput } from "@/src/lib/validation";
@@ -20,12 +21,13 @@ const MODULE_ORDER: PermissionModuleGroup[] = [
   "org",
   "users",
   "audit",
+  "media",
 ];
 
 export default function AdminPermissionGroupsPage() {
   const [groups, setGroups] = useState<PermissionGroup[]>(MOCK_PERMISSION_GROUPS);
   const [selectedGroupId, setSelectedGroupId] = useState<string>(
-    MOCK_PERMISSION_GROUPS[0].id
+    MOCK_PERMISSION_GROUPS[0]?.id ?? ""
   );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -64,14 +66,16 @@ export default function AdminPermissionGroupsPage() {
     const index = groups.length + 1;
     const next: PermissionGroup = {
       id: `grp-${Date.now()}`,
-      group_name: `Nhom quyen ${index}`,
+      group_name: `Nhóm quyền ${index}`,
       description: "",
       permissions: [],
     };
     setGroups((prev) => [...prev, next]);
     setSelectedGroupId(next.id);
     setError(null);
-    setNotice("Đã tạo nhóm quyền mới. Điền thông tin và lưu thay đổi.");
+    const msg = "Đã tạo nhóm quyền mới. Điền thông tin và lưu thay đổi.";
+    setNotice(msg);
+    toast.info(msg);
   }
 
   function handleDeleteGroup(group: PermissionGroup) {
@@ -83,7 +87,9 @@ export default function AdminPermissionGroupsPage() {
       return remaining;
     });
     setError(null);
-    setNotice(`Đã xóa nhóm "${group.group_name}".`);
+    const msg = `Đã xóa nhóm "${group.group_name}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleSaveGroup(e: React.FormEvent) {
@@ -96,6 +102,7 @@ export default function AdminPermissionGroupsPage() {
     if (validationErr) {
       setError(validationErr);
       setNotice(null);
+      toast.error(validationErr);
       return;
     }
 
@@ -106,8 +113,10 @@ export default function AdminPermissionGroupsPage() {
         g.group_name.trim().toLowerCase() === trimmedName.toLowerCase()
     );
     if (duplicate) {
-      setError("Tên nhóm quyền đã tồn tại.");
+      const msg = "Tên nhóm quyền đã tồn tại.";
+      setError(msg);
       setNotice(null);
+      toast.error(msg);
       return;
     }
 
@@ -123,9 +132,9 @@ export default function AdminPermissionGroupsPage() {
       )
     );
     setError(null);
-    setNotice(
-      `Đã lưu nhóm "${trimmedName}" với ${selectedGroup.permissions.length} quyền.`
-    );
+    const msg = `Đã lưu nhóm "${trimmedName}" với ${selectedGroup.permissions.length} quyền.`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (

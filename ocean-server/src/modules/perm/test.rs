@@ -251,7 +251,7 @@ mod tests {
     async fn permission_catalog_and_all_module_routers_are_consistent() {
         use std::collections::HashSet;
         use utoipa_axum::router::OpenApiRouter;
-        use crate::modules::{audit, auth, documents, org, perm, posts, species, users};
+        use crate::modules::{audit, auth, documents, media, org, perm, posts, species, users};
 
         assert!(!PERMISSION_CATALOG.is_empty());
         let mut seen_codes = HashSet::new();
@@ -277,6 +277,7 @@ mod tests {
             .merge(audit::controller::router())
             .merge(auth::controller::router())
             .merge(documents::controller::router())
+            .merge(media::controller::router())
             .merge(org::controller::router())
             .merge(perm::controller::router())
             .merge(posts::controller::router())
@@ -288,6 +289,7 @@ mod tests {
             .with_state::<()>(state.clone())
             .layer(Extension(state));
         assert!(openapi.paths.paths.contains_key("/admin/documents/{id}"));
+        assert!(openapi.paths.paths.contains_key("/admin/media/cloudinary-signature"));
         assert!(openapi.paths.paths.contains_key("/admin/users/{user_id}/role"));
         assert!(openapi.paths.paths.contains_key("/auth/admin/register"));
 

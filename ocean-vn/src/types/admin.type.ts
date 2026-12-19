@@ -33,7 +33,8 @@ export type PermissionModuleGroup =
   | "documents"
   | "posts"
   | "users"
-  | "audit";
+  | "audit"
+  | "media";
 
 export interface PermissionDefinition {
   code: string;
@@ -88,26 +89,49 @@ export interface OrgPartnerItem {
 
 export type SpeciesImportMatchGroup = "matched" | "data_only" | "extra_image";
 
+export interface SpeciesImportCoordinate {
+  latitude: number;
+  longitude: number;
+}
+
+export interface SpeciesImportRowIssue {
+  rowNumber: number;
+  message: string;
+}
+
 export interface SpeciesImportImageCandidate {
   id: string;
   fileName: string;
   previewUrl: string;
   isPrimary: boolean;
   sizeLabel: string;
+  normalizedStem?: string;
+  file?: File;
 }
 
 export interface SpeciesImportPreviewItem {
   id: string;
   rowNumber: number;
+  sourceRows: number[];
   species: string;
   normalizedKey: string;
-  group: string;
-  threatened_symbol: string;
-  common_names: string[];
-  coordinates_count: number;
+  group: string | null;
+  phylum: string | null;
+  class: string | null;
+  order: string | null;
+  family: string | null;
+  genus: string | null;
+  threatened_symbol: string | null;
+  impact: string | null;
+  description: string | null;
+  characteristic: string | null;
   habitat: string | null;
   vietnam_distribution: string | null;
   global_distribution: string | null;
+  common_names: string[];
+  coordinates: SpeciesImportCoordinate[];
+  references: string[];
+  issues: string[];
   images: SpeciesImportImageCandidate[];
 }
 
@@ -117,4 +141,17 @@ export interface SpeciesImportExtraImage {
   normalizedStem: string;
   previewUrl: string;
   sizeLabel: string;
+  file?: File;
+}
+
+export interface SpeciesImportParseResult {
+  items: SpeciesImportPreviewItem[];
+  totalDataRows: number;
+  warnings: SpeciesImportRowIssue[];
+}
+
+export interface SpeciesImportMatchResult {
+  matchedItems: SpeciesImportPreviewItem[];
+  dataOnlyItems: SpeciesImportPreviewItem[];
+  extraImages: SpeciesImportExtraImage[];
 }

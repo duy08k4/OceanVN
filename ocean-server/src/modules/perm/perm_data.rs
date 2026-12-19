@@ -199,4 +199,15 @@ pub const PERMISSION_CATALOG: &[PermissionDefinition] = &[
         group: "audit",
         description: "Xem chi tiết một bản ghi nhật ký thao tác hệ thống",
     },
+    // Media (Cloudinary Signed Upload / Delete)
+    PermissionDefinition {
+        code: "media::asset::sign",
+        group: "media",
+        description: "Xin chữ ký upload ảnh trực tiếp lên Cloudinary",
+    },
+    PermissionDefinition {
+        code: "media::asset::delete",
+        group: "media",
+        description: "Xóa ảnh trên Cloudinary theo public_id",
+    },
 ];

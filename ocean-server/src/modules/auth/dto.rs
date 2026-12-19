@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use utoipa::ToSchema;
 
-use crate::config::r#enum::UserSex;
+use crate::config::r#enum::{UserRole, UserSex};
 
 #[derive(Deserialize, ToSchema)]
 pub struct AdminRequestLogin {
@@ -19,6 +19,8 @@ pub struct AdminRequestRegister {
     pub email: String,
     #[schema(example = "0000000000")]
     pub phone: Option<String>,
+    #[serde(default)]
+    pub role: Option<UserRole>,
     #[schema(example = "Yourpassword123@")]
     pub password: String,
     #[schema(example = "Yourpassword123@")]

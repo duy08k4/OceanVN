@@ -1,3 +1,28 @@
+import type { UserRole, UserSex } from "./admin.type";
+
+export interface AuthUserProfile {
+  id: string;
+  account_id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  sex: UserSex | null;
+  role: UserRole | null;
+  avatar_media_id: string | null;
+}
+
+export interface AuthSessionState {
+  must_change_password: boolean;
+  user: AuthUserProfile;
+  permissions: string[];
+}
+
+export interface AdminLoginResponse extends AuthSessionState {
+  message: string;
+  access_token: string;
+}
+
 export interface AdminLoginFormValues {
   email: string;
   password: string;
@@ -31,6 +56,7 @@ export interface CreateAdminAccountValues {
   name: string;
   email: string;
   phone: string;
+  role: "operator" | "user";
   password: string;
   confirmPassword: string;
 }

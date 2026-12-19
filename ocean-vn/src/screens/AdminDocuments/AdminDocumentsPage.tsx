@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { Edit3, ExternalLink, Plus, Search, Trash2 } from "lucide-react";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
@@ -57,16 +58,18 @@ export default function AdminDocumentsPage() {
         : [next, ...prev];
     });
     setDrawerOpen(false);
-    setNotice(
-      editingDoc
-        ? `Đã cập nhật tài liệu "${next.name}".`
-        : `Đã thêm tài liệu "${next.name}".`
-    );
+    const msg = editingDoc
+      ? `Đã cập nhật tài liệu "${next.name}".`
+      : `Đã thêm tài liệu "${next.name}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleDelete(doc: DocumentItem) {
     setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
-    setNotice(`Đã xóa tài liệu "${doc.name}".`);
+    const msg = `Đã xóa tài liệu "${doc.name}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { toast } from "sonner";
 import { Edit3, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { MOCK_ORG_PARTNERS } from "@/src/screens/Admin/adminData";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
@@ -137,11 +138,11 @@ export default function AdminOrgPartnersPage() {
         : [next, ...prev];
     });
     setDrawerOpen(false);
-    setNotice(
-      editing
-        ? `Đã cập nhật đơn vị "${next.name}".`
-        : `Đã thêm đơn vị "${next.name}".`
-    );
+    const msg = editing
+      ? `Đã cập nhật đơn vị "${next.name}".`
+      : `Đã thêm đơn vị "${next.name}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (
@@ -231,7 +232,9 @@ export default function AdminOrgPartnersPage() {
                         setPartners((prev) =>
                           prev.filter((p) => p.id !== partner.id)
                         );
-                        setNotice(`Đã xóa "${partner.name}".`);
+                        const msg = `Đã xóa "${partner.name}".`;
+                        setNotice(msg);
+                        toast.success(msg);
                       }}
                       aria-label={`Xóa ${partner.name}`}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger"

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   Edit3,
   FileSpreadsheet,
@@ -142,31 +143,37 @@ export default function AdminSpeciesPage() {
         : [next, ...prev];
     });
     setDrawerOpen(false);
-    setNotice(
-      editingSpecies
-        ? `Đã cập nhật hồ sơ loài "${next.species}".`
-        : `Đã thêm loài "${next.species}".`
-    );
+    const msg = editingSpecies
+      ? `Đã cập nhật hồ sơ loài "${next.species}".`
+      : `Đã thêm loài "${next.species}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleDeleteOne(item: Species) {
     setSpeciesList((prev) => prev.filter((s) => s.id !== item.id));
     setSelectedIds((prev) => prev.filter((id) => id !== item.id));
-    setNotice(`Đã xóa hồ sơ loài "${item.species}".`);
+    const msg = `Đã xóa hồ sơ loài "${item.species}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleBulkDelete() {
     const count = selectedIds.length;
     setSpeciesList((prev) => prev.filter((s) => !selectedIds.includes(s.id)));
     setSelectedIds([]);
-    setNotice(`Đã xóa ${count} hồ sơ loài đã chọn.`);
+    const msg = `Đã xóa ${count} hồ sơ loài đã chọn.`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleBulkUpdate(e: React.FormEvent) {
     e.preventDefault();
     const hasEmptyName = bulkRows.some((r) => !r.species.trim());
     if (hasEmptyName) {
-      setBulkError("Tên khoa học là trường bắt buộc ở mọi dòng.");
+      const msg = "Tên khoa học là trường bắt buộc ở mọi dòng.";
+      setBulkError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -188,7 +195,9 @@ export default function AdminSpeciesPage() {
     );
     setBulkModalOpen(false);
     setSelectedIds([]);
-    setNotice(`Đã cập nhật ${bulkRows.length} hồ sơ loài.`);
+    const msg = `Đã cập nhật ${bulkRows.length} hồ sơ loài.`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (

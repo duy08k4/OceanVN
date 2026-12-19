@@ -2,20 +2,33 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   AlertCircle,
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   RefreshCw,
 } from "lucide-react";
 import { cn } from "@/src/lib/cn";
-import { validateEmailFormat, validatePasswordStrength } from "@/src/lib/validation";
+import {
+  validateEmailFormat,
+  validatePasswordStrength,
+} from "@/src/lib/validation";
 import AdminAuthShell from "./components/AdminAuthShell";
 import OtpCodeInput from "./components/OtpCodeInput";
+import {
+  forgotPasswordRequestOtp,
+  formatAuthErrorMessage,
+  resetPasswordWithOtp,
+} from "./service";
 
 export default function AdminForgotPasswordPage() {
+  const router = useRouter();
   const [step, setStep] = useState<"request" | "reset">("request");
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
@@ -32,6 +45,45 @@ export default function AdminForgotPasswordPage() {
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
+  const sendOtpMutation = useMutation({
+    mutationFn: forgotPasswordRequestOtp,
+    onSuccess: () => {
+      setError(null);
+      setCooldown(60);
+      setStep("reset");
+      setNotice(
+        "Nếu email tồn tại trong hệ thống, mã OTP đặt lại mật khẩu 6 chữ số đã được gửi."
+      );
+      toast.success("Mã OTP đặt lại mật khẩu đã được gửi nếu email tồn tại.");
+    },
+    onError: (err) => {
+      const msg = formatAuthErrorMessage(err);
+      setNotice(null);
+      setError(msg);
+      toast.error(msg);
+    },
+  });
+
+  const resetMutation = useMutation({
+    mutationFn: resetPasswordWithOtp,
+    onSuccess: (_res, vars) => {
+      setError(null);
+      setNotice(
+        "Mật khẩu đã được đặt lại. Đang chuyển về trang đăng nhập..."
+      );
+      toast.success("Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.");
+      router.replace(
+        `/admin/login?reset=1&email=${encodeURIComponent(vars.email)}`
+      );
+    },
+    onError: (err) => {
+      const msg = formatAuthErrorMessage(err);
+      setNotice(null);
+      setError(msg);
+      toast.error(msg);
+    },
+  });
+
   function handleSendOtp(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const emailErr = validateEmailFormat(email);
@@ -40,15 +92,16 @@ export default function AdminForgotPasswordPage() {
       return;
     }
     setError(null);
-    setCooldown(60);
-    setStep("reset");
-    setNotice(
-      "Nếu email tồn tại trong hệ thống, mã OTP đặt lại mật khẩu 6 chữ số đã được gửi."
-    );
+    sendOtpMutation.mutate({ email: email.trim() });
   }
 
   function handleResetPassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const emailErr = validateEmailFormat(email);
+    if (emailErr) {
+      setError(emailErr);
+      return;
+    }
     if (otp.length !== 6) {
       setError("Vui lòng nhập đủ 6 chữ số OTP.");
       return;
@@ -64,9 +117,12 @@ export default function AdminForgotPasswordPage() {
     }
 
     setError(null);
-    setNotice(
-      "Mật khẩu đã được đặt lại và các phiên đăng nhập cũ đã được thu hồi."
-    );
+    resetMutation.mutate({
+      email: email.trim(),
+      otp,
+      new_password: newPassword,
+      confirm_password: confirmPassword,
+    });
   }
 
   return (
@@ -125,13 +181,14 @@ export default function AdminForgotPasswordPage() {
             <input
               id="forgot-email-input"
               type="email"
+              disabled={sendOtpMutation.isPending}
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
                 setError(null);
               }}
               placeholder="admin@oceanvn.org"
-              className="h-10 w-full rounded-md border border-border-strong bg-background px-3 text-sm text-foreground focus:border-foreground focus:outline-none"
+              className="h-10 w-full rounded-md border border-border-strong bg-background px-3 text-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
             />
           </div>
 
@@ -147,9 +204,15 @@ export default function AdminForgotPasswordPage() {
 
           <button
             type="submit"
-            className="h-10 w-full rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary"
+            disabled={sendOtpMutation.isPending}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Gửi mã khôi phục
+            {sendOtpMutation.isPending && (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
+            <span>
+              {sendOtpMutation.isPending ? "Đang gửi mã..." : "Gửi mã khôi phục"}
+            </span>
           </button>
         </form>
       ) : (
@@ -160,20 +223,30 @@ export default function AdminForgotPasswordPage() {
             </span>
             <button
               type="button"
-              disabled={cooldown > 0}
+              disabled={cooldown > 0 || sendOtpMutation.isPending}
               onClick={() => {
-                if (cooldown > 0) return;
-                setCooldown(60);
-                setNotice("Đã gửi lại mã OTP khôi phục.");
+                if (cooldown > 0 || sendOtpMutation.isPending) return;
+                const emailErr = validateEmailFormat(email);
+                if (emailErr) {
+                  setError(emailErr);
+                  return;
+                }
+                sendOtpMutation.mutate({ email: email.trim() });
               }}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 font-medium",
-                cooldown > 0
+                cooldown > 0 || sendOtpMutation.isPending
                   ? "cursor-not-allowed text-foreground-subtle"
                   : "text-brand-steel hover:text-foreground hover:underline"
               )}
             >
-              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              <RefreshCw
+                className={cn(
+                  "h-3 w-3",
+                  sendOtpMutation.isPending && "animate-spin"
+                )}
+                aria-hidden="true"
+              />
               <span>{cooldown > 0 ? `${cooldown}s` : "Gửi lại"}</span>
             </button>
           </div>
@@ -203,13 +276,14 @@ export default function AdminForgotPasswordPage() {
               <input
                 id="reset-new-password"
                 type={showPassword ? "text" : "password"}
+                disabled={resetMutation.isPending}
                 value={newPassword}
                 onChange={(e) => {
                   setNewPassword(e.target.value);
                   setError(null);
                 }}
                 placeholder="8–20 ký tự, có chữ hoa, số, ký tự đặc biệt"
-                className="h-10 w-full rounded-md border border-border-strong bg-background pr-10 pl-3 text-sm text-foreground focus:border-foreground focus:outline-none"
+                className="h-10 w-full rounded-md border border-border-strong bg-background pr-10 pl-3 text-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
               />
               <button
                 type="button"
@@ -236,13 +310,14 @@ export default function AdminForgotPasswordPage() {
             <input
               id="reset-confirm-password"
               type={showPassword ? "text" : "password"}
+              disabled={resetMutation.isPending}
               value={confirmPassword}
               onChange={(e) => {
                 setConfirmPassword(e.target.value);
                 setError(null);
               }}
               placeholder="Nhập lại mật khẩu mới"
-              className="h-10 w-full rounded-md border border-border-strong bg-background px-3 text-sm text-foreground focus:border-foreground focus:outline-none"
+              className="h-10 w-full rounded-md border border-border-strong bg-background px-3 text-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
             />
           </div>
 
@@ -268,10 +343,17 @@ export default function AdminForgotPasswordPage() {
 
           <button
             type="submit"
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary"
+            disabled={resetMutation.isPending}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <KeyRound className="h-4 w-4" aria-hidden="true" />
-            <span>Đặt lại mật khẩu</span>
+            {resetMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <KeyRound className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>
+              {resetMutation.isPending ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
+            </span>
           </button>
         </form>
       )}

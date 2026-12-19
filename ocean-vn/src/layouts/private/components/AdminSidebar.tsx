@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -22,13 +22,17 @@ import {
 import { cn } from "@/src/lib/cn";
 import {
   ADMIN_NAV_GROUPS,
+  filterAdminNavGroups,
   type AdminNavIconKey,
   type AdminNavItem,
 } from "./adminNav";
+import type { UserRole } from "@/src/types";
 
 interface AdminSidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  userRole: UserRole | null;
+  permissions: string[];
 }
 
 const NAV_ICONS: Record<
@@ -61,11 +65,20 @@ function hasActiveChild(pathname: string, item: AdminNavItem): boolean {
 
 function SidebarContent({
   pathname,
+  userRole,
+  permissions,
   onNavigate,
 }: {
   pathname: string;
+  userRole: UserRole | null;
+  permissions: string[];
   onNavigate?: () => void;
 }) {
+  const navGroups = useMemo(
+    () => filterAdminNavGroups(userRole, permissions),
+    [userRole, permissions]
+  );
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const group of ADMIN_NAV_GROUPS) {
@@ -123,7 +136,7 @@ function SidebarContent({
         aria-label="Điều hướng quản trị"
         className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
       >
-        {ADMIN_NAV_GROUPS.map((group) => (
+        {navGroups.map((group) => (
           <div key={group.title}>
             <p className="px-2.5 pb-1.5 text-[11px] font-medium text-foreground-subtle">
               {group.title}
@@ -245,6 +258,8 @@ function SidebarContent({
 export default function AdminSidebar({
   mobileOpen,
   onCloseMobile,
+  userRole,
+  permissions,
 }: AdminSidebarProps) {
   const pathname = usePathname();
 
@@ -252,7 +267,11 @@ export default function AdminSidebar({
     <>
       <aside className="hidden w-60 shrink-0 border-r border-border bg-surface lg:block">
         <div className="sticky top-0 h-screen">
-          <SidebarContent pathname={pathname} />
+          <SidebarContent
+            pathname={pathname}
+            userRole={userRole}
+            permissions={permissions}
+          />
         </div>
       </aside>
 
@@ -265,7 +284,12 @@ export default function AdminSidebar({
             className="h-full w-68 max-w-[85vw] border-r border-border bg-surface shadow-elevated"
             onClick={(e) => e.stopPropagation()}
           >
-            <SidebarContent pathname={pathname} onNavigate={onCloseMobile} />
+            <SidebarContent
+              pathname={pathname}
+              userRole={userRole}
+              permissions={permissions}
+              onNavigate={onCloseMobile}
+            />
           </aside>
         </div>
       )}

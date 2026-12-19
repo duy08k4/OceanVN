@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { Edit3, ExternalLink, Plus, Search, Trash2 } from "lucide-react";
 import { PUBLIC_POST_TYPE_OPTIONS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
@@ -97,16 +98,18 @@ export default function AdminPostsPage() {
         : [next, ...prev];
     });
     setDrawerOpen(false);
-    setNotice(
-      editingPost
-        ? `Đã cập nhật bài viết "${next.title}".`
-        : `Đã lưu bài viết "${next.title}".`
-    );
+    const msg = editingPost
+      ? `Đã cập nhật bài viết "${next.title}".`
+      : `Đã lưu bài viết "${next.title}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleDelete(post: Post) {
     setPosts((prev) => prev.filter((p) => p.id !== post.id));
-    setNotice(`Đã xóa bài viết "${post.title}".`);
+    const msg = `Đã xóa bài viết "${post.title}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (

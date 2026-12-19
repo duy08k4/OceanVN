@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Plus, Save, Search, ShieldCheck, X } from "lucide-react";
 import { cn } from "@/src/lib/cn";
 import { normalizeVietnameseText } from "@/src/lib/format";
@@ -23,13 +24,14 @@ const MODULE_ORDER: PermissionModuleGroup[] = [
   "org",
   "users",
   "audit",
+  "media",
 ];
 
 export default function AdminPermissionAssignPage() {
   const [users, setUsers] = useState<AdminUser[]>(MOCK_ADMIN_USERS);
   const [search, setSearch] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<string>(
-    MOCK_ADMIN_USERS[1].id
+    MOCK_ADMIN_USERS[1]?.id ?? MOCK_ADMIN_USERS[0]?.id ?? ""
   );
   const [wildcardInput, setWildcardInput] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,25 +47,29 @@ export default function AdminPermissionAssignPage() {
   }, [users, search]);
 
   const selectedUser = useMemo(
-    () => users.find((u) => u.id === selectedUserId) ?? users[0],
+    () => users.find((u) => u.id === selectedUserId) ?? users[0] ?? null,
     [users, selectedUserId]
   );
 
   const assignedGroup = useMemo(
     () =>
-      MOCK_PERMISSION_GROUPS.find(
-        (g) => g.id === selectedUser.permission_group_id
-      ) ?? null,
-    [selectedUser.permission_group_id]
+      selectedUser
+        ? MOCK_PERMISSION_GROUPS.find(
+            (g) => g.id === selectedUser.permission_group_id
+          ) ?? null
+        : null,
+    [selectedUser]
   );
 
   const effectivePermissions = useMemo(
     () =>
-      mergeEffectivePermissions(
-        assignedGroup?.permissions ?? [],
-        selectedUser.direct_permissions
-      ),
-    [assignedGroup, selectedUser.direct_permissions]
+      selectedUser
+        ? mergeEffectivePermissions(
+            assignedGroup?.permissions ?? [],
+            selectedUser.direct_permissions
+          )
+        : [],
+    [assignedGroup, selectedUser]
   );
 
   const groupedCatalog = useMemo(
@@ -77,6 +83,7 @@ export default function AdminPermissionAssignPage() {
   );
 
   function setUserGroup(groupId: string | null) {
+    if (!selectedUser) return;
     const groupObj =
       MOCK_PERMISSION_GROUPS.find((g) => g.id === groupId) ?? null;
     setUsers((prev) =>
@@ -93,6 +100,7 @@ export default function AdminPermissionAssignPage() {
   }
 
   function toggleDirectPermission(code: string) {
+    if (!selectedUser) return;
     setUsers((prev) =>
       prev.map((u) => {
         if (u.id !== selectedUser.id) return u;
@@ -109,6 +117,7 @@ export default function AdminPermissionAssignPage() {
 
   function handleAddWildcard(e: React.FormEvent) {
     e.preventDefault();
+    if (!selectedUser) return;
     const cleaned = wildcardInput.trim();
     if (!cleaned) return;
     if (!selectedUser.direct_permissions.includes(cleaned)) {
@@ -117,9 +126,11 @@ export default function AdminPermissionAssignPage() {
     setWildcardInput("");
   }
 
-  const customWildcards = selectedUser.direct_permissions.filter(
-    (code) => !ADMIN_PERMISSION_CATALOG.some((p) => p.code === code)
-  );
+  const customWildcards = selectedUser
+    ? selectedUser.direct_permissions.filter(
+        (code) => !ADMIN_PERMISSION_CATALOG.some((p) => p.code === code)
+      )
+    : [];
 
   return (
     <div className="space-y-5">
@@ -170,67 +181,79 @@ export default function AdminPermissionAssignPage() {
           </div>
 
           <ul className="max-h-[620px] divide-y divide-border overflow-y-auto">
-            {filteredUsers.map((u) => {
-              const active = u.id === selectedUser.id;
-              return (
-                <li key={u.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedUserId(u.id)}
-                    className={cn(
-                      "flex w-full items-center justify-between gap-2 border-l-2 px-4 py-3 text-left transition-colors",
-                      active
-                        ? "border-foreground bg-surface"
-                        : "border-transparent hover:bg-surface/60"
-                    )}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {u.name}
-                      </p>
-                      <p className="truncate font-mono text-[11px] text-foreground-muted">
-                        {u.email ?? "Chưa có email"}
-                      </p>
-                    </div>
-                    <RoleBadge role={u.role} />
-                  </button>
-                </li>
-              );
-            })}
+            {filteredUsers.length === 0 ? (
+              <li className="px-4 py-8 text-center text-xs text-foreground-muted">
+                Không tìm thấy tài khoản nào phù hợp.
+              </li>
+            ) : (
+              filteredUsers.map((u) => {
+                const active = u.id === selectedUser?.id;
+                return (
+                  <li key={u.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUserId(u.id)}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 border-l-2 px-4 py-3 text-left transition-colors",
+                        active
+                          ? "border-foreground bg-surface"
+                          : "border-transparent hover:bg-surface/60"
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {u.name}
+                        </p>
+                        <p className="truncate font-mono text-[11px] text-foreground-muted">
+                          {u.email ?? "Chưa có email"}
+                        </p>
+                      </div>
+                      <RoleBadge role={u.role} />
+                    </button>
+                  </li>
+                );
+              })
+            )}
           </ul>
         </div>
 
         {/* Chi tiết gán quyền */}
         <div className="space-y-5 rounded-lg border border-border bg-background p-5 lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">
-                {selectedUser.name}
-              </h2>
-              <p className="font-mono text-xs text-foreground-muted">
-                {selectedUser.email ?? "Không có email"}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                setNotice(
-                  `Đã cập nhật quyền cho ${selectedUser.name} (${effectivePermissions.length} quyền hiệu lực).`
-                )
-              }
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-3.5 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary"
-            >
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Lưu phân quyền</span>
-            </button>
-          </div>
-
-          {selectedUser.role === "superadmin" ? (
-            <div className="rounded-md border border-border bg-surface px-4 py-3 text-xs leading-relaxed text-foreground-secondary">
-              Tài khoản <strong>Superadmin</strong> có toàn quyền mặc định trên hệ thống nên không cần gán nhóm hoặc mã quyền lẻ.
-            </div>
+          {!selectedUser ? (
+            <p className="py-12 text-center text-sm text-foreground-muted">
+              Chưa có tài khoản nào để gán quyền.
+            </p>
           ) : (
             <>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">
+                    {selectedUser.name}
+                  </h2>
+                  <p className="font-mono text-xs text-foreground-muted">
+                    {selectedUser.email ?? "Không có email"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const msg = `Đã cập nhật quyền cho ${selectedUser.name} (${effectivePermissions.length} quyền hiệu lực).`;
+                    setNotice(msg);
+                    toast.success(msg);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-3.5 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary"
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Lưu phân quyền</span>
+                </button>
+              </div>
+
+              {selectedUser.role === "superadmin" ? (
+                <div className="rounded-md border border-border bg-surface px-4 py-3 text-xs leading-relaxed text-foreground-secondary">
+                  Tài khoản <strong>Superadmin</strong> có toàn quyền mặc định trên hệ thống nên không cần gán nhóm hoặc mã quyền lẻ.
+                </div>
+              ) : (
+                <>
               {/* Nhóm quyền (tối đa 1) */}
               <section className="space-y-2.5">
                 <h3 className="text-xs font-semibold text-foreground">
@@ -396,6 +419,8 @@ export default function AdminPermissionAssignPage() {
                   ))}
                 </div>
               </section>
+            </>
+          )}
             </>
           )}
         </div>

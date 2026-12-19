@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { toast } from "sonner";
 import { Save } from "lucide-react";
 import { MOCK_ORGANIZATION_INFO } from "@/src/screens/Admin/adminData";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
@@ -17,12 +18,16 @@ export default function AdminOrgInfoPage() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Tên tổ chức không được để trống.");
+      const msg = "Tên tổ chức không được để trống.";
+      setError(msg);
       setNotice(null);
+      toast.error(msg);
       return;
     }
     setError(null);
-    setNotice("Đã lưu thông tin tổ chức.");
+    const msg = "Đã lưu thông tin tổ chức.";
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (

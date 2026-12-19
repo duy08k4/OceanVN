@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { toast } from "sonner";
 import { Edit3, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/src/lib/cn";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
@@ -209,7 +210,9 @@ export default function AdminOrgQrsPage() {
       return exists ? prev.map((q) => (q.id === next.id ? next : q)) : [next, ...prev];
     });
     setDrawerOpen(false);
-    setNotice(editing ? "Đã cập nhật mã QR." : "Đã thêm mã QR mới.");
+    const msg = editing ? "Đã cập nhật mã QR." : "Đã thêm mã QR mới.";
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (
@@ -315,7 +318,9 @@ export default function AdminOrgQrsPage() {
                   type="button"
                   onClick={() => {
                     setQrs((prev) => prev.filter((x) => x.id !== qr.id));
-                    setNotice("Đã xóa mã QR.");
+                    const msg = "Đã xóa mã QR.";
+                    setNotice(msg);
+                    toast.success(msg);
                   }}
                   aria-label={`Xóa ${qr.bank_name}`}
                   className="inline-flex h-7 w-7 items-center justify-center rounded border border-border bg-background text-foreground-muted hover:text-status-danger"

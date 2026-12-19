@@ -9,8 +9,6 @@ import type {
   PermissionDefinition,
   PermissionGroup,
   PermissionModuleGroup,
-  SpeciesImportExtraImage,
-  SpeciesImportPreviewItem,
 } from "@/src/types";
 
 export const PERMISSION_GROUP_LABELS: Record<PermissionModuleGroup, string> = {
@@ -20,6 +18,7 @@ export const PERMISSION_GROUP_LABELS: Record<PermissionModuleGroup, string> = {
   posts: "Bài viết & Hoạt động",
   users: "Quản lý người dùng",
   audit: "Nhật ký thao tác",
+  media: "Ảnh & Cloudinary",
 };
 
 export const ADMIN_PERMISSION_CATALOG: PermissionDefinition[] = [
@@ -208,6 +207,17 @@ export const ADMIN_PERMISSION_CATALOG: PermissionDefinition[] = [
     code: "audit::log::read",
     group: "audit",
     description: "Xem chi tiết một bản ghi nhật ký",
+  },
+  // Ảnh & Cloudinary
+  {
+    code: "media::asset::sign",
+    group: "media",
+    description: "Xin chữ ký upload ảnh trực tiếp lên Cloudinary",
+  },
+  {
+    code: "media::asset::delete",
+    group: "media",
+    description: "Xóa ảnh trên Cloudinary theo public_id",
   },
 ];
 
@@ -568,131 +578,7 @@ export const MOCK_ORG_PARTNERS: OrgPartnerItem[] = DEFAULT_HOME_DATA.partners.ma
   (p) => ({
     id: p.id,
     name: p.name,
-    logo_url: p.logoUrl ?? `/images/partners/${p.shortName.toLowerCase()}.png`,
+    logo_url: p.logoUrl ?? "/OceanVN.png",
     website_url: p.websiteUrl,
   })
 );
-
-export const MOCK_SPECIES_IMPORT_MATCHED: SpeciesImportPreviewItem[] = [
-  {
-    id: "imp-01",
-    rowNumber: 5,
-    species: "Isopora palifera (Lamarck, 1816)",
-    normalizedKey: "isopora palifera",
-    group: "San hô cứng",
-    threatened_symbol: "NT",
-    common_names: ["San hô khối vảy", "San hô sừng dẹt"],
-    coordinates_count: 3,
-    habitat: "Sườn rạn ngoài tiếp xúc sóng mạnh, độ sâu 1–20 m.",
-    vietnam_distribution: "Quảng Nam, Khánh Hòa, Ninh Thuận, Côn Đảo, Trường Sa.",
-    global_distribution: "Ấn Độ Dương - Tây Thái Bình Dương.",
-    images: [
-      {
-        id: "img-01-a",
-        fileName: "Isopora palifera_1.jpg",
-        previewUrl: "/images/standin/photo-f24932180-1280.jpg",
-        isPrimary: true,
-        sizeLabel: "420 KB",
-      },
-      {
-        id: "img-01-b",
-        fileName: "Isopora palifera_2.jpg",
-        previewUrl: "/banners/banner2.jpg",
-        isPrimary: false,
-        sizeLabel: "385 KB",
-      },
-    ],
-  },
-  {
-    id: "imp-02",
-    rowNumber: 6,
-    species: "Acropora millepora (Ehrenberg, 1834)",
-    normalizedKey: "acropora millepora",
-    group: "San hô cứng",
-    threatened_symbol: "NT",
-    common_names: ["San hô cành cụm"],
-    coordinates_count: 4,
-    habitat: "Đỉnh rạn nông và vùng nước trong có dòng chảy nhẹ, độ sâu 2–12 m.",
-    vietnam_distribution: "Cù Lao Chàm, Vịnh Nha Trang, Phú Quốc, Hoàng Sa.",
-    global_distribution: "Biển Đỏ đến Trung Thái Bình Dương.",
-    images: [
-      {
-        id: "img-02-a",
-        fileName: "Acropora millepora.jpg",
-        previewUrl: "/banners/banner1.jpg",
-        isPrimary: true,
-        sizeLabel: "510 KB",
-      },
-    ],
-  },
-  {
-    id: "imp-03",
-    rowNumber: 7,
-    species: "Pocillopora damicornis (Linnaeus, 1758)",
-    normalizedKey: "pocillopora damicornis",
-    group: "San hô cứng",
-    threatened_symbol: "LC",
-    common_names: ["San hô súp lơ"],
-    coordinates_count: 2,
-    habitat: "Phổ biến từ rạn nông ven bờ đến rạn chắn sóng, độ sâu 1–15 m.",
-    vietnam_distribution: "Từ Vịnh Bắc Bộ đến Vịnh Thái Lan.",
-    global_distribution: "Ấn Độ Dương - Thái Bình Dương.",
-    images: [
-      {
-        id: "img-03-a",
-        fileName: "Pocillopora damicornis (Linnaeus, 1758)_main.jpg",
-        previewUrl: "/images/standin/photo-f101628082-960.jpg",
-        isPrimary: true,
-        sizeLabel: "312 KB",
-      },
-    ],
-  },
-];
-
-export const MOCK_SPECIES_IMPORT_DATA_ONLY: SpeciesImportPreviewItem[] = [
-  {
-    id: "imp-04",
-    rowNumber: 8,
-    species: "Porites lutea Milne Edwards & Haime, 1851",
-    normalizedKey: "porites lutea",
-    group: "San hô cứng",
-    threatened_symbol: "LC",
-    common_names: ["San hô khối vàng"],
-    coordinates_count: 5,
-    habitat: "Rạn nông ven đảo, chịu được độ đục và biến động nhiệt độ.",
-    vietnam_distribution: "Phổ biến tại các rạn san hô ven bờ và hai quần đảo.",
-    global_distribution: "Ấn Độ Dương - Tây Thái Bình Dương.",
-    images: [],
-  },
-  {
-    id: "imp-05",
-    rowNumber: 9,
-    species: "Fungia fungites (Linnaeus, 1758)",
-    normalizedKey: "fungia fungites",
-    group: "San hô cứng",
-    threatened_symbol: "NT",
-    common_names: ["San hô nấm đơn"],
-    coordinates_count: 2,
-    habitat: "Đáy cát vụn xen kẽ san hô chết ở chân rạn, độ sâu 3–25 m.",
-    vietnam_distribution: "Khánh Hòa, Ninh Thuận, Côn Đảo.",
-    global_distribution: "Vùng nhiệt đới Ấn Độ - Thái Bình Dương.",
-    images: [],
-  },
-];
-
-export const MOCK_SPECIES_IMPORT_EXTRA_IMAGES: SpeciesImportExtraImage[] = [
-  {
-    id: "extra-01",
-    fileName: "Stylophora pistillata_honmun.jpg",
-    normalizedStem: "stylophora pistillata honmun",
-    previewUrl: "/images/standin/photo-f157816055-960.jpg",
-    sizeLabel: "294 KB",
-  },
-  {
-    id: "extra-02",
-    fileName: "unknown_coral_2026_02.png",
-    normalizedStem: "unknown coral 2026 02",
-    previewUrl: "/images/standin/photo-f118505238-960.jpg",
-    sizeLabel: "410 KB",
-  },
-];

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { toast } from "sonner";
 import { Edit3, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/src/lib/cn";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
@@ -161,7 +162,9 @@ export default function AdminOrgFormsPage() {
       return [next, ...prev];
     });
     setDrawerOpen(false);
-    setNotice(`Đã lưu biểu mẫu "${next.title}".`);
+    const msg = `Đã lưu biểu mẫu "${next.title}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (
@@ -268,7 +271,9 @@ export default function AdminOrgFormsPage() {
                       type="button"
                       onClick={() => {
                         setForms((prev) => prev.filter((f) => f.id !== form.id));
-                        setNotice(`Đã xóa biểu mẫu "${form.title}".`);
+                        const msg = `Đã xóa biểu mẫu "${form.title}".`;
+                        setNotice(msg);
+                        toast.success(msg);
                       }}
                       aria-label={`Xóa ${form.title}`}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger"

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { Edit3, Plus, Search, Trash2, User } from "lucide-react";
 import { normalizeVietnameseText } from "@/src/lib/format";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
@@ -173,16 +174,18 @@ export default function OrgPeopleManager({
       return exists ? prev.map((x) => (x.id === next.id ? next : x)) : [next, ...prev];
     });
     setDrawerOpen(false);
-    setNotice(
-      editing
-        ? `Đã cập nhật ${itemLabel} "${next.name}".`
-        : `Đã thêm ${itemLabel} "${next.name}".`
-    );
+    const msg = editing
+      ? `Đã cập nhật ${itemLabel} "${next.name}".`
+      : `Đã thêm ${itemLabel} "${next.name}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleDelete(item: OrgPersonItem) {
     setItems((prev) => prev.filter((x) => x.id !== item.id));
-    setNotice(`Đã xóa "${item.name}".`);
+    const msg = `Đã xóa "${item.name}".`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (

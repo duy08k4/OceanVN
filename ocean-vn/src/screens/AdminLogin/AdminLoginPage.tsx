@@ -1,13 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+} from "lucide-react";
 import { cn } from "@/src/lib/cn";
 import { validateEmailFormat } from "@/src/lib/validation";
+import { useClientSearchParams } from "@/src/lib/useClientSearchParams";
+import { formatAuthErrorMessage } from "@/src/screens/AdminAuth/service";
 import type { AdminLoginFieldErrors, AdminLoginFormValues } from "@/src/types";
+import { loginAdmin } from "./service";
 
 function validateLoginForm(
   values: AdminLoginFormValues
@@ -25,21 +37,79 @@ function validateLoginForm(
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const currentYear = new Date().getFullYear();
+  const searchParams = useClientSearchParams();
 
-  const [values, setValues] = useState<AdminLoginFormValues>({
-    email: "",
+  const prefilledEmail = searchParams.get("email")?.trim() ?? "";
+  const queryNotice = useMemo(() => {
+    if (searchParams.get("verified") === "1") {
+      return "Tài khoản đã được xác thực. Vui lòng đăng nhập để tiếp tục.";
+    }
+    if (searchParams.get("changed") === "1") {
+      return "Đổi mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.";
+    }
+    if (searchParams.get("reset") === "1") {
+      return "Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.";
+    }
+    return null;
+  }, [searchParams]);
+
+  const [emailOverride, setEmailOverride] = useState<string | null>(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const [formRest, setFormRest] = useState({
     password: "",
     rememberMe: true,
   });
   const [errors, setErrors] = useState<AdminLoginFieldErrors>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [isPendingVerification, setIsPendingVerification] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const values: AdminLoginFormValues = {
+    email: emailOverride ?? prefilledEmail,
+    password: formRest.password,
+    rememberMe: formRest.rememberMe,
+  };
+  const notice = noticeDismissed ? null : queryNotice;
+
+  const loginMutation = useMutation({
+    mutationFn: loginAdmin,
+    onSuccess: (response) => {
+      queryClient.setQueryData(["auth", "me"], {
+        must_change_password: response.must_change_password,
+        user: response.user,
+        permissions: response.permissions,
+      });
+      if (response.must_change_password) {
+        toast.warning("Vui lòng đổi mật khẩu lần đầu trước khi tiếp tục.");
+      } else {
+        toast.success(`Chào mừng ${response.user.name} quay trở lại.`);
+      }
+      router.replace("/admin");
+    },
+    onError: (err) => {
+      const msg = formatAuthErrorMessage(err);
+      setServerError(msg);
+      toast.error(msg);
+      setIsPendingVerification(
+        err instanceof Error &&
+          err.message === "Account is pending verification"
+      );
+    },
+  });
 
   function handleFieldChange<K extends keyof AdminLoginFormValues>(
     field: K,
     nextValue: AdminLoginFormValues[K]
   ) {
-    setValues((prev) => ({ ...prev, [field]: nextValue }));
+    if (field === "email") {
+      setEmailOverride(nextValue as string);
+    } else {
+      setFormRest((prev) => ({ ...prev, [field]: nextValue }));
+    }
+    setServerError(null);
+    setIsPendingVerification(false);
     if (field === "email" || field === "password") {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
@@ -55,7 +125,14 @@ export default function AdminLoginPage() {
     }
 
     setErrors({});
-    router.push("/admin");
+    setServerError(null);
+    setNoticeDismissed(true);
+    setIsPendingVerification(false);
+
+    loginMutation.mutate({
+      email: values.email.trim(),
+      password: values.password,
+    });
   }
 
   return (
@@ -112,6 +189,38 @@ export default function AdminLoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+            {notice && (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-md border border-status-safe/30 bg-status-safe-soft px-3.5 py-2.5 text-xs leading-relaxed text-status-safe"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{notice}</span>
+              </div>
+            )}
+
+            {serverError && (
+              <div
+                role="alert"
+                className="space-y-1.5 rounded-md border border-status-danger/30 bg-status-danger-soft px-3.5 py-2.5 text-xs font-medium text-status-danger"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{serverError}</span>
+                </div>
+                {isPendingVerification && (
+                  <p className="pl-6">
+                    <Link
+                      href={`/admin/verify-email${values.email.trim() ? `?email=${encodeURIComponent(values.email.trim())}` : ""}`}
+                      className="font-semibold underline hover:opacity-80"
+                    >
+                      Đi tới trang xác thực OTP ngay
+                    </Link>
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <label
                 htmlFor="admin-login-email"
@@ -124,12 +233,13 @@ export default function AdminLoginPage() {
                 name="email"
                 type="email"
                 autoComplete="username"
+                disabled={loginMutation.isPending}
                 value={values.email}
                 onChange={(e) => handleFieldChange("email", e.target.value)}
                 placeholder="admin@oceanvn.org"
                 aria-invalid={Boolean(errors.email)}
                 className={cn(
-                  "h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground transition-colors placeholder:text-foreground-subtle focus:outline-none",
+                  "h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground transition-colors placeholder:text-foreground-subtle focus:outline-none disabled:opacity-60",
                   errors.email
                     ? "border-status-danger focus:border-status-danger"
                     : "border-border-strong focus:border-foreground"
@@ -159,6 +269,7 @@ export default function AdminLoginPage() {
                   name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
+                  disabled={loginMutation.isPending}
                   value={values.password}
                   onChange={(e) =>
                     handleFieldChange("password", e.target.value)
@@ -166,7 +277,7 @@ export default function AdminLoginPage() {
                   placeholder="••••••••"
                   aria-invalid={Boolean(errors.password)}
                   className={cn(
-                    "h-10 w-full rounded-md border bg-background pr-10 pl-3 text-sm text-foreground transition-colors placeholder:text-foreground-subtle focus:outline-none",
+                    "h-10 w-full rounded-md border bg-background pr-10 pl-3 text-sm text-foreground transition-colors placeholder:text-foreground-subtle focus:outline-none disabled:opacity-60",
                     errors.password
                       ? "border-status-danger focus:border-status-danger"
                       : "border-border-strong focus:border-foreground"
@@ -219,9 +330,13 @@ export default function AdminLoginPage() {
 
             <button
               type="submit"
-              className="h-10 w-full rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary"
+              disabled={loginMutation.isPending}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Đăng nhập
+              {loginMutation.isPending && (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              <span>{loginMutation.isPending ? "Đang đăng nhập..." : "Đăng nhập"}</span>
             </button>
 
             <div className="border-t border-border pt-4 text-center text-xs text-foreground-muted">

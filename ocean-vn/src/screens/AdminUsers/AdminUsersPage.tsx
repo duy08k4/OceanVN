@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Plus, Search, UserCog } from "lucide-react";
 import { formatDateTimeVi, normalizeVietnameseText } from "@/src/lib/format";
 import { MOCK_ADMIN_USERS } from "@/src/screens/Admin/adminData";
@@ -10,6 +12,7 @@ import {
   AccountStatusBadge,
   RoleBadge,
 } from "@/src/screens/Admin/components/AdminStatusBadge";
+import { fetchCurrentSession } from "@/src/screens/AdminLogin/service";
 import type { AccountStatus, AdminUser, UserRole } from "@/src/types";
 import CreateAccountModal from "./components/CreateAccountModal";
 import UserDetailDrawer from "./components/UserDetailDrawer";
@@ -17,6 +20,13 @@ import UserDetailDrawer from "./components/UserDetailDrawer";
 const PAGE_SIZE = 10;
 
 export default function AdminUsersPage() {
+  const sessionQuery = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: fetchCurrentSession,
+    retry: false,
+  });
+  const isSuperadmin = sessionQuery.data?.user.role === "superadmin";
+
   const [users, setUsers] = useState<AdminUser[]>(MOCK_ADMIN_USERS);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | UserRole>("all");
@@ -70,7 +80,7 @@ export default function AdminUsersPage() {
     setCreateOpen(false);
     setPage(1);
     setNotice(
-      `Đã tạo tài khoản cho ${newUser.email}. Tài khoản đang chờ xác thực qua mã OTP.`
+      `Đã tạo tài khoản cho ${newUser.email}. Tài khoản đang chờ xác thực email qua mã OTP 6 chữ số và sẽ bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên.`
     );
   }
 
@@ -82,7 +92,9 @@ export default function AdminUsersPage() {
           : u
       )
     );
-    setNotice("Đã cập nhật thông tin người dùng.");
+    const msg = "Đã cập nhật thông tin người dùng.";
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleChangeStatus(userId: string, status: AccountStatus) {
@@ -93,11 +105,12 @@ export default function AdminUsersPage() {
           : u
       )
     );
-    setNotice(
+    const msg =
       status === "blocked"
         ? "Đã khóa tài khoản và thu hồi các phiên đăng nhập hiện có."
-        : "Đã kích hoạt tài khoản."
-    );
+        : "Đã kích hoạt tài khoản.";
+    setNotice(msg);
+    toast.success(msg);
   }
 
   function handleChangeRole(userId: string, role: UserRole) {
@@ -108,7 +121,9 @@ export default function AdminUsersPage() {
           : u
       )
     );
-    setNotice(`Đã chuyển vai trò tài khoản sang ${role}.`);
+    const msg = `Đã chuyển vai trò tài khoản sang ${role}.`;
+    setNotice(msg);
+    toast.success(msg);
   }
 
   return (
@@ -118,14 +133,16 @@ export default function AdminUsersPage() {
         description="Quản lý hồ sơ thành viên, trạng thái kích hoạt và vai trò truy cập."
         meta={`${filtered.length} tài khoản`}
         actions={
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-3.5 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Tạo tài khoản</span>
-          </button>
+          isSuperadmin ? (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-3.5 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Tạo tài khoản</span>
+            </button>
+          ) : undefined
         }
       />
 
@@ -288,11 +305,14 @@ export default function AdminUsersPage() {
         />
       </div>
 
-      <CreateAccountModal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onCreate={handleCreateUser}
-      />
+      {isSuperadmin && (
+        <CreateAccountModal
+          key={createOpen ? "create-open" : "create-closed"}
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          onCreate={handleCreateUser}
+        />
+      )}
 
       <UserDetailDrawer
         open={Boolean(selectedUser)}

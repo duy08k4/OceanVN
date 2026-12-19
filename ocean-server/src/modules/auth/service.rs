@@ -28,7 +28,7 @@ use crate::{
                 AdminRequestLogin, AdminRequestRegister, ChangePasswordRequest, EmailActionRequest,
                 ResetPasswordRequest, UpdateMeRequest, VerifyEmailRequest,
             },
-            middleware::AuthUser,
+            middleware::{AuthUser, resolve_effective_permissions},
         },
     },
     utils::password_validation::validate_password,
@@ -43,6 +43,7 @@ struct AccountLoginRow {
     id: String,
     password_hash: String,
     status: AccountStatus,
+    must_change_password: bool,
     is_locked: bool,
 }
 
@@ -89,6 +90,76 @@ struct UserProfileRow {
     sex: Option<UserSex>,
     role: Option<UserRole>,
     avatar_media_id: Option<String>,
+}
+
+#[derive(FromRow)]
+struct UserAuthSnapshotRow {
+    id: String,
+    account_id: String,
+    name: String,
+    email: Option<String>,
+    phone: Option<String>,
+    address: Option<String>,
+    sex: Option<UserSex>,
+    role: Option<UserRole>,
+    avatar_media_id: Option<String>,
+    user_permissions: Vec<String>,
+    group_permissions: Vec<String>,
+}
+
+async fn load_user_profile_and_permissions(
+    db: &sqlx::PgPool,
+    account_id: &str,
+) -> Result<(UserProfileRow, Vec<String>), (StatusCode, Json<Value>)> {
+    let snapshot = sqlx::query_as::<_, UserAuthSnapshotRow>(
+        "SELECT
+            u.id::text AS id,
+            u.account_id::text AS account_id,
+            u.name,
+            u.email,
+            u.phone,
+            u.address,
+            u.sex,
+            u.role,
+            u.avatar_media_id::text AS avatar_media_id,
+            COALESCE(up.permissions, '{}') AS user_permissions,
+            COALESCE(pg.permissions, '{}') AS group_permissions
+         FROM users u
+         LEFT JOIN user_permissions up ON up.user_id = u.id
+         LEFT JOIN permission_groups pg ON pg.id = up.group_id
+         WHERE u.account_id = $1::uuid
+         LIMIT 1",
+    )
+    .bind(account_id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to load user profile snapshot: {e:?}");
+        internal_server_error()
+    })?;
+
+    let Some(snapshot) = snapshot else {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "message": "User profile not found" })),
+        ));
+    };
+
+    let permissions =
+        resolve_effective_permissions(snapshot.user_permissions, snapshot.group_permissions);
+    let profile = UserProfileRow {
+        id: snapshot.id,
+        account_id: snapshot.account_id,
+        name: snapshot.name,
+        email: snapshot.email,
+        phone: snapshot.phone,
+        address: snapshot.address,
+        sex: snapshot.sex,
+        role: snapshot.role,
+        avatar_media_id: snapshot.avatar_media_id,
+    };
+
+    Ok((profile, permissions))
 }
 
 fn internal_server_error() -> (StatusCode, Json<Value>) {
@@ -492,7 +563,7 @@ pub async fn admin_login(
 
     // 1. Find account by email
     let account = sqlx::query_as::<_, AccountLoginRow>(
-        "SELECT id::text, password_hash, status,
+        "SELECT id::text, password_hash, status, must_change_password,
                 (locked_until IS NOT NULL AND locked_until > NOW()) AS is_locked
          FROM accounts
          WHERE LOWER(email) = LOWER($1)
@@ -617,6 +688,9 @@ pub async fn admin_login(
         internal_server_error()
     })?;
 
+    let (profile, permissions) =
+        load_user_profile_and_permissions(db, &account.id).await?;
+
     // 6. Attach refresh token to HttpOnly cookie
     let jar = jar.add(build_refresh_cookie(refresh_token));
 
@@ -626,6 +700,9 @@ pub async fn admin_login(
         Json(json!({
             "message": "Login successfully",
             "access_token": access_token,
+            "must_change_password": account.must_change_password,
+            "user": profile,
+            "permissions": permissions,
         })),
     ))
 }
@@ -939,10 +1016,16 @@ pub async fn admin_register(
     let AdminRequestRegister {
         name,
         email,
+        phone,
+        role,
         password,
         confirm_password,
-        phone,
     } = body;
+
+    let target_role = role.unwrap_or(UserRole::Operator);
+    if target_role == UserRole::Superadmin {
+        return Err(bad_request("Cannot assign superadmin role during registration"));
+    }
 
     let name = name.trim().to_string();
     if name.is_empty() {
@@ -985,8 +1068,8 @@ pub async fn admin_register(
     })?;
 
     let account_id = sqlx::query_scalar::<_, String>(
-        "INSERT INTO accounts (email, phone, password_hash, status)
-         VALUES ($1, $2, $3, $4)
+        "INSERT INTO accounts (email, phone, password_hash, status, must_change_password)
+         VALUES ($1, $2, $3, $4, true)
          RETURNING id::text",
     )
     .bind(&email)
@@ -1017,7 +1100,7 @@ pub async fn admin_register(
     .bind(&name)
     .bind(&email)
     .bind(&phone)
-    .bind(UserRole::User)
+    .bind(target_role)
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
@@ -1049,7 +1132,8 @@ pub async fn admin_register(
                 "name": name,
                 "phone": phone,
                 "status": AccountStatus::PendingVerification,
-                "role": UserRole::User,
+                "must_change_password": true,
+                "role": target_role,
             })),
         },
     )
@@ -1439,6 +1523,7 @@ pub async fn reset_password(
         "UPDATE accounts
          SET password_hash = $2,
              password_changed_at = NOW(),
+             must_change_password = false,
              failed_login_attempts = 0,
              locked_until = NULL,
              updated_at = NOW()
@@ -1535,6 +1620,7 @@ pub async fn get_me(
     Ok((
         StatusCode::OK,
         Json(json!({
+            "must_change_password": auth_user.must_change_password,
             "user": profile,
             "permissions": auth_user.permissions,
         })),
@@ -1553,6 +1639,7 @@ pub async fn get_me(
         (status = 200, description = "Profile updated successfully", content_type = "application/json"),
         (status = 400, description = "Invalid input", content_type = "application/json"),
         (status = 401, description = "Unauthorized", content_type = "application/json"),
+        (status = 403, description = "Password change required", content_type = "application/json"),
         (status = 500, description = "Internal server error", content_type = "application/json"),
     )
 )]
@@ -1563,6 +1650,12 @@ pub async fn update_me(
     audit: AuditContext,
     Json(body): Json<UpdateMeRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    if auth_user.must_change_password {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({ "message": "Password change required before updating profile" })),
+        ));
+    }
     let name = match body.name {
         Some(n) => {
             let trimmed = n.trim().to_string();
@@ -1741,6 +1834,7 @@ pub async fn change_password(
         "UPDATE accounts
          SET password_hash = $2,
              password_changed_at = NOW(),
+             must_change_password = false,
              updated_at = NOW()
          WHERE id = $1::uuid",
     )

@@ -11,12 +11,15 @@
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.9",
     "clsx": "^2.1.1",
     "lucide-react": "^1.85.0",
     "maplibre-gl": "^6.21.0",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "read-excel-file": "^9.3.29",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.2"
   },
   "devDependencies": {

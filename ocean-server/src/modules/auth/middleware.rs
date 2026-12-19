@@ -29,6 +29,7 @@ pub struct AuthUser {
     pub user_id: String,
     pub role: Option<UserRole>,
     pub permissions: Vec<String>,
+    pub must_change_password: bool,
 }
 
 impl AuthUser {
@@ -80,6 +81,7 @@ pub(super) struct AccessTokenClaims {
 struct AuthUserRow {
     account_id: String,
     status: AccountStatus,
+    must_change_password: bool,
     user_id: String,
     role: Option<UserRole>,
     user_permissions: Vec<String>,
@@ -159,6 +161,7 @@ async fn authenticate_request(state: &AppState, req: &mut Request) -> Result<(),
         SELECT
             a.id::text AS account_id,
             a.status AS status,
+            a.must_change_password AS must_change_password,
             u.id::text AS user_id,
             u.role AS role,
             COALESCE(up.permissions, '{}') AS user_permissions,
@@ -212,6 +215,7 @@ async fn authenticate_request(state: &AppState, req: &mut Request) -> Result<(),
         user_id: row.user_id,
         role: row.role,
         permissions,
+        must_change_password: row.must_change_password,
     });
 
     Ok(())
@@ -331,6 +335,13 @@ where
                 ));
             };
 
+            if user.must_change_password {
+                return Ok(error_response(
+                    StatusCode::FORBIDDEN,
+                    "Password change required before accessing this resource",
+                ));
+            }
+
             if !user.has_any_role(allowed_roles) {
                 return Ok(error_response(
                     StatusCode::FORBIDDEN,
@@ -419,6 +430,13 @@ where
                     "Authentication required",
                 ));
             };
+
+            if user.must_change_password {
+                return Ok(error_response(
+                    StatusCode::FORBIDDEN,
+                    "Password change required before accessing this resource",
+                ));
+            }
 
             let authorized = match mode {
                 PermissionMatchMode::All => user.has_all_permissions(required),

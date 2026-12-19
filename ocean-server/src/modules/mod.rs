@@ -2,6 +2,7 @@ pub mod audit;
 pub mod auth;
 pub mod documents;
 pub mod keep_alive;
+pub mod media;
 pub mod org;
 pub mod perm;
 pub mod posts;
