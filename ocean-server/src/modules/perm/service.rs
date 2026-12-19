@@ -9,12 +9,15 @@ use sqlx::FromRow;
 
 use crate::{
     config::state::AppState,
-    modules::perm::{
-        dto::{
-            AssignPermissionRequest, GroupPermUpdateParameter, RemovePermGroupRequest,
-            UnassignPermissionRequest,
+    modules::{
+        audit::service::{AuditContext, AuditEntry, record_audit_log_in_tx},
+        perm::{
+            dto::{
+                AssignPermissionRequest, GroupPermUpdateParameter, RemovePermGroupRequest,
+                UnassignPermissionRequest,
+            },
+            perm_data::PERMISSION_CATALOG,
         },
-        perm_data::PERMISSION_CATALOG,
     },
 };
 
@@ -275,12 +278,18 @@ pub async fn list_available_permissions() -> Result<(StatusCode, Json<Value>), (
 #[axum::debug_handler]
 pub async fn update_perm_group(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<GroupPermUpdateParameter>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let group_id = normalize_optional_str(body.id);
     let group_name = validate_group_name(body.group_name)?;
     let description = validate_description(body.description)?;
     let permissions = body.permissions.map(normalize_permissions);
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start perm group transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     match group_id {
         None => {
@@ -292,9 +301,27 @@ pub async fn update_perm_group(
             .bind(&group_name)
             .bind(&description)
             .bind(&permissions)
-            .fetch_one(&state.db)
+            .fetch_one(&mut *tx)
             .await
             .map_err(|e| map_perm_db_error(e, "Failed to create permission group"))?;
+
+            record_audit_log_in_tx(
+                &mut tx,
+                &audit,
+                AuditEntry {
+                    action: "perm.group.create",
+                    target_table: "permission_groups",
+                    target_id: &group.id,
+                    before_state: None,
+                    after_state: serde_json::to_value(&group).ok(),
+                },
+            )
+            .await?;
+
+            tx.commit().await.map_err(|e| {
+                eprintln!("Failed to commit create permission group transaction: {e:?}");
+                internal_server_error()
+            })?;
 
             Ok((
                 StatusCode::CREATED,
@@ -305,6 +332,28 @@ pub async fn update_perm_group(
             ))
         }
         Some(id) => {
+            let before = sqlx::query_as::<_, PermissionGroupRow>(
+                "SELECT id::text, group_name, description, permissions
+                 FROM permission_groups
+                 WHERE id = $1::uuid
+                 LIMIT 1
+                 FOR UPDATE",
+            )
+            .bind(&id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| {
+                if is_pg_code(&e, "22P02") {
+                    return not_found("Group not found");
+                }
+                eprintln!("Failed to fetch permission group before update: {e:?}");
+                internal_server_error()
+            })?;
+
+            let Some(before) = before else {
+                return Err(not_found("Group not found"));
+            };
+
             let group = sqlx::query_as::<_, PermissionGroupRow>(
                 "UPDATE permission_groups
                  SET group_name = $2,
@@ -318,20 +367,27 @@ pub async fn update_perm_group(
             .bind(&group_name)
             .bind(&description)
             .bind(&permissions)
-            .fetch_optional(&state.db)
+            .fetch_one(&mut *tx)
             .await
-            .map_err(|e| {
-                if let Some(db_err) = e.as_database_error()
-                    && db_err.code().as_deref() == Some("22P02")
-                {
-                    return not_found("Group not found");
-                }
-                map_perm_db_error(e, "Failed to update permission group")
-            })?;
+            .map_err(|e| map_perm_db_error(e, "Failed to update permission group"))?;
 
-            let Some(group) = group else {
-                return Err(not_found("Group not found"));
-            };
+            record_audit_log_in_tx(
+                &mut tx,
+                &audit,
+                AuditEntry {
+                    action: "perm.group.update",
+                    target_table: "permission_groups",
+                    target_id: &group.id,
+                    before_state: serde_json::to_value(&before).ok(),
+                    after_state: serde_json::to_value(&group).ok(),
+                },
+            )
+            .await?;
+
+            tx.commit().await.map_err(|e| {
+                eprintln!("Failed to commit update permission group transaction: {e:?}");
+                internal_server_error()
+            })?;
 
             Ok((
                 StatusCode::OK,
@@ -361,6 +417,7 @@ pub async fn update_perm_group(
 #[axum::debug_handler]
 pub async fn remove_perm_group(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<RemovePermGroupRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let id = body.id.trim().to_string();
@@ -368,33 +425,54 @@ pub async fn remove_perm_group(
         return Err(not_found("Group not found"));
     }
 
-    let deleted_id = sqlx::query_scalar::<_, String>(
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start remove permission group transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let deleted = sqlx::query_as::<_, PermissionGroupRow>(
         "DELETE FROM permission_groups
          WHERE id = $1::uuid
-         RETURNING id::text",
+         RETURNING id::text, group_name, description, permissions",
     )
     .bind(&id)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(|e| {
-        if let Some(db_err) = e.as_database_error()
-            && db_err.code().as_deref() == Some("22P02")
-        {
+        if is_pg_code(&e, "22P02") {
             return not_found("Group not found");
         }
         eprintln!("Failed to remove permission group: {e:?}");
         internal_server_error()
     })?;
 
-    let Some(deleted_id) = deleted_id else {
+    let Some(deleted) = deleted else {
         return Err(not_found("Group not found"));
     };
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "perm.group.delete",
+            target_table: "permission_groups",
+            target_id: &deleted.id,
+            before_state: serde_json::to_value(&deleted).ok(),
+            after_state: None,
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit remove permission group transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::OK,
         Json(json!({
             "message": "Permission group removed successfully",
-            "id": deleted_id,
+            "id": deleted.id,
         })),
     ))
 }
@@ -417,6 +495,7 @@ pub async fn remove_perm_group(
 #[axum::debug_handler]
 pub async fn assign_permission(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<AssignPermissionRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let user_id = body.user_id.trim().to_string();
@@ -436,6 +515,29 @@ pub async fn assign_permission(
         ));
     }
 
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start assign permission transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, UserPermissionRow>(
+        "SELECT id::text, user_id::text, group_id::text, permissions
+         FROM user_permissions
+         WHERE user_id = $1::uuid
+         LIMIT 1
+         FOR UPDATE",
+    )
+    .bind(&user_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_pg_code(&e, "22P02") {
+            return not_found("User or permission group not found");
+        }
+        eprintln!("Failed to load existing user permissions: {e:?}");
+        internal_server_error()
+    })?;
+
     let assigned = sqlx::query_as::<_, UserPermissionRow>(
         "INSERT INTO user_permissions (user_id, group_id, permissions)
          VALUES ($1::uuid, $2::uuid, COALESCE($3, '{}'))
@@ -454,13 +556,31 @@ pub async fn assign_permission(
     .bind(&user_id)
     .bind(&group_id)
     .bind(&permissions)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
         if is_pg_code(&e, "22P02") || is_pg_code(&e, "23503") {
             return not_found("User or permission group not found");
         }
         map_perm_db_error(e, "Failed to assign permission")
+    })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "perm.user.assign",
+            target_table: "user_permissions",
+            target_id: &assigned.id,
+            before_state: before.and_then(|row| serde_json::to_value(&row).ok()),
+            after_state: serde_json::to_value(&assigned).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit assign permission transaction: {e:?}");
+        internal_server_error()
     })?;
 
     Ok((
@@ -490,6 +610,7 @@ pub async fn assign_permission(
 #[axum::debug_handler]
 pub async fn unassign_permision(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<UnassignPermissionRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let user_id = body.user_id.trim().to_string();
@@ -507,6 +628,33 @@ pub async fn unassign_permision(
             "Provide remove_group = true or at least one permission to unassign",
         ));
     }
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start unassign permission transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, UserPermissionRow>(
+        "SELECT id::text, user_id::text, group_id::text, permissions
+         FROM user_permissions
+         WHERE user_id = $1::uuid
+         LIMIT 1
+         FOR UPDATE",
+    )
+    .bind(&user_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_pg_code(&e, "22P02") {
+            return not_found("User permissions not found");
+        }
+        eprintln!("Failed to query user permissions before unassign: {e:?}");
+        internal_server_error()
+    })?;
+
+    let Some(before) = before else {
+        return Err(not_found("User permissions not found"));
+    };
 
     let updated = sqlx::query_as::<_, UserPermissionRow>(
         "UPDATE user_permissions
@@ -526,18 +674,27 @@ pub async fn unassign_permision(
     .bind(&user_id)
     .bind(body.remove_group)
     .bind(&remove_perms)
-    .fetch_optional(&state.db)
+    .fetch_one(&mut *tx)
     .await
-    .map_err(|e| {
-        if is_pg_code(&e, "22P02") {
-            return not_found("User permissions not found");
-        }
-        map_perm_db_error(e, "Failed to unassign permission")
-    })?;
+    .map_err(|e| map_perm_db_error(e, "Failed to unassign permission"))?;
 
-    let Some(updated) = updated else {
-        return Err(not_found("User permissions not found"));
-    };
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "perm.user.unassign",
+            target_table: "user_permissions",
+            target_id: &updated.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: serde_json::to_value(&updated).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit unassign permission transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::OK,

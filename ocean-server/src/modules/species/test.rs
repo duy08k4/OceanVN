@@ -11,18 +11,21 @@ mod tests {
 
     use crate::{
         config::state::AppState,
-        modules::species::{
-            controller,
-            dto::{
-                CommonNameInput, CoordinateInput, ReferenceInput, SpeciesBulkCreateRequest,
-                SpeciesBulkDeleteRequest, SpeciesBulkUpdateItem, SpeciesBulkUpdateRequest,
-                SpeciesCreateInput, SpeciesUpdateInput, ThumbnailInput,
-            },
-            service::{
-                bulk_create_species, bulk_delete_species, bulk_update_species, create_species,
-                delete_species, get_species_detail, update_species, validate_common_names,
-                validate_coordinates, validate_create_input, validate_references,
-                validate_thumbnails,
+        modules::{
+            audit::service::AuditContext,
+            species::{
+                controller,
+                dto::{
+                    CommonNameInput, CoordinateInput, ReferenceInput, SpeciesBulkCreateRequest,
+                    SpeciesBulkDeleteRequest, SpeciesBulkUpdateItem, SpeciesBulkUpdateRequest,
+                    SpeciesCreateInput, SpeciesUpdateInput, ThumbnailInput,
+                },
+                service::{
+                    bulk_create_species, bulk_delete_species, bulk_update_species, create_species,
+                    delete_species, get_species_detail, update_species, validate_common_names,
+                    validate_coordinates, validate_create_input, validate_references,
+                    validate_thumbnails,
+                },
             },
         },
     };
@@ -213,16 +216,21 @@ mod tests {
         );
 
         assert_eq!(
-            create_species(State(state.clone()), Json(minimal_create("   ")))
-                .await
-                .unwrap_err()
-                .0,
+            create_species(
+                State(state.clone()),
+                AuditContext::default(),
+                Json(minimal_create("   ")),
+            )
+            .await
+            .unwrap_err()
+            .0,
             StatusCode::BAD_REQUEST
         );
 
         assert_eq!(
             bulk_create_species(
                 State(state.clone()),
+                AuditContext::default(),
                 Json(SpeciesBulkCreateRequest { items: vec![] }),
             )
             .await
@@ -236,6 +244,7 @@ mod tests {
         assert_eq!(
             bulk_create_species(
                 State(state.clone()),
+                AuditContext::default(),
                 Json(SpeciesBulkCreateRequest { items: too_many }),
             )
             .await
@@ -246,6 +255,7 @@ mod tests {
 
         let bad_batch = bulk_create_species(
             State(state.clone()),
+            AuditContext::default(),
             Json(SpeciesBulkCreateRequest {
                 items: vec![minimal_create("Valid sp"), minimal_create("   ")],
             }),
@@ -263,6 +273,7 @@ mod tests {
         assert_eq!(
             update_species(
                 State(state.clone()),
+                AuditContext::default(),
                 Path("   ".into()),
                 Json(SpeciesUpdateInput {
                     species: "Valid".into(),
@@ -294,6 +305,7 @@ mod tests {
         assert_eq!(
             bulk_update_species(
                 State(state.clone()),
+                AuditContext::default(),
                 Json(SpeciesBulkUpdateRequest {
                     items: vec![SpeciesBulkUpdateItem {
                         id: "   ".into(),
@@ -327,16 +339,21 @@ mod tests {
         );
 
         assert_eq!(
-            delete_species(State(state.clone()), Path("   ".into()))
-                .await
-                .unwrap_err()
-                .0,
+            delete_species(
+                State(state.clone()),
+                AuditContext::default(),
+                Path("   ".into()),
+            )
+            .await
+            .unwrap_err()
+            .0,
             StatusCode::NOT_FOUND
         );
 
         assert_eq!(
             bulk_delete_species(
                 State(state),
+                AuditContext::default(),
                 Json(SpeciesBulkDeleteRequest {
                     ids: vec!["   ".into()],
                 }),

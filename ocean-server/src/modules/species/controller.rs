@@ -1,9 +1,12 @@
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa_axum::{
+    router::{OpenApiRouter, UtoipaMethodRouterExt},
+    routes,
+};
 
 use crate::{
     config::{r#enum::UserRole, state::AppState},
     modules::{
-        auth::middleware::{require_auth, require_roles},
+        auth::middleware::{require_auth, require_permissions, require_roles},
         species::service,
     },
 };
@@ -17,10 +20,21 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(service::get_species_detail));
 
     let admin_routes = OpenApiRouter::new()
-        .routes(routes!(service::create_species))
-        .routes(routes!(service::bulk_create_species))
-        .routes(routes!(service::bulk_update_species, service::bulk_delete_species))
-        .routes(routes!(service::update_species, service::delete_species))
+        .routes(routes!(service::create_species).layer(require_permissions(&["species::record::create"])))
+        .routes(
+            routes!(service::bulk_create_species)
+                .layer(require_permissions(&["species::record::bulk_create"])),
+        )
+        .routes(
+            routes!(service::bulk_update_species)
+                .layer(require_permissions(&["species::record::bulk_update"])),
+        )
+        .routes(
+            routes!(service::bulk_delete_species)
+                .layer(require_permissions(&["species::record::bulk_delete"])),
+        )
+        .routes(routes!(service::update_species).layer(require_permissions(&["species::record::update"])))
+        .routes(routes!(service::delete_species).layer(require_permissions(&["species::record::delete"])))
         .route_layer(require_roles(&[UserRole::Operator]))
         .route_layer(require_auth());
 

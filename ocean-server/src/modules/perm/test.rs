@@ -12,18 +12,21 @@ mod tests {
 
     use crate::{
         config::state::AppState,
-        modules::perm::{
-            controller,
-            dto::{
-                AssignPermissionRequest, GroupPermUpdateParameter, RemovePermGroupRequest,
-                UnassignPermissionRequest,
-            },
-            perm_data::PERMISSION_CATALOG,
-            service::{
-                assign_permission, get_user_permissions, list_available_permissions,
-                merge_effective_permissions, normalize_optional_str, normalize_permissions,
-                remove_perm_group, unassign_permision, update_perm_group, validate_description,
-                validate_group_name,
+        modules::{
+            audit::service::AuditContext,
+            perm::{
+                controller,
+                dto::{
+                    AssignPermissionRequest, GroupPermUpdateParameter, RemovePermGroupRequest,
+                    UnassignPermissionRequest,
+                },
+                perm_data::PERMISSION_CATALOG,
+                service::{
+                    assign_permission, get_user_permissions, list_available_permissions,
+                    merge_effective_permissions, normalize_optional_str, normalize_permissions,
+                    remove_perm_group, unassign_permision, update_perm_group, validate_description,
+                    validate_group_name,
+                },
             },
         },
     };
@@ -167,6 +170,7 @@ mod tests {
 
         let bad_name_err = update_perm_group(
             State(state.clone()),
+            AuditContext::default(),
             Json(GroupPermUpdateParameter {
                 id: None,
                 group_name: "Editor@!".into(),
@@ -180,6 +184,7 @@ mod tests {
 
         let long_desc_err = update_perm_group(
             State(state.clone()),
+            AuditContext::default(),
             Json(GroupPermUpdateParameter {
                 id: None,
                 group_name: "Editor".into(),
@@ -193,6 +198,7 @@ mod tests {
 
         let remove_empty_err = remove_perm_group(
             State(state.clone()),
+            AuditContext::default(),
             Json(RemovePermGroupRequest { id: "   ".into() }),
         )
         .await
@@ -208,6 +214,7 @@ mod tests {
 
         let assign_missing_payload = assign_permission(
             State(state.clone()),
+            AuditContext::default(),
             Json(AssignPermissionRequest {
                 user_id: "550e8400-e29b-41d4-a716-446655440000".into(),
                 group_id: None,
@@ -220,6 +227,7 @@ mod tests {
 
         let unassign_missing_payload = unassign_permision(
             State(state),
+            AuditContext::default(),
             Json(UnassignPermissionRequest {
                 user_id: "550e8400-e29b-41d4-a716-446655440000".into(),
                 remove_group: false,
@@ -237,5 +245,66 @@ mod tests {
             serde_json::to_value(PERMISSION_CATALOG).unwrap()
         );
         let _: &Value = &catalog_body;
+    }
+
+    #[tokio::test]
+    async fn permission_catalog_and_all_module_routers_are_consistent() {
+        use std::collections::HashSet;
+        use utoipa_axum::router::OpenApiRouter;
+        use crate::modules::{audit, auth, documents, org, perm, posts, species, users};
+
+        assert!(!PERMISSION_CATALOG.is_empty());
+        let mut seen_codes = HashSet::new();
+        for def in PERMISSION_CATALOG {
+            let parts: Vec<&str> = def.code.split("::").collect();
+            assert_eq!(parts.len(), 3, "invalid permission format: {}", def.code);
+            assert!(
+                parts.iter().all(|part| !part.is_empty()),
+                "empty segment in permission: {}",
+                def.code
+            );
+            assert_eq!(parts[0], def.group, "group mismatch for {}", def.code);
+            assert!(!def.description.trim().is_empty());
+            assert!(
+                seen_codes.insert(def.code),
+                "duplicate permission code: {}",
+                def.code
+            );
+        }
+
+        let state = lazy_state();
+        let (router, openapi) = OpenApiRouter::new()
+            .merge(audit::controller::router())
+            .merge(auth::controller::router())
+            .merge(documents::controller::router())
+            .merge(org::controller::router())
+            .merge(perm::controller::router())
+            .merge(posts::controller::router())
+            .merge(species::controller::router())
+            .merge(users::controller::router())
+            .split_for_parts();
+
+        let app: axum::Router<()> = router
+            .with_state::<()>(state.clone())
+            .layer(Extension(state));
+        assert!(openapi.paths.paths.contains_key("/admin/documents/{id}"));
+        assert!(openapi.paths.paths.contains_key("/admin/users/{user_id}/role"));
+        assert!(openapi.paths.paths.contains_key("/auth/admin/register"));
+
+        let sample_id = "550e8400-e29b-41d4-a716-446655440000";
+        for method in [Method::PUT, Method::DELETE] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(format!("/admin/documents/{sample_id}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+        }
     }
 }

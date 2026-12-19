@@ -18,10 +18,18 @@ mod tests {
     use tower::ServiceExt;
 
     use crate::{
-        config::{r#enum::AccountStatus, r#enum::UserRole, state::AppState},
-        modules::auth::{
-            controller,
-            dto::{AdminRequestRegister, ChangePasswordRequest, UpdateMeRequest},
+        config::{
+            r#enum::{AccountStatus, AuthTokenPurpose, UserRole},
+            state::AppState,
+        },
+        modules::{
+            audit::service::AuditContext,
+            auth::{
+                controller,
+            dto::{
+                AdminRequestRegister, ChangePasswordRequest, EmailActionRequest,
+                ResetPasswordRequest, UpdateMeRequest, VerifyEmailRequest,
+            },
             middleware::{
                 AccessTokenClaims, AuthUser, decode_access_token, permission_matches, require_auth,
                 require_any_permissions, require_permissions, require_roles,
@@ -29,8 +37,12 @@ mod tests {
             },
             service::{
                 TokenParameter, admin_register, change_password, decode_token,
-                ensure_account_active, generate_token, update_me, verify_token,
+                ensure_account_active, forgot_password, generate_otp_code, generate_token,
+                hash_verification_otp, normalize_and_validate_email, resend_verification,
+                reset_password, sha256_hex, update_me, validate_otp_code, verify_email,
+                verify_token,
             },
+        },
         },
     };
 
@@ -179,6 +191,34 @@ mod tests {
             .insert(make_user(Some(UserRole::Superadmin), vec![]));
         assert_eq!(
             app.oneshot(req_super).await.unwrap().status(),
+            StatusCode::OK
+        );
+
+        let superadmin_app = Router::new()
+            .route("/superadmin-only", get(ok_handler))
+            .route_layer(require_roles(&[UserRole::Superadmin]));
+
+        let mut op_denied = Request::builder()
+            .uri("/superadmin-only")
+            .body(Body::empty())
+            .unwrap();
+        op_denied
+            .extensions_mut()
+            .insert(make_user(Some(UserRole::Operator), vec!["*"]));
+        assert_eq!(
+            superadmin_app.clone().oneshot(op_denied).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+
+        let mut super_ok = Request::builder()
+            .uri("/superadmin-only")
+            .body(Body::empty())
+            .unwrap();
+        super_ok
+            .extensions_mut()
+            .insert(make_user(Some(UserRole::Superadmin), vec![]));
+        assert_eq!(
+            superadmin_app.oneshot(super_ok).await.unwrap().status(),
             StatusCode::OK
         );
     }
@@ -337,6 +377,7 @@ mod tests {
         let app = router.with_state(state.clone()).layer(Extension(state));
 
         let protected = [
+            (Method::POST, "/auth/admin/register"),
             (Method::GET, "/auth/me"),
             (Method::PATCH, "/auth/me"),
             (Method::POST, "/auth/change-password"),
@@ -463,6 +504,7 @@ mod tests {
 
         let empty_name = admin_register(
             State(state.clone()),
+            AuditContext::default(),
             Json(AdminRequestRegister {
                 name: "   ".into(),
                 email: "a@b.com".into(),
@@ -477,6 +519,7 @@ mod tests {
 
         let empty_email = admin_register(
             State(state.clone()),
+            AuditContext::default(),
             Json(AdminRequestRegister {
                 name: "Tester".into(),
                 email: "   ".into(),
@@ -492,6 +535,7 @@ mod tests {
         let empty_profile_name = update_me(
             State(state.clone()),
             Extension(user.clone()),
+            AuditContext::default(),
             Json(UpdateMeRequest {
                 name: Some("   ".into()),
                 phone: None,
@@ -506,6 +550,7 @@ mod tests {
         let weak_change_pw = change_password(
             State(state.clone()),
             Extension(user.clone()),
+            AuditContext::default(),
             CookieJar::new(),
             Json(ChangePasswordRequest {
                 current_password: "OldPassword1!".into(),
@@ -520,6 +565,7 @@ mod tests {
         let same_change_pw = change_password(
             State(state),
             Extension(user),
+            AuditContext::default(),
             CookieJar::new(),
             Json(ChangePasswordRequest {
                 current_password: "Password1!".into(),
@@ -530,5 +576,223 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(same_change_pw.0, StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn generates_unique_jtis_and_hashes_for_refresh_tokens() {
+        let secret = "jwt-secret-key";
+        let first = generate_token(
+            secret,
+            TokenParameter {
+                account_id: "acc-1",
+                session_id: Some("sess-1"),
+                require_access_token_secs: None,
+                require_refresh_token_secs: Some(3600),
+            },
+        )
+        .unwrap()
+        .refresh_token
+        .unwrap();
+
+        let second = generate_token(
+            secret,
+            TokenParameter {
+                account_id: "acc-1",
+                session_id: Some("sess-1"),
+                require_access_token_secs: None,
+                require_refresh_token_secs: Some(3600),
+            },
+        )
+        .unwrap()
+        .refresh_token
+        .unwrap();
+
+        assert_ne!(first, second);
+        let first_claims = decode_token(&first, secret).unwrap();
+        let second_claims = decode_token(&second, secret).unwrap();
+        assert!(first_claims.jti.is_some());
+        assert_ne!(first_claims.jti, second_claims.jti);
+
+        let h1 = sha256_hex(&first);
+        let h2 = sha256_hex(&second);
+        assert_eq!(h1.len(), 64);
+        assert_ne!(h1, h2);
+    }
+
+    #[test]
+    fn validates_emails_otps_and_domain_separated_hashes() {
+        assert_eq!(
+            normalize_and_validate_email("  User@Example.COM ").unwrap(),
+            "user@example.com"
+        );
+        for bad_email in ["", "   ", "no-at.com", "a@.com", "a@b", "a b@c.com"] {
+            assert_eq!(
+                normalize_and_validate_email(bad_email).unwrap_err().0,
+                StatusCode::BAD_REQUEST,
+                "expected 400 for {bad_email}"
+            );
+        }
+
+        assert_eq!(validate_otp_code(" 012345 ").unwrap(), "012345");
+        for bad_otp in ["", "12345", "1234567", "12ab56"] {
+            assert_eq!(
+                validate_otp_code(bad_otp).unwrap_err().0,
+                StatusCode::BAD_REQUEST,
+                "expected 400 for {bad_otp}"
+            );
+        }
+
+        let generated_otp = generate_otp_code();
+        assert_eq!(generated_otp.len(), 6);
+        assert!(generated_otp.bytes().all(|b| b.is_ascii_digit()));
+
+        let h_verify_a = hash_verification_otp(
+            "secret",
+            "acc-1",
+            AuthTokenPurpose::EmailVerification,
+            "a@b.com",
+            "123456",
+        );
+        let h_verify_b = hash_verification_otp(
+            "secret",
+            "acc-2",
+            AuthTokenPurpose::EmailVerification,
+            "a@b.com",
+            "123456",
+        );
+        let h_reset_a = hash_verification_otp(
+            "secret",
+            "acc-1",
+            AuthTokenPurpose::PasswordReset,
+            "a@b.com",
+            "123456",
+        );
+        assert_eq!(h_verify_a.len(), 64);
+        assert_ne!(h_verify_a, h_verify_b);
+        assert_ne!(h_verify_a, h_reset_a);
+    }
+
+    #[tokio::test]
+    async fn verification_and_reset_handlers_validate_inputs_before_db() {
+        let state = lazy_state();
+
+        assert_eq!(
+            verify_email(
+                State(state.clone()),
+                AuditContext::default(),
+                Json(VerifyEmailRequest {
+                    email: "invalid-email".into(),
+                    otp: "123456".into(),
+                }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(
+            verify_email(
+                State(state.clone()),
+                AuditContext::default(),
+                Json(VerifyEmailRequest {
+                    email: "user@example.com".into(),
+                    otp: "12ab".into(),
+                }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(
+            resend_verification(
+                State(state.clone()),
+                Json(EmailActionRequest {
+                    email: "   ".into(),
+                }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(
+            forgot_password(
+                State(state.clone()),
+                Json(EmailActionRequest {
+                    email: "invalid".into(),
+                }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(
+            reset_password(
+                State(state.clone()),
+                AuditContext::default(),
+                CookieJar::new(),
+                Json(ResetPasswordRequest {
+                    email: "user@example.com".into(),
+                    otp: "123456".into(),
+                    new_password: "weak".into(),
+                    confirm_password: "weak".into(),
+                }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(
+            reset_password(
+                State(state.clone()),
+                AuditContext::default(),
+                CookieJar::new(),
+                Json(ResetPasswordRequest {
+                    email: "user@example.com".into(),
+                    otp: "123456".into(),
+                    new_password: "Password1!".into(),
+                    confirm_password: "Different1!".into(),
+                }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        let (router, _) = controller::router().split_for_parts();
+        let app = router.with_state(state.clone()).layer(Extension(state));
+
+        for (uri, payload) in [
+            ("/auth/verify-email", r#"{"email":"bad","otp":"123456"}"#),
+            ("/auth/resend-verification", r#"{"email":"bad"}"#),
+            ("/auth/forgot-password", r#"{"email":"bad"}"#),
+            (
+                "/auth/reset-password",
+                r#"{"email":"user@example.com","otp":"bad","new_password":"Password1!","confirm_password":"Password1!"}"#,
+            ),
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri(uri)
+                        .header("content-type", "application/json")
+                        .body(Body::from(payload))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{uri}");
+        }
     }
 }

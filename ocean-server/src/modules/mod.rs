@@ -1,6 +1,9 @@
+pub mod audit;
 pub mod auth;
 pub mod documents;
 pub mod keep_alive;
 pub mod org;
 pub mod perm;
+pub mod posts;
 pub mod species;
+pub mod users;

@@ -11,18 +11,21 @@ mod tests {
 
     use crate::{
         config::state::AppState,
-        modules::org::{
-            controller,
-            dto::{
-                ContributionQrUpsertRequest, PartnerUpsertRequest, PersonUpsertRequest,
-                UpsertContributionFormRequest, UpsertOrganizationRequest,
-            },
-            service::{
-                create_contribution_qr, create_contributor, create_member, create_partner,
-                delete_contribution_form, delete_contribution_qr, delete_contributor,
-                delete_member, delete_partner, normalize_optional, require_non_empty,
-                require_non_empty_max, update_contribution_qr, update_contributor, update_member,
-                update_partner, upsert_contribution_form, upsert_organization,
+        modules::{
+            audit::service::AuditContext,
+            org::{
+                controller,
+                dto::{
+                    ContributionQrUpsertRequest, PartnerUpsertRequest, PersonUpsertRequest,
+                    UpsertContributionFormRequest, UpsertOrganizationRequest,
+                },
+                service::{
+                    create_contribution_qr, create_contributor, create_member, create_partner,
+                    delete_contribution_form, delete_contribution_qr, delete_contributor,
+                    delete_member, delete_partner, normalize_optional, require_non_empty,
+                    require_non_empty_max, update_contribution_qr, update_contributor,
+                    update_member, update_partner, upsert_contribution_form, upsert_organization,
+                },
             },
         },
     };
@@ -137,6 +140,7 @@ mod tests {
 
         let org_err = upsert_organization(
             State(state.clone()),
+            AuditContext::default(),
             Json(UpsertOrganizationRequest {
                 name: "   ".into(),
                 foreword: None,
@@ -149,6 +153,7 @@ mod tests {
 
         let member_err = create_member(
             State(state.clone()),
+            AuditContext::default(),
             Json(PersonUpsertRequest {
                 name: "   ".into(),
                 thumbnail: None,
@@ -162,6 +167,7 @@ mod tests {
 
         let contributor_err = create_contributor(
             State(state.clone()),
+            AuditContext::default(),
             Json(PersonUpsertRequest {
                 name: "   ".into(),
                 thumbnail: None,
@@ -175,6 +181,7 @@ mod tests {
 
         let partner_err = create_partner(
             State(state.clone()),
+            AuditContext::default(),
             Json(PartnerUpsertRequest {
                 name: "VNIO".into(),
                 logo_url: "   ".into(),
@@ -187,6 +194,7 @@ mod tests {
 
         let qr_err = create_contribution_qr(
             State(state.clone()),
+            AuditContext::default(),
             Json(ContributionQrUpsertRequest {
                 group_name: None,
                 representative: "OceanVN".into(),
@@ -203,6 +211,7 @@ mod tests {
 
         let form_err = upsert_contribution_form(
             State(state.clone()),
+            AuditContext::default(),
             Json(UpsertContributionFormRequest {
                 kind: "k".repeat(21),
                 title: "Media".into(),
@@ -217,6 +226,7 @@ mod tests {
         assert_eq!(
             update_member(
                 State(state.clone()),
+                AuditContext::default(),
                 Path("   ".into()),
                 Json(PersonUpsertRequest {
                     name: "A".into(),
@@ -231,15 +241,20 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            delete_member(State(state.clone()), Path("   ".into()))
-                .await
-                .unwrap_err()
-                .0,
+            delete_member(
+                State(state.clone()),
+                AuditContext::default(),
+                Path("   ".into()),
+            )
+            .await
+            .unwrap_err()
+            .0,
             StatusCode::NOT_FOUND
         );
         assert_eq!(
             update_contributor(
                 State(state.clone()),
+                AuditContext::default(),
                 Path("   ".into()),
                 Json(PersonUpsertRequest {
                     name: "A".into(),
@@ -254,15 +269,20 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            delete_contributor(State(state.clone()), Path("   ".into()))
-                .await
-                .unwrap_err()
-                .0,
+            delete_contributor(
+                State(state.clone()),
+                AuditContext::default(),
+                Path("   ".into()),
+            )
+            .await
+            .unwrap_err()
+            .0,
             StatusCode::NOT_FOUND
         );
         assert_eq!(
             update_partner(
                 State(state.clone()),
+                AuditContext::default(),
                 Path("   ".into()),
                 Json(PartnerUpsertRequest {
                     name: "VNIO".into(),
@@ -276,15 +296,20 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            delete_partner(State(state.clone()), Path("   ".into()))
-                .await
-                .unwrap_err()
-                .0,
+            delete_partner(
+                State(state.clone()),
+                AuditContext::default(),
+                Path("   ".into()),
+            )
+            .await
+            .unwrap_err()
+            .0,
             StatusCode::NOT_FOUND
         );
         assert_eq!(
             update_contribution_qr(
                 State(state.clone()),
+                AuditContext::default(),
                 Path("   ".into()),
                 Json(ContributionQrUpsertRequest {
                     group_name: None,
@@ -302,17 +327,25 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            delete_contribution_qr(State(state.clone()), Path("   ".into()))
-                .await
-                .unwrap_err()
-                .0,
+            delete_contribution_qr(
+                State(state.clone()),
+                AuditContext::default(),
+                Path("   ".into()),
+            )
+            .await
+            .unwrap_err()
+            .0,
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            delete_contribution_form(State(state), Path("   ".into()))
-                .await
-                .unwrap_err()
-                .0,
+            delete_contribution_form(
+                State(state),
+                AuditContext::default(),
+                Path("   ".into()),
+            )
+            .await
+            .unwrap_err()
+            .0,
             StatusCode::NOT_FOUND
         );
     }

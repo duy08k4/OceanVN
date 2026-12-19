@@ -9,9 +9,12 @@ use sqlx::{FromRow, PgPool};
 
 use crate::{
     config::state::AppState,
-    modules::org::dto::{
-        ContributionQrUpsertRequest, PartnerUpsertRequest, PersonUpsertRequest,
-        UpsertContributionFormRequest, UpsertOrganizationRequest,
+    modules::{
+        audit::service::{AuditContext, AuditEntry, record_audit_log_in_tx},
+        org::dto::{
+            ContributionQrUpsertRequest, PartnerUpsertRequest, PersonUpsertRequest,
+            UpsertContributionFormRequest, UpsertOrganizationRequest,
+        },
     },
 };
 
@@ -88,6 +91,46 @@ impl PersonTable {
         }
     }
 
+    fn select_one_sql(self) -> &'static str {
+        match self {
+            Self::Members => {
+                "SELECT id::text, thumbnail, name, affiliation, description
+                 FROM members
+                 WHERE id = $1::uuid
+                 LIMIT 1
+                 FOR UPDATE"
+            }
+            Self::Contributors => {
+                "SELECT id::text, thumbnail, name, affiliation, description
+                 FROM contributors
+                 WHERE id = $1::uuid
+                 LIMIT 1
+                 FOR UPDATE"
+            }
+        }
+    }
+
+    fn table_name(self) -> &'static str {
+        match self {
+            Self::Members => "members",
+            Self::Contributors => "contributors",
+        }
+    }
+
+    fn create_action(self) -> &'static str {
+        match self {
+            Self::Members => "org.member.create",
+            Self::Contributors => "org.contributor.create",
+        }
+    }
+
+    fn update_action(self) -> &'static str {
+        match self {
+            Self::Members => "org.member.update",
+            Self::Contributors => "org.contributor.update",
+        }
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::Members => "member",
@@ -108,17 +151,41 @@ enum DeleteTarget {
 impl DeleteTarget {
     fn delete_sql(self) -> &'static str {
         match self {
-            Self::Members => "DELETE FROM members WHERE id = $1::uuid RETURNING id::text",
-            Self::Contributors => "DELETE FROM contributors WHERE id = $1::uuid RETURNING id::text",
+            Self::Members => {
+                "DELETE FROM members WHERE id = $1::uuid RETURNING id::text, to_jsonb(members)"
+            }
+            Self::Contributors => {
+                "DELETE FROM contributors WHERE id = $1::uuid RETURNING id::text, to_jsonb(contributors)"
+            }
             Self::Partners => {
-                "DELETE FROM organization_contributors WHERE id = $1::uuid RETURNING id::text"
+                "DELETE FROM organization_contributors WHERE id = $1::uuid RETURNING id::text, to_jsonb(organization_contributors)"
             }
             Self::ContributionQrs => {
-                "DELETE FROM contribution_qrs WHERE id = $1::uuid RETURNING id::text"
+                "DELETE FROM contribution_qrs WHERE id = $1::uuid RETURNING id::text, to_jsonb(contribution_qrs)"
             }
             Self::ContributionForms => {
-                "DELETE FROM contribution_forms WHERE id = $1::uuid RETURNING id::text"
+                "DELETE FROM contribution_forms WHERE id = $1::uuid RETURNING id::text, to_jsonb(contribution_forms)"
             }
+        }
+    }
+
+    fn table_name(self) -> &'static str {
+        match self {
+            Self::Members => "members",
+            Self::Contributors => "contributors",
+            Self::Partners => "organization_contributors",
+            Self::ContributionQrs => "contribution_qrs",
+            Self::ContributionForms => "contribution_forms",
+        }
+    }
+
+    fn delete_action(self) -> &'static str {
+        match self {
+            Self::Members => "org.member.delete",
+            Self::Contributors => "org.contributor.delete",
+            Self::Partners => "org.partner.delete",
+            Self::ContributionQrs => "org.qr.delete",
+            Self::ContributionForms => "org.form.delete",
         }
     }
 
@@ -255,6 +322,7 @@ async fn list_people_rows(
 
 async fn create_person_row(
     db: &PgPool,
+    audit: &AuditContext,
     table: PersonTable,
     body: PersonUpsertRequest,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -263,17 +331,40 @@ async fn create_person_row(
     let affiliation = normalize_optional(body.affiliation);
     let description = normalize_optional(body.description);
 
+    let mut tx = db.begin().await.map_err(|e| {
+        eprintln!("Failed to start create {} transaction: {e:?}", table.label());
+        internal_server_error()
+    })?;
+
     let created = sqlx::query_as::<_, PersonRow>(table.create_sql())
         .bind(&name)
         .bind(&thumbnail)
         .bind(&affiliation)
         .bind(&description)
-        .fetch_one(db)
+        .fetch_one(&mut *tx)
         .await
         .map_err(|e| {
             eprintln!("Failed to create {}: {e:?}", table.label());
             internal_server_error()
         })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        audit,
+        AuditEntry {
+            action: table.create_action(),
+            target_table: table.table_name(),
+            target_id: &created.id,
+            before_state: None,
+            after_state: serde_json::to_value(&created).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit create {} transaction: {e:?}", table.label());
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::CREATED,
@@ -286,6 +377,7 @@ async fn create_person_row(
 
 async fn update_person_row(
     db: &PgPool,
+    audit: &AuditContext,
     table: PersonTable,
     id: String,
     body: PersonUpsertRequest,
@@ -300,25 +392,57 @@ async fn update_person_row(
     let affiliation = normalize_optional(body.affiliation);
     let description = normalize_optional(body.description);
 
+    let mut tx = db.begin().await.map_err(|e| {
+        eprintln!("Failed to start update {} transaction: {e:?}", table.label());
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, PersonRow>(table.select_one_sql())
+        .bind(&id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| {
+            if is_invalid_uuid_err(&e) {
+                return not_found(table.not_found_message());
+            }
+            eprintln!("Failed to fetch {} before update: {e:?}", table.label());
+            internal_server_error()
+        })?;
+
+    let Some(before) = before else {
+        return Err(not_found(table.not_found_message()));
+    };
+
     let updated = sqlx::query_as::<_, PersonRow>(table.update_sql())
         .bind(&id)
         .bind(&name)
         .bind(&thumbnail)
         .bind(&affiliation)
         .bind(&description)
-        .fetch_optional(db)
+        .fetch_one(&mut *tx)
         .await
         .map_err(|e| {
-            if is_invalid_uuid_err(&e) {
-                return not_found(table.not_found_message());
-            }
             eprintln!("Failed to update {}: {e:?}", table.label());
             internal_server_error()
         })?;
 
-    let Some(updated) = updated else {
-        return Err(not_found(table.not_found_message()));
-    };
+    record_audit_log_in_tx(
+        &mut tx,
+        audit,
+        AuditEntry {
+            action: table.update_action(),
+            target_table: table.table_name(),
+            target_id: &updated.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: serde_json::to_value(&updated).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit update {} transaction: {e:?}", table.label());
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::OK,
@@ -331,6 +455,7 @@ async fn update_person_row(
 
 async fn delete_by_id(
     db: &PgPool,
+    audit: &AuditContext,
     target: DeleteTarget,
     id: String,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -339,9 +464,14 @@ async fn delete_by_id(
         return Err(not_found(target.not_found_message()));
     }
 
-    let deleted_id = sqlx::query_scalar::<_, String>(target.delete_sql())
+    let mut tx = db.begin().await.map_err(|e| {
+        eprintln!("Failed to start delete transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let deleted = sqlx::query_as::<_, (String, Value)>(target.delete_sql())
         .bind(&id)
-        .fetch_optional(db)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|e| {
             if is_invalid_uuid_err(&e) {
@@ -351,9 +481,27 @@ async fn delete_by_id(
             internal_server_error()
         })?;
 
-    let Some(deleted_id) = deleted_id else {
+    let Some((deleted_id, deleted_row)) = deleted else {
         return Err(not_found(target.not_found_message()));
     };
+
+    record_audit_log_in_tx(
+        &mut tx,
+        audit,
+        AuditEntry {
+            action: target.delete_action(),
+            target_table: target.table_name(),
+            target_id: &deleted_id,
+            before_state: Some(deleted_row),
+            after_state: None,
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit delete transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::OK,
@@ -414,6 +562,7 @@ pub async fn get_organization(
 #[axum::debug_handler]
 pub async fn upsert_organization(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<UpsertOrganizationRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let name = require_non_empty(body.name, "Organization name")?;
@@ -425,8 +574,12 @@ pub async fn upsert_organization(
         internal_server_error()
     })?;
 
-    let existing_id = sqlx::query_scalar::<_, String>(
-        "SELECT id::text FROM organization ORDER BY updated_at DESC LIMIT 1",
+    let existing = sqlx::query_as::<_, OrganizationRow>(
+        "SELECT id::text, name, foreword, introduction
+         FROM organization
+         ORDER BY updated_at DESC
+         LIMIT 1
+         FOR UPDATE",
     )
     .fetch_optional(&mut *tx)
     .await
@@ -435,37 +588,64 @@ pub async fn upsert_organization(
         internal_server_error()
     })?;
 
-    let org = match existing_id {
-        Some(id) => sqlx::query_as::<_, OrganizationRow>(
-            "UPDATE organization
-             SET name = $2,
-                 foreword = $3,
-                 introduction = $4,
-                 updated_at = NOW()
-             WHERE id = $1::uuid
-             RETURNING id::text, name, foreword, introduction",
-        )
-        .bind(&id)
-        .bind(&name)
-        .bind(&foreword)
-        .bind(&introduction)
-        .fetch_one(&mut *tx)
-        .await,
-        None => sqlx::query_as::<_, OrganizationRow>(
-            "INSERT INTO organization (name, foreword, introduction)
-             VALUES ($1, $2, $3)
-             RETURNING id::text, name, foreword, introduction",
-        )
-        .bind(&name)
-        .bind(&foreword)
-        .bind(&introduction)
-        .fetch_one(&mut *tx)
-        .await,
-    }
-    .map_err(|e| {
-        eprintln!("Failed to save organization: {e:?}");
-        internal_server_error()
-    })?;
+    let (org, before_state, action) = match existing {
+        Some(before) => {
+            let saved = sqlx::query_as::<_, OrganizationRow>(
+                "UPDATE organization
+                 SET name = $2,
+                     foreword = $3,
+                     introduction = $4,
+                     updated_at = NOW()
+                 WHERE id = $1::uuid
+                 RETURNING id::text, name, foreword, introduction",
+            )
+            .bind(&before.id)
+            .bind(&name)
+            .bind(&foreword)
+            .bind(&introduction)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| {
+                eprintln!("Failed to save organization: {e:?}");
+                internal_server_error()
+            })?;
+            (
+                saved,
+                serde_json::to_value(&before).ok(),
+                "org.info.update",
+            )
+        }
+        None => {
+            let saved = sqlx::query_as::<_, OrganizationRow>(
+                "INSERT INTO organization (name, foreword, introduction)
+                 VALUES ($1, $2, $3)
+                 RETURNING id::text, name, foreword, introduction",
+            )
+            .bind(&name)
+            .bind(&foreword)
+            .bind(&introduction)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| {
+                eprintln!("Failed to save organization: {e:?}");
+                internal_server_error()
+            })?;
+            (saved, None, "org.info.create")
+        }
+    };
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action,
+            target_table: "organization",
+            target_id: &org.id,
+            before_state,
+            after_state: serde_json::to_value(&org).ok(),
+        },
+    )
+    .await?;
 
     tx.commit().await.map_err(|e| {
         eprintln!("Failed to commit organization transaction: {e:?}");
@@ -519,9 +699,10 @@ pub async fn list_members(
 #[axum::debug_handler]
 pub async fn create_member(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<PersonUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    create_person_row(&state.db, PersonTable::Members, body).await
+    create_person_row(&state.db, &audit, PersonTable::Members, body).await
 }
 
 #[utoipa::path(
@@ -542,10 +723,11 @@ pub async fn create_member(
 #[axum::debug_handler]
 pub async fn update_member(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
     Json(body): Json<PersonUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    update_person_row(&state.db, PersonTable::Members, id, body).await
+    update_person_row(&state.db, &audit, PersonTable::Members, id, body).await
 }
 
 #[utoipa::path(
@@ -564,9 +746,10 @@ pub async fn update_member(
 #[axum::debug_handler]
 pub async fn delete_member(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    delete_by_id(&state.db, DeleteTarget::Members, id).await
+    delete_by_id(&state.db, &audit, DeleteTarget::Members, id).await
 }
 
 // ==================== Contributors ====================
@@ -608,9 +791,10 @@ pub async fn list_contributors(
 #[axum::debug_handler]
 pub async fn create_contributor(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<PersonUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    create_person_row(&state.db, PersonTable::Contributors, body).await
+    create_person_row(&state.db, &audit, PersonTable::Contributors, body).await
 }
 
 #[utoipa::path(
@@ -631,10 +815,11 @@ pub async fn create_contributor(
 #[axum::debug_handler]
 pub async fn update_contributor(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
     Json(body): Json<PersonUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    update_person_row(&state.db, PersonTable::Contributors, id, body).await
+    update_person_row(&state.db, &audit, PersonTable::Contributors, id, body).await
 }
 
 #[utoipa::path(
@@ -653,9 +838,10 @@ pub async fn update_contributor(
 #[axum::debug_handler]
 pub async fn delete_contributor(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    delete_by_id(&state.db, DeleteTarget::Contributors, id).await
+    delete_by_id(&state.db, &audit, DeleteTarget::Contributors, id).await
 }
 
 // ==================== Organization Partners ====================
@@ -705,11 +891,17 @@ pub async fn list_partners(
 #[axum::debug_handler]
 pub async fn create_partner(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<PartnerUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let name = require_non_empty(body.name, "Partner name")?;
     let logo_url = require_non_empty(body.logo_url, "Logo URL")?;
     let website_url = require_non_empty(body.website_url, "Website URL")?;
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start create partner transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     let partner = sqlx::query_as::<_, PartnerRow>(
         "INSERT INTO organization_contributors (name, logo_url, website_url)
@@ -719,10 +911,28 @@ pub async fn create_partner(
     .bind(&name)
     .bind(&logo_url)
     .bind(&website_url)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
         eprintln!("Failed to create partner: {e:?}");
+        internal_server_error()
+    })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "org.partner.create",
+            target_table: "organization_contributors",
+            target_id: &partner.id,
+            before_state: None,
+            after_state: serde_json::to_value(&partner).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit create partner transaction: {e:?}");
         internal_server_error()
     })?;
 
@@ -753,6 +963,7 @@ pub async fn create_partner(
 #[axum::debug_handler]
 pub async fn update_partner(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
     Json(body): Json<PartnerUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -764,6 +975,33 @@ pub async fn update_partner(
     let name = require_non_empty(body.name, "Partner name")?;
     let logo_url = require_non_empty(body.logo_url, "Logo URL")?;
     let website_url = require_non_empty(body.website_url, "Website URL")?;
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start update partner transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, PartnerRow>(
+        "SELECT id::text, name, logo_url, website_url
+         FROM organization_contributors
+         WHERE id = $1::uuid
+         LIMIT 1
+         FOR UPDATE",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_invalid_uuid_err(&e) {
+            return not_found("Partner not found");
+        }
+        eprintln!("Failed to load partner before update: {e:?}");
+        internal_server_error()
+    })?;
+
+    let Some(before) = before else {
+        return Err(not_found("Partner not found"));
+    };
 
     let partner = sqlx::query_as::<_, PartnerRow>(
         "UPDATE organization_contributors
@@ -778,19 +1016,30 @@ pub async fn update_partner(
     .bind(&name)
     .bind(&logo_url)
     .bind(&website_url)
-    .fetch_optional(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
-        if is_invalid_uuid_err(&e) {
-            return not_found("Partner not found");
-        }
         eprintln!("Failed to update partner: {e:?}");
         internal_server_error()
     })?;
 
-    let Some(partner) = partner else {
-        return Err(not_found("Partner not found"));
-    };
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "org.partner.update",
+            target_table: "organization_contributors",
+            target_id: &partner.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: serde_json::to_value(&partner).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit update partner transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::OK,
@@ -817,9 +1066,10 @@ pub async fn update_partner(
 #[axum::debug_handler]
 pub async fn delete_partner(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    delete_by_id(&state.db, DeleteTarget::Partners, id).await
+    delete_by_id(&state.db, &audit, DeleteTarget::Partners, id).await
 }
 
 // ==================== Contributions (QRs & Forms) ====================
@@ -914,6 +1164,7 @@ pub async fn get_admin_contributions(
 #[axum::debug_handler]
 pub async fn create_contribution_qr(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<ContributionQrUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let group_name =
@@ -925,6 +1176,11 @@ pub async fn create_contribution_qr(
     let qr_url = require_non_empty(body.qr_url, "QR URL")?;
     let note = normalize_optional(body.note);
     let is_active = body.is_active.unwrap_or(true);
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start create contribution QR transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     let qr = sqlx::query_as::<_, ContributionQrRow>(
         "INSERT INTO contribution_qrs
@@ -939,10 +1195,28 @@ pub async fn create_contribution_qr(
     .bind(&qr_url)
     .bind(&note)
     .bind(is_active)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
         eprintln!("Failed to create contribution QR: {e:?}");
+        internal_server_error()
+    })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "org.qr.create",
+            target_table: "contribution_qrs",
+            target_id: &qr.id,
+            before_state: None,
+            after_state: serde_json::to_value(&qr).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit create contribution QR transaction: {e:?}");
         internal_server_error()
     })?;
 
@@ -973,6 +1247,7 @@ pub async fn create_contribution_qr(
 #[axum::debug_handler]
 pub async fn update_contribution_qr(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
     Json(body): Json<ContributionQrUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -988,6 +1263,33 @@ pub async fn update_contribution_qr(
     let bank_name = require_non_empty(body.bank_name, "Bank name")?;
     let qr_url = require_non_empty(body.qr_url, "QR URL")?;
     let note = normalize_optional(body.note);
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start update contribution QR transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, ContributionQrRow>(
+        "SELECT id::text, group_name, representative, account_number, bank_name, qr_url, note, is_active
+         FROM contribution_qrs
+         WHERE id = $1::uuid
+         LIMIT 1
+         FOR UPDATE",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_invalid_uuid_err(&e) {
+            return not_found("Contribution QR not found");
+        }
+        eprintln!("Failed to load contribution QR before update: {e:?}");
+        internal_server_error()
+    })?;
+
+    let Some(before) = before else {
+        return Err(not_found("Contribution QR not found"));
+    };
 
     let qr = sqlx::query_as::<_, ContributionQrRow>(
         "UPDATE contribution_qrs
@@ -1010,19 +1312,30 @@ pub async fn update_contribution_qr(
     .bind(&qr_url)
     .bind(&note)
     .bind(body.is_active)
-    .fetch_optional(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
-        if is_invalid_uuid_err(&e) {
-            return not_found("Contribution QR not found");
-        }
         eprintln!("Failed to update contribution QR: {e:?}");
         internal_server_error()
     })?;
 
-    let Some(qr) = qr else {
-        return Err(not_found("Contribution QR not found"));
-    };
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "org.qr.update",
+            target_table: "contribution_qrs",
+            target_id: &qr.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: serde_json::to_value(&qr).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit update contribution QR transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::OK,
@@ -1049,9 +1362,10 @@ pub async fn update_contribution_qr(
 #[axum::debug_handler]
 pub async fn delete_contribution_qr(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    delete_by_id(&state.db, DeleteTarget::ContributionQrs, id).await
+    delete_by_id(&state.db, &audit, DeleteTarget::ContributionQrs, id).await
 }
 
 #[utoipa::path(
@@ -1070,6 +1384,7 @@ pub async fn delete_contribution_qr(
 #[axum::debug_handler]
 pub async fn upsert_contribution_form(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<UpsertContributionFormRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let kind = require_non_empty_max(body.kind, "Form kind", MAX_FORM_KIND_CHARS)?
@@ -1077,6 +1392,26 @@ pub async fn upsert_contribution_form(
     let title = require_non_empty(body.title, "Form title")?;
     let form_url = require_non_empty(body.form_url, "Form URL")?;
     let is_active = body.is_active.unwrap_or(true);
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start upsert contribution form transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, ContributionFormRow>(
+        "SELECT id::text, kind, title, form_url, is_active
+         FROM contribution_forms
+         WHERE kind = $1
+         LIMIT 1
+         FOR UPDATE",
+    )
+    .bind(&kind)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to load existing contribution form: {e:?}");
+        internal_server_error()
+    })?;
 
     let form = sqlx::query_as::<_, ContributionFormRow>(
         "INSERT INTO contribution_forms (kind, title, form_url, is_active)
@@ -1092,10 +1427,33 @@ pub async fn upsert_contribution_form(
     .bind(&title)
     .bind(&form_url)
     .bind(is_active)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
         eprintln!("Failed to save contribution form: {e:?}");
+        internal_server_error()
+    })?;
+
+    let action = if before.is_some() {
+        "org.form.update"
+    } else {
+        "org.form.create"
+    };
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action,
+            target_table: "contribution_forms",
+            target_id: &form.id,
+            before_state: before.and_then(|row| serde_json::to_value(&row).ok()),
+            after_state: serde_json::to_value(&form).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit upsert contribution form transaction: {e:?}");
         internal_server_error()
     })?;
 
@@ -1124,7 +1482,8 @@ pub async fn upsert_contribution_form(
 #[axum::debug_handler]
 pub async fn delete_contribution_form(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    delete_by_id(&state.db, DeleteTarget::ContributionForms, id).await
+    delete_by_id(&state.db, &audit, DeleteTarget::ContributionForms, id).await
 }

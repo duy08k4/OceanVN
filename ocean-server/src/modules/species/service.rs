@@ -11,10 +11,13 @@ use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
 
 use crate::{
     config::state::AppState,
-    modules::species::dto::{
-        CommonNameInput, CoordinateInput, ReferenceInput, SpeciesBulkCreateRequest,
-        SpeciesBulkDeleteRequest, SpeciesBulkUpdateRequest, SpeciesCreateInput, SpeciesListQuery,
-        SpeciesMapQuery, SpeciesUpdateInput, ThumbnailInput,
+    modules::{
+        audit::service::{AuditContext, AuditEntry, record_audit_log_in_tx},
+        species::dto::{
+            CommonNameInput, CoordinateInput, ReferenceInput, SpeciesBulkCreateRequest,
+            SpeciesBulkDeleteRequest, SpeciesBulkUpdateRequest, SpeciesCreateInput,
+            SpeciesListQuery, SpeciesMapQuery, SpeciesUpdateInput, ThumbnailInput,
+        },
     },
 };
 
@@ -570,11 +573,46 @@ async fn insert_species_in_tx(
     })
 }
 
+async fn fetch_species_by_id_with_conn(
+    conn: &mut PgConnection,
+    id: &str,
+) -> Result<Option<SpeciesDetailResponse>, (StatusCode, Json<Value>)> {
+    let base = sqlx::query_as::<_, SpeciesBaseRow>(
+        "SELECT id::text, \"group\", phylum, class, \"order\", family, genus, species,
+                threatened_symbol, impact, description, characteristic,
+                habitat, vietnam_distribution, global_distribution
+         FROM species
+         WHERE id = $1::uuid
+         LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(|e| {
+        if is_pg_code(&e, "22P02") {
+            return not_found("Species not found");
+        }
+        eprintln!("Failed to query species detail: {e:?}");
+        internal_server_error()
+    })?;
+
+    let Some(base) = base else {
+        return Ok(None);
+    };
+
+    let mut hydrated = hydrate_species_with_conn(conn, vec![base]).await?;
+    Ok(Some(hydrated.remove(0)))
+}
+
 async fn update_species_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     id: &str,
     data: ValidatedSpeciesData,
-) -> Result<SpeciesDetailResponse, (StatusCode, Json<Value>)> {
+) -> Result<(SpeciesDetailResponse, SpeciesDetailResponse), (StatusCode, Json<Value>)> {
+    let Some(before) = fetch_species_by_id_with_conn(&mut *tx, id).await? else {
+        return Err(not_found("Species not found"));
+    };
+
     let base = sqlx::query_as::<_, SpeciesBaseRow>(
         "UPDATE species
          SET \"group\" = $2,
@@ -669,7 +707,7 @@ async fn update_species_in_tx(
     insert_children(tx, &base.id, &data).await?;
 
     let mut hydrated = hydrate_species_with_conn(&mut *tx, vec![base]).await?;
-    Ok(hydrated.remove(0))
+    Ok((before, hydrated.remove(0)))
 }
 
 async fn hydrate_species_with_conn(
@@ -1116,6 +1154,7 @@ pub async fn get_species_detail(
 #[axum::debug_handler]
 pub async fn create_species(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<SpeciesCreateInput>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let data = validate_create_input(body)?;
@@ -1126,6 +1165,19 @@ pub async fn create_species(
     })?;
 
     let created = insert_species_in_tx(&mut tx, data).await?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "species.create",
+            target_table: "species",
+            target_id: &created.id,
+            before_state: None,
+            after_state: serde_json::to_value(&created).ok(),
+        },
+    )
+    .await?;
 
     tx.commit().await.map_err(|e| {
         eprintln!("Failed to commit create species transaction: {e:?}");
@@ -1159,6 +1211,7 @@ pub async fn create_species(
 #[axum::debug_handler]
 pub async fn bulk_create_species(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<SpeciesBulkCreateRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     if body.items.is_empty() {
@@ -1188,7 +1241,20 @@ pub async fn bulk_create_species(
 
     let mut created = Vec::with_capacity(validated.len());
     for data in validated {
-        created.push(insert_species_in_tx(&mut tx, data).await?);
+        let item = insert_species_in_tx(&mut tx, data).await?;
+        record_audit_log_in_tx(
+            &mut tx,
+            &audit,
+            AuditEntry {
+                action: "species.bulk_create",
+                target_table: "species",
+                target_id: &item.id,
+                before_state: None,
+                after_state: serde_json::to_value(&item).ok(),
+            },
+        )
+        .await?;
+        created.push(item);
     }
 
     tx.commit().await.map_err(|e| {
@@ -1225,6 +1291,7 @@ pub async fn bulk_create_species(
 #[axum::debug_handler]
 pub async fn update_species(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
     Json(body): Json<SpeciesUpdateInput>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -1239,7 +1306,20 @@ pub async fn update_species(
         internal_server_error()
     })?;
 
-    let updated = update_species_in_tx(&mut tx, &id, data).await?;
+    let (before, updated) = update_species_in_tx(&mut tx, &id, data).await?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "species.update",
+            target_table: "species",
+            target_id: &updated.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: serde_json::to_value(&updated).ok(),
+        },
+    )
+    .await?;
 
     tx.commit().await.map_err(|e| {
         eprintln!("Failed to commit update species transaction: {e:?}");
@@ -1272,6 +1352,7 @@ pub async fn update_species(
 #[axum::debug_handler]
 pub async fn bulk_update_species(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<SpeciesBulkUpdateRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     if body.items.is_empty() {
@@ -1305,7 +1386,20 @@ pub async fn bulk_update_species(
 
     let mut updated = Vec::with_capacity(validated.len());
     for (id, data) in validated {
-        updated.push(update_species_in_tx(&mut tx, &id, data).await?);
+        let (before, after) = update_species_in_tx(&mut tx, &id, data).await?;
+        record_audit_log_in_tx(
+            &mut tx,
+            &audit,
+            AuditEntry {
+                action: "species.bulk_update",
+                target_table: "species",
+                target_id: &after.id,
+                before_state: serde_json::to_value(&before).ok(),
+                after_state: serde_json::to_value(&after).ok(),
+            },
+        )
+        .await?;
+        updated.push(after);
     }
 
     tx.commit().await.map_err(|e| {
@@ -1340,6 +1434,7 @@ pub async fn bulk_update_species(
 #[axum::debug_handler]
 pub async fn delete_species(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let id = id.trim().to_string();
@@ -1352,39 +1447,37 @@ pub async fn delete_species(
         internal_server_error()
     })?;
 
-    let public_ids = sqlx::query_scalar::<_, String>(
-        "SELECT cloudinary_public_id
-         FROM species_thumbnails
-         WHERE species_id = $1::uuid AND cloudinary_public_id IS NOT NULL",
-    )
-    .bind(&id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(|e| {
-        if is_pg_code(&e, "22P02") {
-            return not_found("Species not found");
-        }
-        eprintln!("Failed to fetch thumbnail public IDs: {e:?}");
-        internal_server_error()
-    })?;
-
-    let deleted_id = sqlx::query_scalar::<_, String>(
-        "DELETE FROM species WHERE id = $1::uuid RETURNING id::text",
-    )
-    .bind(&id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| {
-        if is_pg_code(&e, "22P02") {
-            return not_found("Species not found");
-        }
-        eprintln!("Failed to delete species: {e:?}");
-        internal_server_error()
-    })?;
-
-    let Some(deleted_id) = deleted_id else {
+    let Some(before) = fetch_species_by_id_with_conn(&mut tx, &id).await? else {
         return Err(not_found("Species not found"));
     };
+
+    let public_ids: Vec<String> = before
+        .thumbnails
+        .iter()
+        .filter_map(|t| t.cloudinary_public_id.clone())
+        .collect();
+
+    sqlx::query("DELETE FROM species WHERE id = $1::uuid")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to delete species: {e:?}");
+            internal_server_error()
+        })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "species.delete",
+            target_table: "species",
+            target_id: &before.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: None,
+        },
+    )
+    .await?;
 
     tx.commit().await.map_err(|e| {
         eprintln!("Failed to commit delete species transaction: {e:?}");
@@ -1395,7 +1488,7 @@ pub async fn delete_species(
         StatusCode::OK,
         Json(json!({
             "message": "Deleted species successfully",
-            "id": deleted_id,
+            "id": before.id,
             "deleted_cloudinary_public_ids": public_ids,
         })),
     ))
@@ -1418,6 +1511,7 @@ pub async fn delete_species(
 #[axum::debug_handler]
 pub async fn bulk_delete_species(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<SpeciesBulkDeleteRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let mut ids = Vec::with_capacity(body.ids.len());
@@ -1442,10 +1536,12 @@ pub async fn bulk_delete_species(
         internal_server_error()
     })?;
 
-    let public_ids = sqlx::query_scalar::<_, String>(
-        "SELECT cloudinary_public_id
-         FROM species_thumbnails
-         WHERE species_id = ANY($1::text[]::uuid[]) AND cloudinary_public_id IS NOT NULL",
+    let bases = sqlx::query_as::<_, SpeciesBaseRow>(
+        "SELECT id::text, \"group\", phylum, class, \"order\", family, genus, species,
+                threatened_symbol, impact, description, characteristic,
+                habitat, vietnam_distribution, global_distribution
+         FROM species
+         WHERE id = ANY($1::text[]::uuid[])",
     )
     .bind(&ids)
     .fetch_all(&mut *tx)
@@ -1454,25 +1550,47 @@ pub async fn bulk_delete_species(
         if is_pg_code(&e, "22P02") {
             return not_found("One or more species IDs were not found");
         }
-        eprintln!("Failed to fetch bulk thumbnail public IDs: {e:?}");
+        eprintln!("Failed to query bulk delete species details: {e:?}");
         internal_server_error()
     })?;
 
-    let deleted_ids = sqlx::query_scalar::<_, String>(
-        "DELETE FROM species
-         WHERE id = ANY($1::text[]::uuid[])
-         RETURNING id::text",
-    )
-    .bind(&ids)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(|e| {
-        if is_pg_code(&e, "22P02") {
-            return not_found("One or more species IDs were not found");
+    let before_list = hydrate_species_with_conn(&mut tx, bases).await?;
+    let mut deleted_ids = Vec::with_capacity(before_list.len());
+    let mut public_ids = Vec::new();
+    for item in &before_list {
+        deleted_ids.push(item.id.clone());
+        for thumb in &item.thumbnails {
+            if let Some(pid) = thumb.cloudinary_public_id.as_ref() {
+                public_ids.push(pid.clone());
+            }
         }
-        eprintln!("Failed to bulk delete species: {e:?}");
-        internal_server_error()
-    })?;
+    }
+
+    if !deleted_ids.is_empty() {
+        sqlx::query("DELETE FROM species WHERE id = ANY($1::text[]::uuid[])")
+            .bind(&deleted_ids)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| {
+                eprintln!("Failed to bulk delete species: {e:?}");
+                internal_server_error()
+            })?;
+    }
+
+    for before in before_list {
+        record_audit_log_in_tx(
+            &mut tx,
+            &audit,
+            AuditEntry {
+                action: "species.bulk_delete",
+                target_table: "species",
+                target_id: &before.id,
+                before_state: serde_json::to_value(&before).ok(),
+                after_state: None,
+            },
+        )
+        .await?;
+    }
 
     tx.commit().await.map_err(|e| {
         eprintln!("Failed to commit bulk delete transaction: {e:?}");

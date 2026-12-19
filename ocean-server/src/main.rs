@@ -3,6 +3,8 @@ mod middleware;
 mod modules;
 mod utils;
 
+use std::net::SocketAddr;
+
 use dotenvy::{self};
 use utoipa::{
     Modify, OpenApi,
@@ -10,7 +12,7 @@ use utoipa::{
 };
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_scalar::{Scalar, Servable};
-use crate::{config::{db, state::AppState}, modules::{auth, documents, keep_alive, org, perm, species}};
+use crate::{config::{db, state::AppState}, modules::{audit, auth, documents, keep_alive, org, perm, posts, species, users}};
 
 #[tokio::main]
 async fn main() {
@@ -55,11 +57,14 @@ async fn main() {
 
     // Router
     let (router, api) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(audit::controller::router())
         .merge(auth::controller::router())
         .merge(documents::controller::router())
         .merge(org::controller::router())
         .merge(perm::controller::router())
+        .merge(posts::controller::router())
         .merge(species::controller::router())
+        .merge(users::controller::router())
         .split_for_parts();
 
     let app = router
@@ -70,5 +75,10 @@ async fn main() {
 
     // run our app with hyper, listening globally on port 3000
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .unwrap();
 }

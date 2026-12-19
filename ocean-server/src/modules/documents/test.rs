@@ -11,12 +11,15 @@ mod tests {
 
     use crate::{
         config::state::AppState,
-        modules::documents::{
-            controller,
-            dto::{DocumentSortOption, DocumentUpsertRequest, DocumentYearPeriod},
-            service::{
-                create_document, delete_document, get_document_detail, normalize_optional,
-                update_document, validate_document_input,
+        modules::{
+            audit::service::AuditContext,
+            documents::{
+                controller,
+                dto::{DocumentSortOption, DocumentUpsertRequest, DocumentYearPeriod},
+                service::{
+                    create_document, delete_document, get_document_detail, normalize_optional,
+                    update_document, validate_document_input,
+                },
             },
         },
     };
@@ -161,6 +164,7 @@ mod tests {
         assert_eq!(
             create_document(
                 State(state.clone()),
+                AuditContext::default(),
                 Json(DocumentUpsertRequest {
                     name: "   ".into(),
                     path: "https://example.com".into(),
@@ -179,6 +183,7 @@ mod tests {
         assert_eq!(
             update_document(
                 State(state.clone()),
+                AuditContext::default(),
                 Path("   ".into()),
                 Json(DocumentUpsertRequest {
                     name: "Doc".into(),
@@ -196,7 +201,7 @@ mod tests {
         );
 
         assert_eq!(
-            delete_document(State(state), Path("   ".into()))
+            delete_document(State(state), AuditContext::default(), Path("   ".into()))
                 .await
                 .unwrap_err()
                 .0,

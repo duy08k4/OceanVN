@@ -45,3 +45,29 @@ pub struct ChangePasswordRequest {
     #[schema(example = "NewPassword123@")]
     pub confirm_password: String,
 }
+
+#[derive(Deserialize, ToSchema)]
+pub struct VerifyEmailRequest {
+    #[schema(example = "example@gmail.com")]
+    pub email: String,
+    #[schema(example = "123456")]
+    pub otp: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct EmailActionRequest {
+    #[schema(example = "example@gmail.com")]
+    pub email: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ResetPasswordRequest {
+    #[schema(example = "example@gmail.com")]
+    pub email: String,
+    #[schema(example = "123456")]
+    pub otp: String,
+    #[schema(example = "NewPassword123@")]
+    pub new_password: String,
+    #[schema(example = "NewPassword123@")]
+    pub confirm_password: String,
+}

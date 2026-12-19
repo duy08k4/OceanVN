@@ -1,9 +1,12 @@
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa_axum::{
+    router::{OpenApiRouter, UtoipaMethodRouterExt},
+    routes,
+};
 
 use crate::{
     config::{r#enum::UserRole, state::AppState},
     modules::{
-        auth::middleware::{require_auth, require_roles},
+        auth::middleware::{require_auth, require_permissions, require_roles},
         org::service,
     },
 };
@@ -17,24 +20,49 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(service::get_public_contributions));
 
     let admin_routes = OpenApiRouter::new()
-        .routes(routes!(service::upsert_organization))
-        .routes(routes!(service::create_member))
-        .routes(routes!(service::update_member, service::delete_member))
-        .routes(routes!(service::create_contributor))
-        .routes(routes!(
-            service::update_contributor,
-            service::delete_contributor
-        ))
-        .routes(routes!(service::create_partner))
-        .routes(routes!(service::update_partner, service::delete_partner))
-        .routes(routes!(service::get_admin_contributions))
-        .routes(routes!(service::create_contribution_qr))
-        .routes(routes!(
-            service::update_contribution_qr,
-            service::delete_contribution_qr
-        ))
-        .routes(routes!(service::upsert_contribution_form))
-        .routes(routes!(service::delete_contribution_form))
+        .routes(routes!(service::upsert_organization).layer(require_permissions(&["org::info::update"])))
+        .routes(routes!(service::create_member).layer(require_permissions(&["org::member::create"])))
+        .routes(routes!(service::update_member).layer(require_permissions(&["org::member::update"])))
+        .routes(routes!(service::delete_member).layer(require_permissions(&["org::member::delete"])))
+        .routes(
+            routes!(service::create_contributor)
+                .layer(require_permissions(&["org::contributor::create"])),
+        )
+        .routes(
+            routes!(service::update_contributor)
+                .layer(require_permissions(&["org::contributor::update"])),
+        )
+        .routes(
+            routes!(service::delete_contributor)
+                .layer(require_permissions(&["org::contributor::delete"])),
+        )
+        .routes(routes!(service::create_partner).layer(require_permissions(&["org::partner::create"])))
+        .routes(routes!(service::update_partner).layer(require_permissions(&["org::partner::update"])))
+        .routes(routes!(service::delete_partner).layer(require_permissions(&["org::partner::delete"])))
+        .routes(
+            routes!(service::get_admin_contributions)
+                .layer(require_permissions(&["org::contribution::list"])),
+        )
+        .routes(
+            routes!(service::create_contribution_qr)
+                .layer(require_permissions(&["org::qr::create"])),
+        )
+        .routes(
+            routes!(service::update_contribution_qr)
+                .layer(require_permissions(&["org::qr::update"])),
+        )
+        .routes(
+            routes!(service::delete_contribution_qr)
+                .layer(require_permissions(&["org::qr::delete"])),
+        )
+        .routes(
+            routes!(service::upsert_contribution_form)
+                .layer(require_permissions(&["org::form::upsert"])),
+        )
+        .routes(
+            routes!(service::delete_contribution_form)
+                .layer(require_permissions(&["org::form::delete"])),
+        )
         .route_layer(require_roles(&[UserRole::Operator]))
         .route_layer(require_auth());
 

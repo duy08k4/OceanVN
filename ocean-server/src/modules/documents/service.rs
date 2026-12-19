@@ -9,8 +9,11 @@ use sqlx::FromRow;
 
 use crate::{
     config::state::AppState,
-    modules::documents::dto::{
-        DocumentListQuery, DocumentSortOption, DocumentUpsertRequest, DocumentYearPeriod,
+    modules::{
+        audit::service::{AuditContext, AuditEntry, record_audit_log_in_tx},
+        documents::dto::{
+            DocumentListQuery, DocumentSortOption, DocumentUpsertRequest, DocumentYearPeriod,
+        },
     },
 };
 
@@ -317,9 +320,15 @@ pub async fn get_document_detail(
 #[axum::debug_handler]
 pub async fn create_document(
     State(state): State<AppState>,
+    audit: AuditContext,
     Json(body): Json<DocumentUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let data = validate_document_input(body)?;
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start create document transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     let document = sqlx::query_as::<_, DocumentRow>(
         "INSERT INTO documents (name, path, release_year, author, locality, abstract)
@@ -334,10 +343,28 @@ pub async fn create_document(
     .bind(&data.author)
     .bind(&data.locality)
     .bind(&data.abstract_text)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
         eprintln!("Failed to create document: {e:?}");
+        internal_server_error()
+    })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "documents.create",
+            target_table: "documents",
+            target_id: &document.id,
+            before_state: None,
+            after_state: serde_json::to_value(&document).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit create document transaction: {e:?}");
         internal_server_error()
     })?;
 
@@ -368,6 +395,7 @@ pub async fn create_document(
 #[axum::debug_handler]
 pub async fn update_document(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
     Json(body): Json<DocumentUpsertRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -377,6 +405,35 @@ pub async fn update_document(
     }
 
     let data = validate_document_input(body)?;
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start update document transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, DocumentRow>(
+        "SELECT id::text, name, path, release_year, author, locality, abstract,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+                to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
+         FROM documents
+         WHERE id = $1::uuid
+         LIMIT 1
+         FOR UPDATE",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_invalid_uuid_err(&e) {
+            return not_found("Document not found");
+        }
+        eprintln!("Failed to fetch document before update: {e:?}");
+        internal_server_error()
+    })?;
+
+    let Some(before) = before else {
+        return Err(not_found("Document not found"));
+    };
 
     let document = sqlx::query_as::<_, DocumentRow>(
         "UPDATE documents
@@ -399,19 +456,30 @@ pub async fn update_document(
     .bind(&data.author)
     .bind(&data.locality)
     .bind(&data.abstract_text)
-    .fetch_optional(&state.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
-        if is_invalid_uuid_err(&e) {
-            return not_found("Document not found");
-        }
         eprintln!("Failed to update document: {e:?}");
         internal_server_error()
     })?;
 
-    let Some(document) = document else {
-        return Err(not_found("Document not found"));
-    };
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "documents.update",
+            target_table: "documents",
+            target_id: &document.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: serde_json::to_value(&document).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit update document transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::OK,
@@ -438,6 +506,7 @@ pub async fn update_document(
 #[axum::debug_handler]
 pub async fn delete_document(
     State(state): State<AppState>,
+    audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let id = id.trim().to_string();
@@ -445,11 +514,20 @@ pub async fn delete_document(
         return Err(not_found("Document not found"));
     }
 
-    let deleted_id = sqlx::query_scalar::<_, String>(
-        "DELETE FROM documents WHERE id = $1::uuid RETURNING id::text",
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start delete document transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let deleted = sqlx::query_as::<_, DocumentRow>(
+        "DELETE FROM documents
+         WHERE id = $1::uuid
+         RETURNING id::text, name, path, release_year, author, locality, abstract,
+                   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+                   to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at",
     )
     .bind(&id)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(|e| {
         if is_invalid_uuid_err(&e) {
@@ -459,15 +537,33 @@ pub async fn delete_document(
         internal_server_error()
     })?;
 
-    let Some(deleted_id) = deleted_id else {
+    let Some(deleted) = deleted else {
         return Err(not_found("Document not found"));
     };
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "documents.delete",
+            target_table: "documents",
+            target_id: &deleted.id,
+            before_state: serde_json::to_value(&deleted).ok(),
+            after_state: None,
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit delete document transaction: {e:?}");
+        internal_server_error()
+    })?;
 
     Ok((
         StatusCode::OK,
         Json(json!({
             "message": "Deleted document successfully",
-            "id": deleted_id,
+            "id": deleted.id,
         })),
     ))
 }
