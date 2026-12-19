@@ -1,5 +1,29 @@
 export type { AboutPageData, TeamMember } from "./about.type";
-export type { AdminLoginFieldErrors, AdminLoginFormValues } from "./auth.type";
+export type {
+  AdminLoginFieldErrors,
+  AdminLoginFormValues,
+  ChangePasswordFormValues,
+  CreateAdminAccountValues,
+  ForgotPasswordFormValues,
+  VerifyEmailFormValues,
+} from "./auth.type";
+export type {
+  AccountStatus,
+  AdminUser,
+  AuditLogEntry,
+  OrganizationInfo,
+  OrgPartnerItem,
+  OrgPersonItem,
+  PermissionDefinition,
+  PermissionGroup,
+  PermissionModuleGroup,
+  SpeciesImportExtraImage,
+  SpeciesImportImageCandidate,
+  SpeciesImportMatchGroup,
+  SpeciesImportPreviewItem,
+  UserRole,
+  UserSex,
+} from "./admin.type";
 export type {
   ActivitySortOrder,
   ActivityTimeRange,

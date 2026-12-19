@@ -15,6 +15,25 @@ export function formatDateVi(isoString: string | null): string {
 }
 
 /**
+ * Định dạng ngày giờ theo múi giờ Việt Nam (DD/MM/YYYY HH:mm).
+ */
+export function formatDateTimeVi(isoString: string | null): string {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+
+  return new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(date);
+}
+
+/**
  * Lấy hostname sạch (bỏ `www.`) từ URL nguồn bên ngoài.
  */
 export function getExternalDomain(url: string | null): string | null {

@@ -42,6 +42,7 @@ export interface SpeciesCoordinate {
   species_id: string;
   latitude: number;
   longitude: number;
+  location_name?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -66,6 +67,7 @@ export interface SpeciesThumbnail {
   description: string | null;
   thumbnail: string;
   is_primary: boolean;
+  cloudinary_public_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -86,6 +88,9 @@ export interface Species {
   impact: string | null;
   description: string | null;
   characteristic: string | null;
+  habitat?: string | null;
+  vietnam_distribution?: string | null;
+  global_distribution?: string | null;
   created_at: string;
   updated_at: string;
   common_names: SpeciesCommonName[];

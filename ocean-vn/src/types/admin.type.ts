@@ -1,0 +1,120 @@
+export type UserRole = "superadmin" | "operator" | "user";
+
+export type AccountStatus = "pending_verification" | "active" | "blocked";
+
+export type UserSex = "male" | "female" | "other";
+
+export interface AdminUser {
+  id: string;
+  account_id: string | null;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  sex: UserSex | null;
+  role: UserRole | null;
+  avatar_media_id?: string | null;
+  account_status: AccountStatus | null;
+  email_verified_at?: string | null;
+  phone_verified_at?: string | null;
+  last_login_at: string | null;
+  failed_login_attempts?: number;
+  locked_until?: string | null;
+  permission_group_id: string | null;
+  permission_group_name: string | null;
+  direct_permissions: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export type PermissionModuleGroup =
+  | "org"
+  | "species"
+  | "documents"
+  | "posts"
+  | "users"
+  | "audit";
+
+export interface PermissionDefinition {
+  code: string;
+  group: PermissionModuleGroup;
+  description: string;
+}
+
+export interface PermissionGroup {
+  id: string;
+  group_name: string;
+  description: string | null;
+  permissions: string[];
+}
+
+export interface AuditLogEntry {
+  id: string;
+  account_id: string | null;
+  user_id: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  action: string;
+  target_table: string;
+  target_id: string;
+  before_state: Record<string, unknown> | null;
+  after_state: Record<string, unknown> | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+}
+
+export interface OrganizationInfo {
+  id: string;
+  name: string;
+  foreword: string | null;
+  introduction: string | null;
+}
+
+export interface OrgPersonItem {
+  id: string;
+  name: string;
+  thumbnail: string | null;
+  affiliation: string | null;
+  description: string | null;
+}
+
+export interface OrgPartnerItem {
+  id: string;
+  name: string;
+  logo_url: string;
+  website_url: string;
+}
+
+export type SpeciesImportMatchGroup = "matched" | "data_only" | "extra_image";
+
+export interface SpeciesImportImageCandidate {
+  id: string;
+  fileName: string;
+  previewUrl: string;
+  isPrimary: boolean;
+  sizeLabel: string;
+}
+
+export interface SpeciesImportPreviewItem {
+  id: string;
+  rowNumber: number;
+  species: string;
+  normalizedKey: string;
+  group: string;
+  threatened_symbol: string;
+  common_names: string[];
+  coordinates_count: number;
+  habitat: string | null;
+  vietnam_distribution: string | null;
+  global_distribution: string | null;
+  images: SpeciesImportImageCandidate[];
+}
+
+export interface SpeciesImportExtraImage {
+  id: string;
+  fileName: string;
+  normalizedStem: string;
+  previewUrl: string;
+  sizeLabel: string;
+}

@@ -29,6 +29,7 @@ export interface PostAsset {
   url: string;
   is_primary: boolean;
   description: string | null;
+  cloudinary_public_id?: string | null;
   created_at: string;
   updated_at: string;
 }
