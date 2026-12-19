@@ -6,51 +6,60 @@ use axum::http::{
 };
 use tower_http::cors::CorsLayer;
 
-const DEFAULT_ALLOWED_ORIGINS: &[&str] = &[
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "https://oceanvn.sinhvatbienvietnam-web.workers.dev",
-];
-
 const CORS_PREFLIGHT_MAX_AGE_SECS: u64 = 3600;
 
-/// Parses a comma-separated list of origins (trimming whitespace and trailing `/`),
-/// falling back to `DEFAULT_ALLOWED_ORIGINS` when `raw` is unset or empty.
-pub(crate) fn parse_allowed_origins(raw: Option<&str>) -> Vec<HeaderValue> {
-    let mut parsed = Vec::new();
-    let mut seen = Vec::new();
+fn push_origins(raw: Option<&str>, seen: &mut Vec<String>, parsed: &mut Vec<HeaderValue>) {
+    let Some(raw_value) = raw else {
+        return;
+    };
 
-    if let Some(raw_value) = raw {
-        for item in raw_value.split(',') {
-            let normalized = item.trim().trim_end_matches('/');
-            if normalized.is_empty() || seen.iter().any(|existing| existing == normalized) {
-                continue;
+    for item in raw_value.split(',') {
+        let normalized = item.trim().trim_end_matches('/');
+        if normalized.is_empty() || seen.iter().any(|existing| existing == normalized) {
+            continue;
+        }
+
+        match HeaderValue::from_str(normalized) {
+            Ok(header) => {
+                seen.push(normalized.to_string());
+                parsed.push(header);
             }
-
-            match HeaderValue::from_str(normalized) {
-                Ok(header) => {
-                    seen.push(normalized.to_string());
-                    parsed.push(header);
-                }
-                Err(err) => {
-                    eprintln!("Ignoring invalid CORS origin `{normalized}`: {err}");
-                }
+            Err(err) => {
+                eprintln!("Ignoring invalid CORS origin `{normalized}`: {err}");
             }
         }
     }
-
-    if !parsed.is_empty() {
-        return parsed;
-    }
-
-    DEFAULT_ALLOWED_ORIGINS
-        .iter()
-        .filter_map(|origin| HeaderValue::from_str(origin).ok())
-        .collect()
 }
 
-pub fn build_cors_layer_from_env_value(raw: Option<&str>) -> CorsLayer {
-    let origins = parse_allowed_origins(raw);
+/// Collects valid, deduplicated CORS origins from `FE_LOCAL`, `FE_PRODUCTION`,
+/// and optional comma-separated `CORS_ALLOWED_ORIGINS`, normalizing trailing `/`.
+pub(crate) fn collect_allowed_origins(
+    fe_local: Option<&str>,
+    fe_production: Option<&str>,
+    extra_origins: Option<&str>,
+) -> Vec<HeaderValue> {
+    let mut parsed = Vec::new();
+    let mut seen = Vec::new();
+
+    push_origins(fe_local, &mut seen, &mut parsed);
+    push_origins(fe_production, &mut seen, &mut parsed);
+    push_origins(extra_origins, &mut seen, &mut parsed);
+
+    parsed
+}
+
+/// Builds a `CorsLayer` from explicit `FE_LOCAL`, `FE_PRODUCTION`, and optional `CORS_ALLOWED_ORIGINS` values.
+pub fn build_cors_layer_from_env(
+    fe_local: Option<&str>,
+    fe_production: Option<&str>,
+    extra_origins: Option<&str>,
+) -> CorsLayer {
+    let origins = collect_allowed_origins(fe_local, fe_production, extra_origins);
+    if origins.is_empty() {
+        eprintln!(
+            "Warning: no CORS origins configured; set FE_LOCAL, FE_PRODUCTION, or CORS_ALLOWED_ORIGINS"
+        );
+    }
 
     CorsLayer::new()
         .allow_origin(origins)
@@ -67,11 +76,17 @@ pub fn build_cors_layer_from_env_value(raw: Option<&str>) -> CorsLayer {
         .max_age(Duration::from_secs(CORS_PREFLIGHT_MAX_AGE_SECS))
 }
 
-/// Builds the application CORS layer from `CORS_ALLOWED_ORIGINS` (comma-separated)
-/// or defaults to localhost:3000 and the Cloudflare Workers frontend URL.
+/// Builds the application CORS layer from `FE_LOCAL`, `FE_PRODUCTION`, and optional `CORS_ALLOWED_ORIGINS`.
 pub fn build_cors_layer() -> CorsLayer {
-    let raw = std::env::var("CORS_ALLOWED_ORIGINS").ok();
-    build_cors_layer_from_env_value(raw.as_deref())
+    let fe_local = std::env::var("FE_LOCAL").ok();
+    let fe_production = std::env::var("FE_PRODUCTION").ok();
+    let extra_origins = std::env::var("CORS_ALLOWED_ORIGINS").ok();
+
+    build_cors_layer_from_env(
+        fe_local.as_deref(),
+        fe_production.as_deref(),
+        extra_origins.as_deref(),
+    )
 }
 
 #[cfg(test)]
@@ -91,30 +106,23 @@ mod tests {
     };
     use tower::ServiceExt;
 
-    use super::{build_cors_layer_from_env_value, parse_allowed_origins};
+    use super::{build_cors_layer_from_env, collect_allowed_origins};
 
     #[test]
-    fn parses_origins_strips_trailing_slash_and_falls_back_to_defaults() {
-        let defaults = parse_allowed_origins(None);
-        assert_eq!(
-            defaults,
-            vec![
-                HeaderValue::from_static("http://localhost:3000"),
-                HeaderValue::from_static("http://127.0.0.1:3000"),
-                HeaderValue::from_static("https://oceanvn.sinhvatbienvietnam-web.workers.dev"),
-            ]
+    fn collects_and_normalizes_origins_from_env_vars() {
+        assert!(collect_allowed_origins(None, None, None).is_empty());
+        assert!(collect_allowed_origins(Some("  "), Some(""), Some(" , ")).is_empty());
+
+        let configured = collect_allowed_origins(
+            Some(" http://localhost:3000/ "),
+            Some("https://oceanvn.sinhvatbienvietnam-web.workers.dev/"),
+            Some("https://oceanvn.vn/, https://oceanvn.sinhvatbienvietnam-web.workers.dev, "),
         );
-
-        let blank_fallback = parse_allowed_origins(Some("   ,  "));
-        assert_eq!(blank_fallback, defaults);
-
-        let custom = parse_allowed_origins(Some(
-            " http://localhost:3000/ , https://oceanvn.vn/ , https://oceanvn.vn ",
-        ));
         assert_eq!(
-            custom,
+            configured,
             vec![
                 HeaderValue::from_static("http://localhost:3000"),
+                HeaderValue::from_static("https://oceanvn.sinhvatbienvietnam-web.workers.dev"),
                 HeaderValue::from_static("https://oceanvn.vn"),
             ]
         );
@@ -124,9 +132,11 @@ mod tests {
     async fn allows_preflight_and_credentials_for_configured_origins_only() {
         let app = Router::new()
             .route("/auth/me", get(|| async { StatusCode::OK }))
-            .layer(build_cors_layer_from_env_value(Some(
-                "http://localhost:3000,https://oceanvn.sinhvatbienvietnam-web.workers.dev/",
-            )));
+            .layer(build_cors_layer_from_env(
+                Some("http://localhost:3000/"),
+                Some("https://oceanvn.sinhvatbienvietnam-web.workers.dev/"),
+                None,
+            ));
 
         for origin in [
             "http://localhost:3000",
@@ -184,5 +194,23 @@ mod tests {
             .unwrap();
         assert_eq!(blocked.status(), StatusCode::OK);
         assert!(!blocked.headers().contains_key(ACCESS_CONTROL_ALLOW_ORIGIN));
+
+        let empty_cors_app = Router::new()
+            .route("/auth/me", get(|| async { StatusCode::OK }))
+            .layer(build_cors_layer_from_env(None, None, None));
+
+        let rejected = empty_cors_app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/auth/me")
+                    .header(ORIGIN, "http://localhost:3000")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(rejected.status(), StatusCode::OK);
+        assert!(!rejected.headers().contains_key(ACCESS_CONTROL_ALLOW_ORIGIN));
     }
 }
