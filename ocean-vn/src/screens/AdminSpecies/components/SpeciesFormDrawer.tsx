@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Image as ImageIcon, MapPin, Plus, Star, Trash2 } from "lucide-react";
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
 import type { Species, ThreatenedSymbol } from "@/src/types";
@@ -581,7 +582,10 @@ function SpeciesFormDrawerContent({
                       {thumb.thumbnail ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
-                          src={thumb.thumbnail}
+                          src={getOptimizedCloudinaryUrl(
+                            thumb.thumbnail,
+                            "card"
+                          )}
                           alt={thumb.description || form.species || "Ảnh loài"}
                           className="h-full w-full object-cover"
                         />

@@ -1,6 +1,10 @@
 import React from "react";
 import Image from "next/image";
 import { ImageIcon } from "lucide-react";
+import {
+  type CloudinaryImageVariant,
+  getOptimizedCloudinaryUrl,
+} from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 
 interface MediaPlaceholderProps {
@@ -10,6 +14,7 @@ interface MediaPlaceholderProps {
   className?: string;
   priority?: boolean;
   variant?: "banner" | "card";
+  cloudinaryVariant?: CloudinaryImageVariant;
 }
 
 /**
@@ -23,11 +28,14 @@ export default function MediaPlaceholder({
   className,
   priority = false,
   variant = "card",
+  cloudinaryVariant,
 }: MediaPlaceholderProps) {
   if (imageUrl) {
+    const resolvedVariant =
+      cloudinaryVariant ?? (variant === "banner" ? "full" : "card");
     return (
       <Image
-        src={imageUrl}
+        src={getOptimizedCloudinaryUrl(imageUrl, resolvedVariant)}
         alt={alt}
         fill
         priority={priority}

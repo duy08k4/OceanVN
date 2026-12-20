@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Image as ImageIcon, Plus, Star, Trash2 } from "lucide-react";
 import { PUBLIC_POST_TYPE_OPTIONS } from "@/src/config";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
 import type { Post, PostType } from "@/src/types";
@@ -354,7 +355,7 @@ function PostFormDrawerContent({
                     {asset.url ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
-                        src={asset.url}
+                        src={getOptimizedCloudinaryUrl(asset.url, "card")}
                         alt={asset.description || "Ảnh bài viết"}
                         className="h-full w-full object-cover"
                       />

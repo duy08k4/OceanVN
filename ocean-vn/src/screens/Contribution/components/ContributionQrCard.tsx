@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Check, Copy, Landmark, StickyNote, UserCheck } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import type { ContributionQr } from "@/src/types";
 
 interface ContributionQrCardProps {
@@ -42,7 +43,7 @@ export default function ContributionQrCard({ item }: ContributionQrCardProps) {
       <div className="mx-auto shrink-0 sm:mx-0">
         <div className="w-44 overflow-hidden rounded-xl border border-border bg-white p-2.5 shadow-2xs sm:w-48">
           <Image
-            src={item.qr_url}
+            src={getOptimizedCloudinaryUrl(item.qr_url, "card")}
             alt={`Mã QR chuyển khoản ${item.bank_name} - ${item.representative}`}
             width={192}
             height={192}

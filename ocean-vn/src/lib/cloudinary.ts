@@ -136,6 +136,69 @@ export async function deleteCloudinaryAssets(
   };
 }
 
+export type CloudinaryImageVariant = "card" | "full";
+
+const CLOUDINARY_IMAGE_TRANSFORMS: Record<CloudinaryImageVariant, string> = {
+  card: "c_limit,w_800,f_auto,q_auto:good",
+  full: "c_limit,w_1600,f_auto,q_auto:good",
+};
+
+const CLOUDINARY_UPLOAD_MARKER = "/image/upload/";
+
+function hasCloudinaryTransformSegment(segment: string): boolean {
+  if (!segment || /^v\d+$/.test(segment)) {
+    return false;
+  }
+  return /(?:^|,)(?:f_|q_|c_(?:limit|fill|fit|scale|thumb|crop|pad)|w_\d+|h_\d+|dpr_)/.test(
+    segment
+  );
+}
+
+/**
+ * Chèn transformation Cloudinary (`c_limit,w_...,f_auto,q_auto:good`) ngay sau `/image/upload/`
+ * cho mọi ảnh lưu trên Cloudinary; ảnh local, `blob:`, `data:`, URL ngoài hoặc URL đã có
+ * transformation sẽ được giữ nguyên.
+ */
+export function getOptimizedCloudinaryUrl(
+  url: string,
+  variant: CloudinaryImageVariant = "card"
+): string {
+  const trimmed = url.trim();
+  if (!trimmed) return url;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      parsed.hostname !== "res.cloudinary.com"
+    ) {
+      return url;
+    }
+
+    const markerIdx = parsed.pathname.indexOf(CLOUDINARY_UPLOAD_MARKER);
+    if (markerIdx === -1) return url;
+
+    const prefix = parsed.pathname.slice(
+      0,
+      markerIdx + CLOUDINARY_UPLOAD_MARKER.length
+    );
+    const rest = parsed.pathname.slice(
+      markerIdx + CLOUDINARY_UPLOAD_MARKER.length
+    );
+    if (!rest) return url;
+
+    const firstSegment = rest.split("/")[0] ?? "";
+    if (hasCloudinaryTransformSegment(firstSegment)) {
+      return url;
+    }
+
+    parsed.pathname = `${prefix}${CLOUDINARY_IMAGE_TRANSFORMS[variant]}/${rest}`;
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 /**
  * Xóa danh sách public_id cũ trên Cloudinary theo cơ chế best-effort:
  * trả về số public_id thất bại để UI cảnh báo nhẹ mà không làm hỏng kết quả DB đã lưu.

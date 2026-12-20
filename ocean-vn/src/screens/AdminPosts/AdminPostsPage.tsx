@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Edit3, ExternalLink, Plus, Search, Trash2 } from "lucide-react";
 import { PUBLIC_POST_TYPE_OPTIONS } from "@/src/config";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import { formatDateTimeVi, normalizeVietnameseText } from "@/src/lib/format";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
@@ -253,7 +254,7 @@ export default function AdminPostsPage() {
                           {cover ? (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
-                              src={cover.url}
+                              src={getOptimizedCloudinaryUrl(cover.url, "card")}
                               alt={post.title}
                               className="h-full w-full object-cover"
                             />

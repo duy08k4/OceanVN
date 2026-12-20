@@ -1,6 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import { User } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import type { TeamMember } from "@/src/types";
 
 interface TeamMembersGridProps {
@@ -48,9 +49,10 @@ export default function TeamMembersGrid({
               <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-border bg-surface">
                 {member.avatarUrl ? (
                   <Image
-                    src={member.avatarUrl}
+                    src={getOptimizedCloudinaryUrl(member.avatarUrl, "card")}
                     alt={member.name}
                     fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                     className="object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                 ) : (

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Edit3, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import { hasAnyPermission } from "@/src/lib/permissions";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
@@ -427,7 +428,7 @@ export default function AdminOrgQrsPage() {
               <div className="h-24 w-24 shrink-0 overflow-hidden rounded-md border border-border bg-surface p-1">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={qr.qr_url}
+                  src={getOptimizedCloudinaryUrl(qr.qr_url, "card")}
                   alt={qr.bank_name}
                   className="h-full w-full object-contain"
                 />

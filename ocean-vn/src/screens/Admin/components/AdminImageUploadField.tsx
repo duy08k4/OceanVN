@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, Trash2, UploadCloud } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -108,10 +109,13 @@ export default function AdminImageUploadField({
     });
   }
 
+  const trimmedUrl = value.url.trim();
   const displayedPreview =
     value.pendingFile && localPreviewUrl
       ? localPreviewUrl
-      : value.url.trim() || null;
+      : trimmedUrl
+        ? getOptimizedCloudinaryUrl(trimmedUrl, "card")
+        : null;
 
   const previewFrameClass =
     previewShape === "logo"

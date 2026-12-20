@@ -34,6 +34,7 @@ export default function FeaturedActivityCard({
           alt={primaryAsset?.description ?? post.title}
           aspectHint="Ảnh nổi bật 16:10"
           priority
+          cloudinaryVariant="full"
           className="transition-transform duration-300 group-hover:scale-[1.02]"
         />
 

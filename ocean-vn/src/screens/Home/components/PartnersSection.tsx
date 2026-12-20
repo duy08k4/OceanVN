@@ -1,6 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import type { SupportingOrganization } from "@/src/types";
 
 interface PartnersSectionProps {
@@ -35,7 +36,7 @@ export default function PartnersSection({ partners }: PartnersSectionProps) {
               <div className="flex h-10 items-center">
                 {partner.logoUrl ? (
                   <Image
-                    src={partner.logoUrl}
+                    src={getOptimizedCloudinaryUrl(partner.logoUrl, "card")}
                     alt={`Logo ${partner.name}`}
                     width={140}
                     height={40}

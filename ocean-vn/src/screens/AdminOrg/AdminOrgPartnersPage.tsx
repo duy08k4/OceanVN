@@ -3,14 +3,8 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-  Edit3,
-  ExternalLink,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { Edit3, ExternalLink, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { hasAnyPermission } from "@/src/lib/permissions";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
 import AdminImageUploadField, {
@@ -339,7 +333,10 @@ export default function AdminOrgPartnersPage() {
                           <div className="flex h-9 w-16 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-white p-1">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={partner.logo_url}
+                              src={getOptimizedCloudinaryUrl(
+                                partner.logo_url,
+                                "card"
+                              )}
                               alt={partner.name}
                               className="h-full w-full object-contain"
                             />

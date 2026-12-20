@@ -13,6 +13,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import type { HomeBannerData } from "@/src/types";
 import MediaPlaceholder from "./MediaPlaceholder";
@@ -386,7 +387,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
             >
               {currentSlide.imageUrl ? (
                 <Image
-                  src={currentSlide.imageUrl}
+                  src={getOptimizedCloudinaryUrl(currentSlide.imageUrl, "full")}
                   alt={currentSlide.imageAlt}
                   fill
                   priority

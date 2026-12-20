@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { Camera, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import type { PostAsset } from "@/src/types";
 
 interface ActivityMediaGalleryProps {
@@ -74,7 +75,7 @@ export default function ActivityMediaGallery({
             className="group relative block aspect-[16/9] w-full cursor-zoom-in overflow-hidden rounded-xl border border-border bg-surface-muted text-left"
           >
             <Image
-              src={primaryAsset.url}
+              src={getOptimizedCloudinaryUrl(primaryAsset.url, "full")}
               alt={primaryAsset.description ?? title}
               fill
               priority
@@ -131,7 +132,7 @@ export default function ActivityMediaGallery({
                     className="group relative aspect-[16/10] w-full cursor-zoom-in overflow-hidden rounded-xl border border-border bg-surface-muted"
                   >
                     <Image
-                      src={asset.url}
+                      src={getOptimizedCloudinaryUrl(asset.url, "card")}
                       alt={asset.description ?? title}
                       fill
                       className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
@@ -196,7 +197,7 @@ export default function ActivityMediaGallery({
               className="relative h-full w-full"
             >
               <Image
-                src={activeAsset.url}
+                src={getOptimizedCloudinaryUrl(activeAsset.url, "full")}
                 alt={activeAsset.description ?? title}
                 fill
                 priority

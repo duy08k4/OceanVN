@@ -12,7 +12,10 @@ import {
   Trash2,
   User,
 } from "lucide-react";
-import type { CloudinaryFolderScope } from "@/src/lib/cloudinary";
+import {
+  type CloudinaryFolderScope,
+  getOptimizedCloudinaryUrl,
+} from "@/src/lib/cloudinary";
 import { normalizeVietnameseText } from "@/src/lib/format";
 import { hasAnyPermission } from "@/src/lib/permissions";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
@@ -441,7 +444,10 @@ export default function OrgPeopleManager({
                             {item.thumbnail ? (
                               /* eslint-disable-next-line @next/next/no-img-element */
                               <img
-                                src={item.thumbnail}
+                                src={getOptimizedCloudinaryUrl(
+                                  item.thumbnail,
+                                  "card"
+                                )}
                                 alt={item.name}
                                 className="h-full w-full object-cover"
                               />

@@ -11,6 +11,7 @@ import {
 import type { AboutPageData, OrgPersonItem, TeamMember } from "@/src/types";
 import { DEFAULT_ABOUT_DATA } from "./aboutData";
 import AboutIntroSection from "./components/AboutIntroSection";
+import ContributorsSection from "./components/ContributorsSection";
 import TeamMembersGrid from "./components/TeamMembersGrid";
 
 interface AboutPageProps {
@@ -120,12 +121,11 @@ export default function AboutPage({ data = DEFAULT_ABOUT_DATA }: AboutPageProps)
       )}
 
       {contributors.length > 0 && (
-        <TeamMembersGrid
+        <ContributorsSection
           sectionId="about-contributors-heading"
           title={data.contributorsTitle ?? "Cá nhân đóng góp"}
           countLabel="cá nhân đóng góp"
-          members={contributors}
-          borderedTop
+          contributors={contributors}
         />
       )}
     </div>

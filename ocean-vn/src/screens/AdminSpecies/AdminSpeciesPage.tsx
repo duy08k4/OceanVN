@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import { formatDateVi } from "@/src/lib/format";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
@@ -384,7 +385,10 @@ export default function AdminSpeciesPage() {
                             {thumb ? (
                               /* eslint-disable-next-line @next/next/no-img-element */
                               <img
-                                src={thumb.thumbnail}
+                                src={getOptimizedCloudinaryUrl(
+                                  thumb.thumbnail,
+                                  "card"
+                                )}
                                 alt={commonName || item.species || "Ảnh loài"}
                                 className="h-full w-full object-cover"
                               />

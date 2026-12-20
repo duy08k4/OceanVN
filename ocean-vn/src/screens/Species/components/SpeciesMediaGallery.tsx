@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { Camera, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
+import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
 import type { SpeciesThumbnail } from "@/src/types";
 
@@ -75,7 +76,7 @@ export default function SpeciesMediaGallery({
             className="group relative block aspect-[16/10] w-full cursor-zoom-in overflow-hidden rounded-xl border border-border bg-surface-muted text-left"
           >
             <Image
-              src={primaryThumbnail.thumbnail}
+              src={getOptimizedCloudinaryUrl(primaryThumbnail.thumbnail, "full")}
               alt={primaryThumbnail.description ?? scientificName}
               fill
               priority
@@ -115,7 +116,7 @@ export default function SpeciesMediaGallery({
                   className="group relative aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-lg border border-border bg-surface-muted"
                 >
                   <Image
-                    src={item.thumbnail}
+                    src={getOptimizedCloudinaryUrl(item.thumbnail, "card")}
                     alt={item.description ?? scientificName}
                     fill
                     className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
@@ -178,7 +179,7 @@ export default function SpeciesMediaGallery({
               className="relative h-full w-full"
             >
               <Image
-                src={activeItem.thumbnail}
+                src={getOptimizedCloudinaryUrl(activeItem.thumbnail, "full")}
                 alt={activeItem.description ?? scientificName}
                 fill
                 priority
