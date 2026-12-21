@@ -84,14 +84,16 @@ const SpeciesDetailContent = memo(function SpeciesDetailContent({
                   </dt>
                   <dd
                     className={
-                      row.label === "Chi"
-                        ? "truncate font-sans font-semibold italic text-foreground"
-                        : row.label === "Loài"
-                          ? "truncate font-sans font-semibold text-foreground"
-                          : "truncate font-medium text-foreground"
+                      row.label === "Chi" || row.label === "Loài"
+                        ? "truncate font-sans font-semibold text-foreground"
+                        : "truncate font-medium text-foreground"
                     }
                   >
-                    {row.label === "Loài" ? (
+                    {row.label === "Chi" ? (
+                      <ScientificName
+                        item={{ genus: null, species: row.value }}
+                      />
+                    ) : row.label === "Loài" ? (
                       <ScientificName item={{ ...species, genus: null }} />
                     ) : (
                       row.value

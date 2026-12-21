@@ -17,6 +17,11 @@ export interface PublicSpeciesListParams {
   search?: string;
   group?: string;
   threatened_symbol?: SpeciesThreatenedFilter;
+  phylum?: string;
+  class?: string;
+  order?: string;
+  family?: string;
+  genus?: string;
 }
 
 export interface PaginatedPublicSpeciesResponse {
@@ -55,6 +60,11 @@ export function fetchPublicSpeciesList(
       params.threatened_symbol && params.threatened_symbol !== "all"
         ? params.threatened_symbol
         : undefined,
+    phylum: params.phylum,
+    class: params.class,
+    order: params.order,
+    family: params.family,
+    genus: params.genus,
   });
   return apiGet<PaginatedPublicSpeciesResponse>(`/species${qs}`, {
     auth: options?.auth ?? false,

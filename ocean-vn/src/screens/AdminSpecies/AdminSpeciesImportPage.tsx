@@ -16,12 +16,15 @@ import {
   OctagonX,
   Play,
   RotateCcw,
+  Search,
   Star,
-  UploadCloud,
+  X,
 } from "lucide-react";
 import { cn } from "@/src/lib/cn";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
+import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
+import ScientificName from "@/src/screens/Species/components/ScientificName";
 import type {
   SpeciesImportMatchGroup,
   SpeciesImportParseResult,
@@ -42,11 +45,52 @@ import {
 import {
   formatFileSizeLabel,
   matchSpeciesWithImages,
-  parseSpeciesSpreadsheetFile,
+  parseSpeciesWorkbookSheets,
+  stripImageExtension,
   type ImageFileCandidateInput,
+  type ParsedSpreadsheetSheetOption,
 } from "./speciesImportHelpers";
 
-const IMAGE_FILE_PATTERN = /\.(jpe?g|png|webp|avif|bmp)$/i;
+const IMAGE_FILE_PATTERN = /\.(jpe?g|jfif|png|webp|avif|bmp|gif)$/i;
+const SHORT_EXTENSION_PATTERN = /\.[a-z0-9]{1,5}$/i;
+
+async function isSupportedImageFile(file: File): Promise<boolean> {
+  if (IMAGE_FILE_PATTERN.test(file.name)) return true;
+  if (file.type.startsWith("image/")) return true;
+
+  const baseName = file.name.split(/[\\/]/).pop() ?? file.name;
+  // Chỉ kiểm tra magic bytes cho file ảnh bị mất phần mở rộng (vd: "15. Acropora grandis (Brook, 1892)")
+  if (SHORT_EXTENSION_PATTERN.test(baseName) || file.size < 12) {
+    return false;
+  }
+
+  try {
+    const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng =
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47;
+    const isGif =
+      bytes[0] === 0x47 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x38;
+    const isWebp =
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50;
+    return isJpeg || isPng || isGif || isWebp;
+  } catch {
+    return false;
+  }
+}
 
 type ImportFlowState =
   | "idle"
@@ -71,6 +115,114 @@ function buildTaxonomyLine(item: SpeciesImportPreviewItem): string {
   return [item.phylum, item.class, item.order, item.family, item.genus]
     .filter((value): value is string => Boolean(value))
     .join(" › ");
+}
+
+function matchesSearchTokens(
+  parts: Array<string | null | undefined>,
+  normalizedQuery: string
+): boolean {
+  if (!normalizedQuery) return true;
+  return parts
+    .filter((part): part is string => Boolean(part))
+    .join(" ")
+    .toLowerCase()
+    .includes(normalizedQuery);
+}
+
+function EmptySearchState({
+  label,
+  query,
+  onClear,
+}: {
+  label: string;
+  query: string;
+  onClear: () => void;
+}) {
+  return (
+    <div className="py-8 text-center text-xs text-foreground-muted">
+      <p>
+        Không tìm thấy {label} nào phù hợp với từ khóa{" "}
+        <span className="font-mono text-foreground">
+          {"\""}{query}{"\""}
+        </span>
+        .
+      </p>
+      <button
+        type="button"
+        onClick={onClear}
+        className="mt-2 font-medium text-foreground underline underline-offset-4"
+      >
+        Xóa bộ lọc
+      </button>
+    </div>
+  );
+}
+
+function getImportModeLabel(
+  mode: SpeciesBatchImportMode,
+  hasMatched: boolean
+): string {
+  if (!hasMatched || mode === "data_only") {
+    return "Chỉ thêm dữ liệu từ Excel (không tải ảnh)";
+  }
+  return "Chỉ thêm các loài đã khớp ảnh";
+}
+
+function buildUploadActionMeta(params: {
+  mode: SpeciesBatchImportMode;
+  totalBatchItems: number;
+  matchedCount: number;
+  dataOnlyCount: number;
+  extraImageCount: number;
+  selectedImageCount: number;
+  totalMatchedImages: number;
+}): { buttonLabel: string; summaryText: string } {
+  const {
+    mode,
+    totalBatchItems,
+    matchedCount,
+    dataOnlyCount,
+    extraImageCount,
+    selectedImageCount,
+    totalMatchedImages,
+  } = params;
+
+  if (totalBatchItems === 0) {
+    return {
+      buttonLabel: "Cần file Excel để thêm loài",
+      summaryText:
+        selectedImageCount > 0
+          ? `Đã đọc ${selectedImageCount} ảnh. Màn hình này tạo hồ sơ loài từ file Excel (không hỗ trợ chỉ thêm ảnh rời mà không có Excel); hãy chọn file Excel để đối khớp và tải lên.`
+          : "Chọn file Excel dữ liệu loài (có thể kèm thư mục ảnh) để xem tùy chọn tải lên.",
+    };
+  }
+
+  if (matchedCount === 0) {
+    return {
+      buttonLabel: `Chỉ thêm dữ liệu (${totalBatchItems} loài · 0 ảnh)`,
+      summaryText:
+        extraImageCount > 0
+          ? `Sẽ lưu dữ liệu của ${totalBatchItems} loài từ Excel; chưa có ảnh nào khớp trong ${extraImageCount} ảnh đã chọn.`
+          : `Sẽ lưu dữ liệu chữ & tọa độ của ${totalBatchItems} loài từ Excel (không tải ảnh lên Cloudinary).`,
+    };
+  }
+
+  if (mode === "data_only") {
+    return {
+      buttonLabel: `Chỉ thêm dữ liệu (${totalBatchItems} loài · 0 ảnh)`,
+      summaryText: `Sẽ chỉ lưu dữ liệu chữ & tọa độ của ${totalBatchItems} loài từ Excel; bỏ qua toàn bộ thư mục ảnh (${selectedImageCount} ảnh, không tải lên Cloudinary).`,
+    };
+  }
+
+  const skippedParts = [
+    dataOnlyCount > 0 ? `${dataOnlyCount} loài chưa có ảnh` : null,
+    extraImageCount > 0 ? `${extraImageCount} ảnh chưa khớp` : null,
+  ].filter(Boolean);
+
+  return {
+    buttonLabel: `Chỉ thêm loài khớp ảnh (${matchedCount} loài · ${totalMatchedImages} ảnh)`,
+    summaryText: `Sẽ tạo ${matchedCount} loài đã khớp kèm ${totalMatchedImages} ảnh lên Cloudinary${skippedParts.length > 0 ? `; bỏ qua ${skippedParts.join(" và ")}` : ""}.`,
+  };
 }
 
 function getPhaseLabel(progress: SpeciesBatchProgress | null): string {
@@ -102,8 +254,10 @@ function SpeciesItemSummary({ item }: { item: SpeciesImportPreviewItem }) {
         <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground-muted">
           {formatRowRangeLabel(item.sourceRows)}
         </span>
-        <h3 className="text-sm font-semibold italic text-foreground">
-          {item.species}
+        <h3 className="text-sm font-semibold text-foreground">
+          <ScientificName
+            item={{ genus: item.genus, species: item.species }}
+          />
         </h3>
         {item.threatened_symbol && (
           <span className="rounded border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-foreground">
@@ -176,10 +330,17 @@ export default function AdminSpeciesImportPage() {
   const objectUrlsRef = useRef<string[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const rollbackOnAbortRef = useRef<boolean>(false);
+  const resultsScrollRef = useRef<HTMLDivElement | null>(null);
 
   const [excelFileName, setExcelFileName] = useState<string | null>(null);
   const [excelParsing, setExcelParsing] = useState(false);
   const [excelError, setExcelError] = useState<string | null>(null);
+  const [availableSheets, setAvailableSheets] = useState<
+    ParsedSpreadsheetSheetOption[]
+  >([]);
+  const [selectedSheetName, setSelectedSheetName] = useState<string | null>(
+    null
+  );
   const [parseResult, setParseResult] =
     useState<SpeciesImportParseResult | null>(null);
 
@@ -193,7 +354,17 @@ export default function AdminSpeciesImportPage() {
 
   const [activeTab, setActiveTab] =
     useState<SpeciesImportMatchGroup>("matched");
-  const [surplusModalOpen, setSurplusModalOpen] = useState(false);
+  const [uploadMode, setUploadMode] =
+    useState<SpeciesBatchImportMode>("matched_only");
+  const [modalUploadMode, setModalUploadMode] =
+    useState<SpeciesBatchImportMode>("matched_only");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(12);
+  const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [progressModalOpen, setProgressModalOpen] = useState(false);
+  const [confirmCountdown, setConfirmCountdown] = useState(0);
   const [importState, setImportState] = useState<ImportFlowState>("idle");
   const [importModeLabel, setImportModeLabel] = useState<string>("");
   const [progress, setProgress] = useState<SpeciesBatchProgress | null>(null);
@@ -221,6 +392,16 @@ export default function AdminSpeciesImportPage() {
       revokeSelectedObjectUrls();
     };
   }, []);
+
+  const isConfirmCountingDown = confirmCountdown > 0;
+
+  useEffect(() => {
+    if (!confirmModalOpen || !isConfirmCountingDown) return;
+    const timer = window.setInterval(() => {
+      setConfirmCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [confirmModalOpen, isConfirmCountingDown]);
 
   const matchResult = useMemo(() => {
     const rawMatch = matchSpeciesWithImages(
@@ -257,6 +438,169 @@ export default function AdminSpeciesImportPage() {
     0
   );
   const totalBatchItems = matchedItems.length + dataOnlyItems.length;
+
+  const effectiveUploadMode: SpeciesBatchImportMode =
+    matchedItems.length === 0 ? "data_only" : uploadMode;
+
+  const modalEffectiveMode: SpeciesBatchImportMode =
+    matchedItems.length === 0 ? "data_only" : modalUploadMode;
+
+  const uploadActionMeta = useMemo(
+    () =>
+      buildUploadActionMeta({
+        mode: effectiveUploadMode,
+        totalBatchItems,
+        matchedCount: matchedItems.length,
+        dataOnlyCount: dataOnlyItems.length,
+        extraImageCount: extraImages.length,
+        selectedImageCount: selectedImages.length,
+        totalMatchedImages,
+      }),
+    [
+      dataOnlyItems.length,
+      effectiveUploadMode,
+      extraImages.length,
+      matchedItems.length,
+      selectedImages.length,
+      totalBatchItems,
+      totalMatchedImages,
+    ]
+  );
+
+  const modalActionMeta = useMemo(
+    () =>
+      buildUploadActionMeta({
+        mode: modalEffectiveMode,
+        totalBatchItems,
+        matchedCount: matchedItems.length,
+        dataOnlyCount: dataOnlyItems.length,
+        extraImageCount: extraImages.length,
+        selectedImageCount: selectedImages.length,
+        totalMatchedImages,
+      }),
+    [
+      dataOnlyItems.length,
+      extraImages.length,
+      matchedItems.length,
+      modalEffectiveMode,
+      selectedImages.length,
+      totalBatchItems,
+      totalMatchedImages,
+    ]
+  );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredMatchedItems = useMemo(() => {
+    if (!normalizedQuery) return matchedItems;
+    return matchedItems.filter((item) =>
+      matchesSearchTokens(
+        [
+          item.species,
+          item.genus,
+          item.family,
+          item.group,
+          item.threatened_symbol,
+          formatRowRangeLabel(item.sourceRows),
+          ...item.common_names,
+          ...item.images.map((img) => img.fileName),
+        ],
+        normalizedQuery
+      )
+    );
+  }, [matchedItems, normalizedQuery]);
+
+  const filteredDataOnlyItems = useMemo(() => {
+    if (!normalizedQuery) return dataOnlyItems;
+    return dataOnlyItems.filter((item) =>
+      matchesSearchTokens(
+        [
+          item.species,
+          item.genus,
+          item.family,
+          item.group,
+          item.threatened_symbol,
+          formatRowRangeLabel(item.sourceRows),
+          ...item.common_names,
+        ],
+        normalizedQuery
+      )
+    );
+  }, [dataOnlyItems, normalizedQuery]);
+
+  const filteredExtraImages = useMemo(() => {
+    if (!normalizedQuery) return extraImages;
+    return extraImages.filter((img) =>
+      matchesSearchTokens(
+        [
+          img.fileName,
+          img.normalizedStem,
+          stripImageExtension(img.fileName),
+          img.file?.webkitRelativePath,
+        ],
+        normalizedQuery
+      )
+    );
+  }, [extraImages, normalizedQuery]);
+
+  const activeRawCount =
+    activeTab === "matched"
+      ? matchedItems.length
+      : activeTab === "data_only"
+        ? dataOnlyItems.length
+        : extraImages.length;
+
+  const activeFilteredCount =
+    activeTab === "matched"
+      ? filteredMatchedItems.length
+      : activeTab === "data_only"
+        ? filteredDataOnlyItems.length
+        : filteredExtraImages.length;
+
+  const totalPages = Math.max(1, Math.ceil(activeFilteredCount / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStart = (safePage - 1) * pageSize;
+
+  const paginatedMatchedItems = filteredMatchedItems.slice(
+    pageStart,
+    pageStart + pageSize
+  );
+  const paginatedDataOnlyItems = filteredDataOnlyItems.slice(
+    pageStart,
+    pageStart + pageSize
+  );
+  const paginatedExtraImages = filteredExtraImages.slice(
+    pageStart,
+    pageStart + pageSize
+  );
+
+  const activeItemLabel =
+    activeTab === "matched"
+      ? "loài khớp ảnh"
+      : activeTab === "data_only"
+        ? "loài chỉ có dữ liệu"
+        : "ảnh chưa khớp";
+
+  function scrollResultsToTop() {
+    resultsScrollRef.current?.scrollTo({ top: 0 });
+  }
+
+  function handleTabChange(nextTab: SpeciesImportMatchGroup) {
+    setActiveTab(nextTab);
+    setCurrentPage(1);
+    scrollResultsToTop();
+  }
+
+  function handlePageChange(nextPage: number) {
+    setCurrentPage(nextPage);
+    scrollResultsToTop();
+  }
+
+  function clearSearchFilter() {
+    setSearchQuery("");
+    setCurrentPage(1);
+    scrollResultsToTop();
+  }
 
   const rollbackMutation = useMutation({
     mutationFn: rollbackCreatedSpeciesAndImages,
@@ -364,6 +708,48 @@ export default function AdminSpeciesImportPage() {
     }));
   }
 
+  function applyParsedSheetSelection(
+    sheetOption: ParsedSpreadsheetSheetOption | null
+  ) {
+    setSelectedSheetName(sheetOption?.name ?? null);
+    setPrimaryImageBySpecies({});
+    setSearchQuery("");
+    setCurrentPage(1);
+    scrollResultsToTop();
+    setImportState("idle");
+    setImportOutcome(null);
+    setStatusMessage(null);
+    setProgress(null);
+
+    if (!sheetOption || !sheetOption.parseResult) {
+      setParseResult(null);
+      setExcelError(
+        sheetOption?.errorMessage ??
+          "Không tìm thấy dữ liệu loài hợp lệ trong sheet đã chọn."
+      );
+      return;
+    }
+
+    const parsed = sheetOption.parseResult;
+    setExcelError(null);
+    setParseResult(parsed);
+
+    const previewMatch = matchSpeciesWithImages(parsed.items, selectedImages);
+    if (previewMatch.matchedItems.length > 0) {
+      setActiveTab("matched");
+    } else if (previewMatch.dataOnlyItems.length > 0) {
+      setActiveTab("data_only");
+    } else if (previewMatch.extraImages.length > 0) {
+      setActiveTab("extra_image");
+    }
+  }
+
+  function handleSelectSheet(sheetName: string) {
+    const matchedSheet = availableSheets.find((s) => s.name === sheetName);
+    if (!matchedSheet) return;
+    applyParsedSheetSelection(matchedSheet);
+  }
+
   async function handleSelectExcel(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -371,6 +757,9 @@ export default function AdminSpeciesImportPage() {
 
     setExcelParsing(true);
     setExcelError(null);
+    setSheetModalOpen(false);
+    setAvailableSheets([]);
+    setSelectedSheetName(null);
     setExcelFileName(`${file.name} (${formatFileSizeLabel(file.size)})`);
     setImportState("idle");
     setImportOutcome(null);
@@ -379,23 +768,26 @@ export default function AdminSpeciesImportPage() {
 
     try {
       const validCodes = threatenedLevelsQuery.data?.map((item) => item.code);
-      const parsed = await parseSpeciesSpreadsheetFile(file, validCodes);
-      setParseResult(parsed);
-      setPrimaryImageBySpecies({});
+      const workbook = await parseSpeciesWorkbookSheets(file, validCodes);
+      const sheetOptions = workbook.isMultiSheetCapable ? workbook.sheets : [];
+      setAvailableSheets(sheetOptions);
 
-      const previewMatch = matchSpeciesWithImages(parsed.items, selectedImages);
-      if (previewMatch.matchedItems.length > 0) {
-        setActiveTab("matched");
-      } else if (previewMatch.dataOnlyItems.length > 0) {
-        setActiveTab("data_only");
-      } else if (previewMatch.extraImages.length > 0) {
-        setActiveTab("extra_image");
+      const defaultOption =
+        workbook.sheets.find((s) => s.name === workbook.defaultSheetName) ??
+        workbook.sheets[0] ??
+        null;
+      applyParsedSheetSelection(defaultOption);
+
+      if (sheetOptions.length > 1) {
+        setSheetModalOpen(true);
       }
     } catch (err) {
       const message =
         err instanceof Error
           ? err.message
           : "Không thể đọc file Excel. Vui lòng kiểm tra lại định dạng bảng.";
+      setAvailableSheets([]);
+      setSelectedSheetName(null);
       setParseResult(null);
       setExcelError(message);
     } finally {
@@ -403,11 +795,13 @@ export default function AdminSpeciesImportPage() {
     }
   }
 
-  function handleSelectFolder(e: React.ChangeEvent<HTMLInputElement>) {
-    const pickedFiles = Array.from(e.target.files ?? []).filter((f) =>
-      IMAGE_FILE_PATTERN.test(f.name)
-    );
+  async function handleSelectFolder(e: React.ChangeEvent<HTMLInputElement>) {
+    const rawFiles = Array.from(e.target.files ?? []);
     e.target.value = "";
+    if (rawFiles.length === 0) return;
+
+    const checks = await Promise.all(rawFiles.map((f) => isSupportedImageFile(f)));
+    const pickedFiles = rawFiles.filter((_, idx) => checks[idx]);
     if (pickedFiles.length === 0) return;
 
     revokeSelectedObjectUrls();
@@ -428,6 +822,9 @@ export default function AdminSpeciesImportPage() {
 
     setSelectedImages(nextImages);
     setPrimaryImageBySpecies({});
+    setSearchQuery("");
+    setCurrentPage(1);
+    scrollResultsToTop();
     setFolderSummary(
       `${nextImages.length} ảnh hợp lệ (${formatFileSizeLabel(totalBytes)})`
     );
@@ -452,13 +849,24 @@ export default function AdminSpeciesImportPage() {
   function resetAllInputs() {
     if (importState === "running") return;
     revokeSelectedObjectUrls();
+    setConfirmModalOpen(false);
+    setSheetModalOpen(false);
+    setProgressModalOpen(false);
+    setConfirmCountdown(0);
     setExcelFileName(null);
     setExcelError(null);
+    setAvailableSheets([]);
+    setSelectedSheetName(null);
     setParseResult(null);
     setFolderSummary(null);
     setSelectedImages([]);
     setPrimaryImageBySpecies({});
     setActiveTab("matched");
+    setUploadMode("matched_only");
+    setModalUploadMode("matched_only");
+    setSearchQuery("");
+    setCurrentPage(1);
+    scrollResultsToTop();
     setImportState("idle");
     setImportOutcome(null);
     setStatusMessage(null);
@@ -467,33 +875,41 @@ export default function AdminSpeciesImportPage() {
   }
 
   function startImportProcess(mode: SpeciesBatchImportMode) {
-    setSurplusModalOpen(false);
-    if (totalBatchItems === 0 || importMutation.isPending) return;
+    setConfirmModalOpen(false);
+    setConfirmCountdown(0);
+    const targetItems =
+      mode === "matched_only" ? matchedItems : [...matchedItems, ...dataOnlyItems];
+    if (targetItems.length === 0 || importMutation.isPending) return;
+
+    const targetImagesCount =
+      mode === "data_only"
+        ? 0
+        : targetItems.reduce((sum, item) => sum + item.images.length, 0);
 
     rollbackOnAbortRef.current = false;
-    setImportModeLabel(
-      mode === "with_matched_images"
-        ? "Thêm loài (Không bao gồm ảnh không khớp dữ liệu)"
-        : "Chỉ thêm dữ liệu và không có ảnh"
-    );
+    setImportModeLabel(getImportModeLabel(mode, matchedItems.length > 0));
     setImportState("running");
+    setProgressModalOpen(true);
     setImportOutcome(null);
     setStatusMessage(null);
     setProgress({
-      phase: mode === "with_matched_images" && matchedItems.length > 0 ? "signing" : "saving_batch",
+      phase:
+        mode !== "data_only" && targetImagesCount > 0
+          ? "signing"
+          : "saving_batch",
       currentChunk: 1,
-      totalChunks: Math.max(1, Math.ceil(totalBatchItems / SPECIES_IMPORT_BATCH_SIZE)),
+      totalChunks: Math.max(
+        1,
+        Math.ceil(targetItems.length / SPECIES_IMPORT_BATCH_SIZE)
+      ),
       processedSpecies: 0,
-      totalSpecies: totalBatchItems,
+      totalSpecies: targetItems.length,
       uploadedImages: 0,
-      totalImages:
-        mode === "with_matched_images"
-          ? matchedItems.reduce((sum, item) => sum + item.images.length, 0)
-          : 0,
+      totalImages: targetImagesCount,
     });
 
     importMutation.mutate({
-      items: [...matchedItems, ...dataOnlyItems],
+      items: targetItems,
       mode,
     });
   }
@@ -506,11 +922,21 @@ export default function AdminSpeciesImportPage() {
     ) {
       return;
     }
-    if (extraImages.length > 0) {
-      setSurplusModalOpen(true);
+    setModalUploadMode(effectiveUploadMode);
+    setConfirmCountdown(5);
+    setConfirmModalOpen(true);
+  }
+
+  function handleConfirmStartImport() {
+    if (
+      confirmCountdown > 0 ||
+      importMutation.isPending ||
+      rollbackMutation.isPending
+    ) {
       return;
     }
-    startImportProcess("with_matched_images");
+    setUploadMode(modalEffectiveMode);
+    startImportProcess(modalEffectiveMode);
   }
 
   function handleStopOnly() {
@@ -547,10 +973,20 @@ export default function AdminSpeciesImportPage() {
 
   const isBusy = importMutation.isPending || rollbackMutation.isPending;
 
+  useEffect(() => {
+    if (!isBusy) return;
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isBusy]);
+
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Import loài từ Excel"
+        title="Thêm nhiều loài"
         description="Chọn bảng dữ liệu Excel và thư mục ảnh để đối khớp theo tên khoa học trước khi tải lên từng cụm 30 loài."
         actions={
           <>
@@ -575,41 +1011,76 @@ export default function AdminSpeciesImportPage() {
       />
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <label className="flex cursor-pointer flex-col justify-between rounded-lg border border-dashed border-border-strong bg-background p-4 transition-colors hover:border-foreground">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-foreground">
-              {excelParsing ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+        <div className="flex flex-col justify-between rounded-lg border border-dashed border-border-strong bg-background p-4 transition-colors hover:border-foreground">
+          <label className="flex flex-1 cursor-pointer flex-col justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-foreground">
+                {excelParsing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                )}
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">
+                  1. File Excel dữ liệu loài (.xlsx, .csv)
+                </h2>
+                <p className="mt-1 text-justify text-xs leading-relaxed text-foreground-muted">
+                  Hỗ trợ file nhiều sheet: hệ thống lấy danh sách sheet để bạn tự chọn. Ô không có dữ liệu hãy để trống; dòng cùng Tên khoa học được tự động gộp.
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
+              <span className="truncate font-mono text-foreground-secondary">
+                {excelFileName ?? "Chưa chọn file dữ liệu (.xlsx, .csv)"}
+              </span>
+              <span className="shrink-0 font-medium text-foreground">
+                {excelParsing ? "Đang đọc..." : "Chọn file"}
+              </span>
+            </div>
+            <input
+              ref={excelInputRef}
+              type="file"
+              accept=".xlsx,.csv"
+              disabled={isBusy}
+              onChange={handleSelectExcel}
+              className="sr-only"
+            />
+          </label>
+
+          {availableSheets.length > 0 && (
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
+              <span className="shrink-0 font-medium text-foreground-muted">
+                Sheet dữ liệu ({availableSheets.length}):
+              </span>
+              <select
+                aria-label="Chọn sheet dữ liệu Excel"
+                disabled={isBusy || excelParsing}
+                value={selectedSheetName ?? ""}
+                onChange={(e) => handleSelectSheet(e.target.value)}
+                className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs font-medium text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
+              >
+                {availableSheets.map((sheetInfo) => (
+                  <option key={sheetInfo.name} value={sheetInfo.name}>
+                    {sheetInfo.parseResult
+                      ? `${sheetInfo.name} (${sheetInfo.parseResult.items.length} loài)`
+                      : `${sheetInfo.name} (chưa đúng cấu trúc bảng loài)`}
+                  </option>
+                ))}
+              </select>
+              {availableSheets.length > 1 && (
+                <button
+                  type="button"
+                  disabled={isBusy || excelParsing}
+                  onClick={() => setSheetModalOpen(true)}
+                  className="shrink-0 rounded border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-foreground hover:bg-surface-muted disabled:opacity-50"
+                >
+                  Chọn sheet
+                </button>
               )}
             </div>
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">
-                1. File Excel dữ liệu loài (.xlsx, .csv)
-              </h2>
-              <p className="mt-1 text-justify text-xs leading-relaxed text-foreground-muted">
-                Dòng 1 là tiêu đề cột, dòng 2 trở đi là dữ liệu. Hệ thống tự gộp các dòng cùng Tên khoa học; ô không có dữ liệu hãy để trống.
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
-            <span className="truncate font-mono text-foreground-secondary">
-              {excelFileName ?? "Chưa chọn file dữ liệu (.xlsx, .csv)"}
-            </span>
-            <span className="shrink-0 font-medium text-foreground">
-              {excelParsing ? "Đang đọc..." : "Chọn file"}
-            </span>
-          </div>
-          <input
-            ref={excelInputRef}
-            type="file"
-            accept=".xlsx,.csv"
-            disabled={isBusy}
-            onChange={handleSelectExcel}
-            className="sr-only"
-          />
-        </label>
+          )}
+        </div>
 
         <label className="flex cursor-pointer flex-col justify-between rounded-lg border border-dashed border-border-strong bg-background p-4 transition-colors hover:border-foreground">
           <div className="flex items-start gap-3">
@@ -621,7 +1092,7 @@ export default function AdminSpeciesImportPage() {
                 2. Thư mục ảnh loài (tùy chọn)
               </h2>
               <p className="mt-1 text-justify text-xs leading-relaxed text-foreground-muted">
-                Tên ảnh bắt đầu bằng Tên khoa học đầy đủ trong Excel (ví dụ: Isopora palifera (Lamarck, 1816)_1.jpg). Ảnh khớp đầu tiên được chọn làm ảnh đại diện.
+                Chỉ cần tên ảnh (hoặc tên thư mục chứa ảnh) có chứa cụm Tên khoa học (không phụ thuộc ký tự đầu/cuối như số thứ tự, dấu `.`, `_`, `-` hay phần mở rộng). Ảnh khớp đầu tiên được chọn làm ảnh đại diện.
               </p>
             </div>
           </div>
@@ -714,7 +1185,7 @@ export default function AdminSpeciesImportPage() {
         </section>
       )}
 
-      {importState !== "idle" && (
+      {importState !== "idle" && !progressModalOpen && (
         <section className="rounded-lg border border-border bg-background p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
@@ -782,58 +1253,142 @@ export default function AdminSpeciesImportPage() {
       )}
 
       <section className="overflow-hidden rounded-lg border border-border bg-background">
-        <div className="flex flex-col gap-3 border-b border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                {
-                  key: "matched",
-                  label: `Khớp đầy đủ (${matchedItems.length})`,
-                },
-                {
-                  key: "data_only",
-                  label: `Chỉ có dữ liệu (${dataOnlyItems.length})`,
-                },
-                {
-                  key: "extra_image",
-                  label: `Ảnh chưa khớp (${extraImages.length})`,
-                },
-              ] as const
-            ).map((tab) => (
+        <div className="border-b border-border bg-surface px-4 py-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  {
+                    key: "matched",
+                    label: `Khớp đầy đủ (${matchedItems.length})`,
+                  },
+                  {
+                    key: "data_only",
+                    label: `Chỉ có dữ liệu (${dataOnlyItems.length})`,
+                  },
+                  {
+                    key: "extra_image",
+                    label: `Ảnh chưa khớp (${extraImages.length})`,
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => handleTabChange(tab.key)}
+                  className={cn(
+                    "rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
+                    activeTab === tab.key
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border bg-background text-foreground-muted hover:text-foreground"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {totalBatchItems > 0 && matchedItems.length > 0 && (
+                <select
+                  aria-label="Chọn kiểu tải lên hàng loạt"
+                  disabled={isBusy}
+                  value={effectiveUploadMode}
+                  onChange={(e) =>
+                    setUploadMode(e.target.value as SpeciesBatchImportMode)
+                  }
+                  className="h-9 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
+                >
+                  <option value="matched_only">
+                    Chỉ thêm loài đã khớp ảnh ({matchedItems.length} loài · {totalMatchedImages} ảnh)
+                  </option>
+                  <option value="data_only">
+                    Chỉ thêm dữ liệu, không tải ảnh ({totalBatchItems} loài · 0 ảnh)
+                  </option>
+                </select>
+              )}
+
               <button
-                key={tab.key}
                 type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={cn(
-                  "rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
-                  activeTab === tab.key
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border bg-background text-foreground-muted hover:text-foreground"
-                )}
+                disabled={totalBatchItems === 0 || isBusy}
+                onClick={handleTriggerImport}
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md bg-foreground px-4 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {tab.label}
+                {importMutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {importMutation.isPending
+                    ? "Đang tải lên..."
+                    : uploadActionMeta.buttonLabel}
+                </span>
               </button>
-            ))}
+            </div>
           </div>
 
-          <button
-            type="button"
-            disabled={totalBatchItems === 0 || isBusy}
-            onClick={handleTriggerImport}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-4 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {importMutation.isPending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>
-              {importMutation.isPending ? "Đang tải lên..." : "Thêm loài"}
-            </span>
-          </button>
+          <p className="mt-2.5 text-xs leading-relaxed text-foreground-muted">
+            {uploadActionMeta.summaryText}
+          </p>
+
+          {(activeRawCount > 0 || searchQuery.length > 0) && (
+            <div className="mt-3 flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative w-full sm:max-w-xs">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-foreground-subtle"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                    scrollResultsToTop();
+                  }}
+                  placeholder="Tìm nhanh tên loài, tên ảnh, dòng..."
+                  className="h-8 w-full rounded-md border border-border bg-background pr-7 pl-8 text-xs text-foreground placeholder:text-foreground-subtle focus:border-foreground focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    onClick={clearSearchFilter}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 text-foreground-subtle hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-foreground-muted">
+                <span>Hiển thị</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                    scrollResultsToTop();
+                  }}
+                  className="h-8 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground focus:border-foreground focus:outline-none"
+                >
+                  {[12, 24, 48].map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+                <span>/ trang</span>
+              </label>
+            </div>
+          )}
         </div>
 
-        <div className="p-4">
+        <div
+          ref={resultsScrollRef}
+          className="max-h-[min(65vh,620px)] overflow-y-auto p-4"
+        >
           {activeTab === "matched" && (
             <div className="space-y-4">
               {matchedItems.length === 0 ? (
@@ -844,8 +1399,14 @@ export default function AdminSpeciesImportPage() {
                       : "Đã đọc xong dữ liệu Excel. Hãy chọn thêm thư mục ảnh để đối khớp hình ảnh cho từng loài."
                     : "Hãy chọn file Excel (.xlsx) và thư mục ảnh để xem kết quả đối khớp."}
                 </p>
+              ) : filteredMatchedItems.length === 0 ? (
+                <EmptySearchState
+                  label="loài khớp ảnh"
+                  query={searchQuery}
+                  onClear={clearSearchFilter}
+                />
               ) : (
-                matchedItems.map((item) => (
+                paginatedMatchedItems.map((item) => (
                   <div
                     key={item.id}
                     className="rounded-md border border-border bg-surface p-4"
@@ -874,6 +1435,7 @@ export default function AdminSpeciesImportPage() {
                             <img
                               src={img.previewUrl}
                               alt={img.fileName}
+                              loading="lazy"
                               className="h-full w-full object-cover"
                             />
                           </div>
@@ -918,8 +1480,14 @@ export default function AdminSpeciesImportPage() {
                     ? "Tất cả loài trong file Excel đều đã có ảnh khớp."
                     : "Chưa chọn file Excel dữ liệu loài (.xlsx, .csv)."}
                 </p>
+              ) : filteredDataOnlyItems.length === 0 ? (
+                <EmptySearchState
+                  label="loài chỉ có dữ liệu"
+                  query={searchQuery}
+                  onClear={clearSearchFilter}
+                />
               ) : (
-                dataOnlyItems.map((item) => (
+                paginatedDataOnlyItems.map((item) => (
                   <div
                     key={item.id}
                     className="flex flex-col justify-between gap-3 rounded-md border border-border bg-surface p-3.5 sm:flex-row sm:items-start"
@@ -947,9 +1515,15 @@ export default function AdminSpeciesImportPage() {
                       ? "Tất cả ảnh trong thư mục đều đã khớp với dữ liệu loài."
                       : "Hãy chọn file Excel để kiểm tra danh sách ảnh chưa khớp."}
                 </p>
+              ) : filteredExtraImages.length === 0 ? (
+                <EmptySearchState
+                  label="ảnh chưa khớp"
+                  query={searchQuery}
+                  onClear={clearSearchFilter}
+                />
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {extraImages.map((img) => (
+                  {paginatedExtraImages.map((img) => (
                     <div
                       key={img.id}
                       className="overflow-hidden rounded-md border border-border bg-surface"
@@ -959,15 +1533,16 @@ export default function AdminSpeciesImportPage() {
                         <img
                           src={img.previewUrl}
                           alt={img.fileName}
+                          loading="lazy"
                           className="h-full w-full object-cover"
                         />
                       </div>
                       <div className="p-3">
                         <p className="truncate font-mono text-xs font-medium text-foreground">
-                          {img.fileName}
+                          {stripImageExtension(img.fileName)}
                         </p>
                         <p className="mt-0.5 truncate font-mono text-[11px] text-foreground-muted">
-                          {img.sizeLabel} • stem: {img.normalizedStem}
+                          {img.fileName} • {img.sizeLabel}
                         </p>
                       </div>
                     </div>
@@ -977,62 +1552,407 @@ export default function AdminSpeciesImportPage() {
             </>
           )}
         </div>
+
+        <AdminPagination
+          page={safePage}
+          pageSize={pageSize}
+          total={activeFilteredCount}
+          itemLabel={activeItemLabel}
+          onPageChange={handlePageChange}
+        />
       </section>
 
       <AdminModal
-        open={surplusModalOpen}
-        onClose={() => setSurplusModalOpen(false)}
-        title="Phát hiện ảnh chưa khớp với dữ liệu"
-        description="Những hình ảnh không khớp với dữ liệu sẽ không được thêm vào hệ thống."
+        open={confirmModalOpen}
+        onClose={() => {
+          setConfirmModalOpen(false);
+          setConfirmCountdown(0);
+        }}
+        title="Xác nhận trước khi thêm nhiều loài"
+        description="Hệ thống chỉ bắt đầu tải lên khi bạn kiểm tra đúng kiểu thêm và bấm xác nhận."
+        maxWidthClassName="max-w-xl"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmModalOpen(false);
+                setConfirmCountdown(0);
+              }}
+              className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted"
+            >
+              Hủy, quay lại kiểm tra
+            </button>
+            <button
+              type="button"
+              disabled={confirmCountdown > 0 || isBusy}
+              onClick={handleConfirmStartImport}
+              className="inline-flex h-9 items-center justify-center rounded-md bg-foreground px-4 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {confirmCountdown > 0
+                ? `Vui lòng kiểm tra (${confirmCountdown}s)`
+                : modalEffectiveMode === "matched_only"
+                  ? `Xác nhận thêm ${matchedItems.length} loài khớp ảnh`
+                  : `Xác nhận chỉ thêm dữ liệu (${totalBatchItems} loài)`}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex items-start gap-2.5 rounded-md border border-status-warning/40 bg-status-warning-soft px-3.5 py-2.5 text-xs leading-relaxed text-status-warning">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold">
+                Chú ý: Màn hình này có nhiều kiểu thêm hàng loạt khác nhau!
+              </p>
+              <p>
+                Hãy chọn đúng chế độ bạn muốn bên dưới trước khi bấm xác nhận (màn hình này chỉ tạo loài từ Excel, chưa hỗ trợ chỉ thêm ảnh rời không có Excel).
+                {extraImages.length > 0
+                  ? ` Hiện có ${extraImages.length} ảnh chưa khớp sẽ không được tải lên.`
+                  : ""}
+              </p>
+            </div>
+          </div>
+
+          <div role="radiogroup" aria-label="Chọn kiểu thêm hàng loạt" className="space-y-2.5">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={modalEffectiveMode === "matched_only"}
+              disabled={matchedItems.length === 0}
+              onClick={() => setModalUploadMode("matched_only")}
+              className={cn(
+                "flex w-full items-start gap-3 rounded-md border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+                modalEffectiveMode === "matched_only"
+                  ? "border-foreground bg-surface ring-1 ring-foreground"
+                  : "border-border bg-background hover:border-border-strong hover:bg-surface"
+              )}
+            >
+              <span
+                className={cn(
+                  "mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+                  modalEffectiveMode === "matched_only"
+                    ? "border-foreground bg-foreground"
+                    : "border-border-strong bg-background"
+                )}
+              >
+                {modalEffectiveMode === "matched_only" && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-background" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-foreground">
+                    Chỉ thêm các loài đã khớp ảnh
+                  </span>
+                  <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
+                    {matchedItems.length} loài · {totalMatchedImages} ảnh
+                  </span>
+                  {modalEffectiveMode === "matched_only" && (
+                    <span className="rounded bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">
+                      Đang chọn
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-foreground-muted">
+                  {matchedItems.length === 0
+                    ? "Chưa khả dụng vì hiện chưa có loài nào khớp với ảnh trong thư mục."
+                    : `Chỉ tạo ${matchedItems.length} loài đã khớp kèm ${totalMatchedImages} ảnh lên Cloudinary${
+                        dataOnlyItems.length > 0
+                          ? `; bỏ qua ${dataOnlyItems.length} loài chưa có ảnh`
+                          : ""
+                      }${
+                        extraImages.length > 0
+                          ? ` và bỏ qua ${extraImages.length} ảnh chưa khớp`
+                          : ""
+                      }.`}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={modalEffectiveMode === "data_only"}
+              onClick={() => setModalUploadMode("data_only")}
+              className={cn(
+                "flex w-full items-start gap-3 rounded-md border p-3.5 text-left transition-colors",
+                modalEffectiveMode === "data_only"
+                  ? "border-foreground bg-surface ring-1 ring-foreground"
+                  : "border-border bg-background hover:border-border-strong hover:bg-surface"
+              )}
+            >
+              <span
+                className={cn(
+                  "mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+                  modalEffectiveMode === "data_only"
+                    ? "border-foreground bg-foreground"
+                    : "border-border-strong bg-background"
+                )}
+              >
+                {modalEffectiveMode === "data_only" && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-background" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-foreground">
+                    Chỉ thêm dữ liệu từ Excel (không tải ảnh)
+                  </span>
+                  <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
+                    {totalBatchItems} loài · 0 ảnh
+                  </span>
+                  {modalEffectiveMode === "data_only" && (
+                    <span className="rounded bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">
+                      Đang chọn
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-foreground-muted">
+                  Lưu dữ liệu chữ & tọa độ của toàn bộ {totalBatchItems} loài trong Excel; bỏ qua thư mục ảnh ({selectedImages.length} ảnh, không tải ảnh lên Cloudinary).
+                </p>
+              </div>
+            </button>
+          </div>
+
+          <div className="rounded-md border border-border bg-surface px-3.5 py-2.5 text-xs leading-relaxed text-foreground-secondary">
+            <span className="font-semibold text-foreground">Tóm tắt sắp chạy: </span>
+            {modalActionMeta.summaryText}
+          </div>
+        </div>
+      </AdminModal>
+
+      <AdminModal
+        open={sheetModalOpen}
+        onClose={() => setSheetModalOpen(false)}
+        title={`File Excel có ${availableSheets.length} sheet dữ liệu`}
+        description="Vui lòng kiểm tra và chọn đúng sheet bạn muốn dùng để đối khớp với thư mục ảnh."
+        maxWidthClassName="max-w-lg"
         footer={
           <button
             type="button"
-            onClick={() => setSurplusModalOpen(false)}
-            className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted"
+            onClick={() => setSheetModalOpen(false)}
+            className="h-9 rounded-md bg-foreground px-4 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary"
           >
-            Quay lại kiểm tra
+            {selectedSheetName
+              ? `Dùng sheet "${selectedSheetName}"`
+              : "Đóng"}
           </button>
         }
       >
         <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-md border border-status-warning/30 bg-status-warning-soft px-3.5 py-2.5 text-xs text-status-warning">
+          <div className="flex items-start gap-2.5 rounded-md border border-status-warning/40 bg-status-warning-soft px-3.5 py-2.5 text-xs leading-relaxed text-status-warning">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              Hiện có {extraImages.length} ảnh không khớp với dòng dữ liệu nào. Vui lòng chọn cách xử lý trước khi tải lên.
+              Chú ý: File Excel này có nhiều sheet ({availableSheets.length} sheet). Bấm chọn sheet bên dưới nếu dữ liệu bạn cần nằm ở sheet khác; bạn cũng có thể đổi lại bất kỳ lúc nào ngay dưới ô chọn file Excel.
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => startImportProcess("with_matched_images")}
-            className="flex w-full items-start gap-3 rounded-md border border-border bg-background p-3.5 text-left transition-colors hover:border-foreground hover:bg-surface"
-          >
-            <UploadCloud className="mt-0.5 h-5 w-5 shrink-0 text-foreground" aria-hidden="true" />
-            <div>
-              <p className="text-sm font-semibold text-foreground">
-                Thêm loài (Không bao gồm ảnh không khớp dữ liệu)
-              </p>
-              <p className="mt-0.5 text-xs text-foreground-muted">
-                Tải lên {matchedItems.length} loài đã khớp ảnh và {dataOnlyItems.length} loài chỉ có dữ liệu, bỏ qua {extraImages.length} ảnh dư.
-              </p>
-            </div>
-          </button>
+          <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+            {availableSheets.map((sheetInfo, index) => {
+              const isSelected = sheetInfo.name === selectedSheetName;
+              const parsed = sheetInfo.parseResult;
+              const isValid = Boolean(parsed);
 
-          <button
-            type="button"
-            onClick={() => startImportProcess("data_only")}
-            className="flex w-full items-start gap-3 rounded-md border border-border bg-background p-3.5 text-left transition-colors hover:border-foreground hover:bg-surface"
-          >
-            <FileSpreadsheet className="mt-0.5 h-5 w-5 shrink-0 text-foreground-muted" aria-hidden="true" />
-            <div>
+              return (
+                <button
+                  key={`${sheetInfo.name}-${index}`}
+                  type="button"
+                  disabled={!isValid}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    handleSelectSheet(sheetInfo.name);
+                    setSheetModalOpen(false);
+                  }}
+                  className={cn(
+                    "flex w-full items-start justify-between gap-3 rounded-md border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+                    isSelected
+                      ? "border-foreground bg-surface ring-1 ring-foreground"
+                      : "border-border bg-background hover:border-border-strong hover:bg-surface"
+                  )}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[11px] text-foreground-subtle">
+                        #{index + 1}
+                      </span>
+                      <span className="truncate text-sm font-semibold text-foreground">
+                        {sheetInfo.name}
+                      </span>
+                      {isSelected && (
+                        <span className="rounded bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">
+                          Đang chọn
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-foreground-muted">
+                      {parsed
+                        ? `${parsed.items.length} loài • ${parsed.totalDataRows} dòng dữ liệu${
+                            parsed.warnings.length > 0
+                              ? ` • ${parsed.warnings.length} lưu ý`
+                              : ""
+                          }`
+                        : (sheetInfo.errorMessage ??
+                          "Sheet này chưa đúng cấu trúc bảng loài.")}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </AdminModal>
+
+      <AdminModal
+        open={progressModalOpen}
+        onClose={() => {
+          if (!isBusy) setProgressModalOpen(false);
+        }}
+        dismissible={!isBusy}
+        backdropClassName="bg-black/60 backdrop-blur-[2px]"
+        zIndexClassName="z-[70]"
+        title={
+          rollbackMutation.isPending
+            ? "Đang hủy & thu hồi toàn bộ"
+            : importState === "running"
+              ? "Đang tải lên loài hàng loạt"
+              : importState === "done"
+                ? "Hoàn tất tải lên hàng loạt"
+                : importState === "stopped"
+                  ? "Đã dừng quá trình tải lên"
+                  : importState === "rolled_back"
+                    ? "Đã hủy & thu hồi toàn bộ"
+                    : "Quá trình tải lên gặp gián đoạn"
+        }
+        description={
+          isBusy
+            ? "Vui lòng không đóng hoặc tải lại trang trong lúc đang xử lý. Các thao tác khác đã được tạm khóa."
+            : importModeLabel || undefined
+        }
+        maxWidthClassName="max-w-lg"
+        footer={
+          <>
+            {importState === "running" && (
+              <button
+                type="button"
+                disabled={rollbackMutation.isPending}
+                onClick={handleStopOnly}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-surface-muted disabled:opacity-50"
+              >
+                <OctagonX className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Dừng lại</span>
+              </button>
+            )}
+
+            {(importState === "running" ||
+              (importOutcome &&
+                importOutcome.createdSpeciesIds.length > 0)) && (
+              <button
+                type="button"
+                disabled={rollbackMutation.isPending}
+                onClick={handleRollbackAll}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-status-danger/30 bg-status-danger-soft px-3.5 text-xs font-medium text-status-danger hover:bg-brand-coral hover:text-white disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {rollbackMutation.isPending
+                    ? "Đang thu hồi..."
+                    : "Hủy & Thu hồi toàn bộ"}
+                </span>
+              </button>
+            )}
+
+            {!isBusy && (
+              <>
+                {importState === "done" && (
+                  <Link
+                    href="/admin/species"
+                    className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-surface-muted"
+                  >
+                    Xem danh sách loài
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setProgressModalOpen(false)}
+                  className="h-9 rounded-md bg-foreground px-4 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary"
+                >
+                  Đóng
+                </button>
+              </>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-2.5">
+            {isBusy ? (
+              <Loader2
+                className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-foreground"
+                aria-hidden="true"
+              />
+            ) : importState === "done" ? (
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-status-safe"
+                aria-hidden="true"
+              />
+            ) : importState === "stopped" ? (
+              <OctagonX
+                className="mt-0.5 h-4 w-4 shrink-0 text-status-warning"
+                aria-hidden="true"
+              />
+            ) : (
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-status-danger"
+                aria-hidden="true"
+              />
+            )}
+            <div className="min-w-0 flex-1 space-y-1">
               <p className="text-sm font-semibold text-foreground">
-                Chỉ thêm dữ liệu và không có ảnh
+                {importState === "running"
+                  ? getPhaseLabel(progress)
+                  : (statusMessage ?? "")}
               </p>
-              <p className="mt-0.5 text-xs text-foreground-muted">
-                Bỏ qua toàn bộ bước tải ảnh, chỉ lưu dữ liệu loài từ bảng Excel.
-              </p>
+              {progress && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-foreground-muted">
+                  <span>Tiến độ: {batchProgressPercent}%</span>
+                  <span>
+                    Loài: {progress.processedSpecies}/{progress.totalSpecies}
+                  </span>
+                  {progress.totalImages > 0 && (
+                    <span>
+                      Ảnh: {progress.uploadedImages}/{progress.totalImages}
+                    </span>
+                  )}
+                  <span>
+                    Cụm: {progress.currentChunk}/{progress.totalChunks}
+                  </span>
+                </div>
+              )}
             </div>
-          </button>
+          </div>
+
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+            <div
+              className={cn(
+                "h-full transition-all duration-300",
+                importState === "rolled_back" || importState === "error"
+                  ? "bg-brand-coral"
+                  : importState === "done"
+                    ? "bg-status-safe"
+                    : importState === "stopped"
+                      ? "bg-status-warning"
+                      : "bg-foreground"
+              )}
+              style={{ width: `${batchProgressPercent}%` }}
+            />
+          </div>
+
+          {isBusy && (
+            <p className="rounded-md border border-border bg-surface px-3 py-2 text-xs leading-relaxed text-foreground-muted">
+              Bạn có thể bấm <strong className="text-foreground">Dừng lại</strong> để ngắt các cụm chưa gửi (giữ lại các loài đã lưu từ cụm trước và dọn ảnh chưa lưu trên Cloudinary), hoặc <strong className="text-foreground">Hủy & Thu hồi toàn bộ</strong> để xóa sạch toàn bộ đợt tải lên này.
+            </p>
+          )}
         </div>
       </AdminModal>
     </div>

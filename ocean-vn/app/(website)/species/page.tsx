@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import SpeciesPage from "@/src/screens/Species/SpeciesPage";
+import { SPECIES_TAXONOMY_RANKS } from "@/src/screens/Species/speciesHelpers";
+import type { SpeciesTaxonomyFilters } from "@/src/types";
 
 export const metadata: Metadata = {
   title: "Dữ liệu sinh vật biển | SVBVN",
@@ -8,7 +10,14 @@ export const metadata: Metadata = {
 };
 
 interface SpeciesPageAppProps {
-  searchParams?: Promise<{ q?: string }>;
+  searchParams?: Promise<{
+    q?: string;
+    phylum?: string;
+    class?: string;
+    order?: string;
+    family?: string;
+    genus?: string;
+  }>;
 }
 
 export default async function SpeciesPageApp({
@@ -17,5 +26,24 @@ export default async function SpeciesPageApp({
   const resolvedParams = searchParams ? await searchParams : undefined;
   const initialQuery = resolvedParams?.q?.trim() ?? "";
 
-  return <SpeciesPage initialQuery={initialQuery} />;
+  const initialTaxonomyFilters: SpeciesTaxonomyFilters = {};
+  for (const { key } of SPECIES_TAXONOMY_RANKS) {
+    const val = resolvedParams?.[key]?.trim();
+    if (val) {
+      initialTaxonomyFilters[key] = val;
+    }
+  }
+
+  const routeFilterKey = JSON.stringify({
+    q: initialQuery,
+    ...initialTaxonomyFilters,
+  });
+
+  return (
+    <SpeciesPage
+      key={routeFilterKey}
+      initialQuery={initialQuery}
+      initialTaxonomyFilters={initialTaxonomyFilters}
+    />
+  );
 }

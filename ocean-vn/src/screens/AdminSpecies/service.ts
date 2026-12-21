@@ -79,7 +79,7 @@ export interface SpeciesBulkDeleteResponse {
   deleted_cloudinary_public_ids: string[];
 }
 
-export type SpeciesBatchImportMode = "with_matched_images" | "data_only";
+export type SpeciesBatchImportMode = "matched_only" | "data_only";
 
 export interface SpeciesBatchProgress {
   phase: "signing" | "uploading_images" | "saving_batch" | "cleaning_up";
@@ -230,7 +230,7 @@ function extractReadableError(err: unknown): string {
 
 /**
  * Chạy quy trình import hàng loạt theo từng cụm 30 loài:
- * 1. Xin chữ ký Cloudinary (nếu có ảnh & mode = with_matched_images).
+ * 1. Xin chữ ký Cloudinary (nếu có ảnh & chế độ import có kèm ảnh).
  * 2. Upload ảnh cụm đó trực tiếp lên Cloudinary, lưu vết từng public_id đã lên.
  * 3. Merge URL/public_id vào metadata và gửi cụm lên `POST /admin/species/bulk`.
  * 4. Nếu bị hủy hoặc lỗi, tự động gọi backend xóa toàn bộ ảnh chưa lưu DB khỏi Cloudinary.
@@ -242,15 +242,15 @@ export async function runSpeciesBatchImport(params: {
   onProgress: (progress: SpeciesBatchProgress) => void;
 }): Promise<SpeciesBatchImportResult> {
   const { items, mode, signal, onProgress } = params;
+  const includeImages = mode !== "data_only";
   const totalSpecies = items.length;
   const totalChunks = Math.max(
     1,
     Math.ceil(totalSpecies / SPECIES_IMPORT_BATCH_SIZE)
   );
-  const totalImages =
-    mode === "with_matched_images"
-      ? items.reduce((sum, item) => sum + item.images.length, 0)
-      : 0;
+  const totalImages = includeImages
+    ? items.reduce((sum, item) => sum + item.images.length, 0)
+    : 0;
 
   const createdSpeciesIds: string[] = [];
   const committedPublicIds: string[] = [];
@@ -311,7 +311,7 @@ export async function runSpeciesBatchImport(params: {
       const thumbnailsBySpecies = new Map<string, SpeciesBulkThumbnailPayload[]>();
       const uploadTasks: Array<() => Promise<void>> = [];
 
-      if (mode === "with_matched_images") {
+      if (includeImages) {
         const chunkHasImages = chunkItems.some((sp) => sp.images.length > 0);
         if (chunkHasImages) {
           onProgress({

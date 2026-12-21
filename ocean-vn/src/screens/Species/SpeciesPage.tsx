@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, FileSearch, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, FileSearch, Loader2, RefreshCw, X } from "lucide-react";
 import ScrollToTopButton from "@/src/components/ScrollToTopButton";
 import {
   SPECIES_MOBILE_LAYOUT_OPTIONS,
@@ -14,7 +15,13 @@ import {
   fetchSpeciesForMap,
   PUBLIC_SPECIES_MAP_QUERY_KEYS,
 } from "@/src/screens/SpeciesMap/service";
-import type { SpeciesMobileColumns, SpeciesThreatenedFilter } from "@/src/types";
+import type {
+  SpeciesMobileColumns,
+  SpeciesTaxonomyFilters,
+  SpeciesTaxonomyRank,
+  SpeciesThreatenedFilter,
+} from "@/src/types";
+import ScientificName from "./components/ScientificName";
 import SpeciesCard from "./components/SpeciesCard";
 import SpeciesMapBanner from "./components/SpeciesMapBanner";
 import SpeciesPagination from "./components/SpeciesPagination";
@@ -25,9 +32,29 @@ import {
   fetchPublicThreatenedLevels,
   PUBLIC_SPECIES_QUERY_KEYS,
 } from "./service";
+import { SPECIES_TAXONOMY_RANKS } from "./speciesHelpers";
 
 interface SpeciesPageProps {
   initialQuery?: string;
+  initialTaxonomyFilters?: SpeciesTaxonomyFilters;
+}
+
+function buildSpeciesPageUrl(
+  searchQuery: string,
+  taxonomy: SpeciesTaxonomyFilters
+): string {
+  const params = new URLSearchParams();
+  if (searchQuery.trim()) {
+    params.set("q", searchQuery.trim());
+  }
+  for (const { key } of SPECIES_TAXONOMY_RANKS) {
+    const val = taxonomy[key]?.trim();
+    if (val) {
+      params.set(key, val);
+    }
+  }
+  const serialized = params.toString();
+  return serialized ? `/species?${serialized}` : "/species";
 }
 
 const MOBILE_GRID_CLASS_MAP: Record<SpeciesMobileColumns, string> = {
@@ -37,9 +64,15 @@ const MOBILE_GRID_CLASS_MAP: Record<SpeciesMobileColumns, string> = {
   5: "grid-cols-5 gap-1 sm:gap-5",
 };
 
-export default function SpeciesPage({ initialQuery = "" }: SpeciesPageProps) {
+export default function SpeciesPage({
+  initialQuery = "",
+  initialTaxonomyFilters = {},
+}: SpeciesPageProps) {
+  const router = useRouter();
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [debouncedSearch, setDebouncedSearch] = useState(initialQuery.trim());
+  const [taxonomyFilters, setTaxonomyFilters] =
+    useState<SpeciesTaxonomyFilters>(initialTaxonomyFilters);
   const [threatenedFilter, setThreatenedFilter] =
     useState<SpeciesThreatenedFilter>("all");
   const [groupFilter, setGroupFilter] = useState("all");
@@ -61,6 +94,11 @@ export default function SpeciesPage({ initialQuery = "" }: SpeciesPageProps) {
     search: debouncedSearch || undefined,
     group: groupFilter,
     threatened_symbol: threatenedFilter,
+    phylum: taxonomyFilters.phylum,
+    class: taxonomyFilters.class,
+    order: taxonomyFilters.order,
+    family: taxonomyFilters.family,
+    genus: taxonomyFilters.genus,
   };
 
   const speciesQuery = useQuery({
@@ -115,18 +153,41 @@ export default function SpeciesPage({ initialQuery = "" }: SpeciesPageProps) {
     mapSummaryQuery.data?.length ??
     total;
 
+  const activeTaxonomyEntries = SPECIES_TAXONOMY_RANKS.reduce<
+    Array<{ key: SpeciesTaxonomyRank; label: string; value: string }>
+  >((acc, { key, label }) => {
+    const val = taxonomyFilters[key]?.trim();
+    if (val) acc.push({ key, label, value: val });
+    return acc;
+  }, []);
+
   const appliedQuery = debouncedSearch;
   const hasActiveFilters =
     appliedQuery !== "" ||
     threatenedFilter !== "all" ||
-    groupFilter !== "all";
+    groupFilter !== "all" ||
+    activeTaxonomyEntries.length > 0;
+
+  function handleRemoveTaxonomyFilter(rank: SpeciesTaxonomyRank) {
+    const nextTaxonomy: SpeciesTaxonomyFilters = { ...taxonomyFilters };
+    delete nextTaxonomy[rank];
+    setTaxonomyFilters(nextTaxonomy);
+    setPage(1);
+    router.replace(buildSpeciesPageUrl(debouncedSearch, nextTaxonomy), {
+      scroll: false,
+    });
+  }
 
   function handleResetFilters() {
     setSearchInput("");
     setDebouncedSearch("");
+    setTaxonomyFilters({});
     setThreatenedFilter("all");
     setGroupFilter("all");
     setPage(1);
+    if (activeTaxonomyEntries.length > 0 || initialQuery) {
+      router.replace("/species", { scroll: false });
+    }
   }
 
   function handlePageChange(nextPage: number) {
@@ -199,6 +260,39 @@ export default function SpeciesPage({ initialQuery = "" }: SpeciesPageProps) {
           hasActiveFilters={hasActiveFilters}
           onResetFilters={handleResetFilters}
         />
+
+        {activeTaxonomyEntries.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-medium text-foreground-muted">
+              Đang lọc phân loại:
+            </span>
+            {activeTaxonomyEntries.map((entry) => (
+              <span
+                key={entry.key}
+                className="inline-flex items-center gap-1.5 rounded-full border border-brand-sky/40 bg-brand-sky-soft px-3 py-1 font-medium text-brand-sky-dark"
+              >
+                <span>
+                  {entry.label}:{" "}
+                  {entry.key === "genus" ? (
+                    <ScientificName
+                      item={{ genus: null, species: entry.value }}
+                    />
+                  ) : (
+                    entry.value
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveTaxonomyFilter(entry.key)}
+                  aria-label={`Bỏ lọc ${entry.label} ${entry.value}`}
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:bg-brand-sky/25"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Dòng trạng thái kết quả + Bộ chọn chế độ hiển thị trên điện thoại */}
         <div

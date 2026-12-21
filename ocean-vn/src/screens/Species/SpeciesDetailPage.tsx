@@ -12,6 +12,7 @@ import {
 import { formatDateVi } from "@/src/lib/format";
 import type { Species, ThreatenedSpeciesLevel } from "@/src/types";
 import {
+  buildTaxonomicTrail,
   getPrimaryThumbnail,
   getScientificName,
   getSecondaryThumbnails,
@@ -41,6 +42,10 @@ export default function SpeciesDetailPage({
   const primaryThumb = getPrimaryThumbnail(species);
   const secondaryThumbs = getSecondaryThumbnails(species);
   const taxonomyRows = getTaxonomyRows(species);
+  const taxonomicTrail = buildTaxonomicTrail(species);
+  const trailByLabel = new Map(
+    taxonomicTrail.map((item) => [item.rankLabel, item])
+  );
   const updatedDate = formatDateVi(species.updated_at ?? null);
 
   return (
@@ -72,6 +77,56 @@ export default function SpeciesDetailPage({
             <ScientificName item={species} />
           </span>
         </nav>
+
+        {/* Chuỗi phân cấp phân loại học (Taxonomic Breadcrumb) bấm để xem danh sách loài cùng bậc */}
+        {taxonomicTrail.length > 0 && (
+          <nav
+            aria-label="Phân cấp phân loại học"
+            className="mt-3 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-3.5 py-2 text-xs text-foreground-secondary sm:text-sm"
+          >
+            <span className="mr-1 font-medium text-foreground-muted">
+              Phân loại:
+            </span>
+            {taxonomicTrail.map((node, index) => (
+              <React.Fragment key={`${node.rank}-${node.value}`}>
+                {index > 0 && (
+                  <ChevronRight
+                    className="h-3.5 w-3.5 shrink-0 text-foreground-subtle"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="group/taxon relative inline-flex items-center">
+                  <Link
+                    href={node.href}
+                    aria-label={node.tooltipText}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-brand-sky-soft hover:text-brand-sky-dark focus-visible:outline-2 focus-visible:outline-brand-sky"
+                  >
+                    {node.rank === "genus" ? (
+                      <ScientificName
+                        item={{ genus: null, species: node.value }}
+                      />
+                    ) : (
+                      <span>{node.value}</span>
+                    )}
+                    {node.count !== null && (
+                      <span className="font-mono text-[11px] text-foreground-muted group-hover/taxon:text-brand-sky-dark">
+                        ({node.count})
+                      </span>
+                    )}
+                  </Link>
+                  <span
+                    role="tooltip"
+                    className={`pointer-events-none invisible absolute bottom-full z-40 mb-2 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1 text-[11px] font-medium text-background opacity-0 shadow-md transition-all duration-150 group-hover/taxon:visible group-hover/taxon:opacity-100 group-focus-within/taxon:visible group-focus-within/taxon:opacity-100 ${
+                      index === 0 ? "left-0" : "left-1/2 -translate-x-1/2"
+                    }`}
+                  >
+                    {node.tooltipText}
+                  </span>
+                </span>
+              </React.Fragment>
+            ))}
+          </nav>
+        )}
 
         {/* Bố cục 2 cột: Ảnh & Mô tả sinh học bên trái | Định danh, Phân loại & Tọa độ bên phải */}
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
@@ -184,33 +239,54 @@ export default function SpeciesDetailPage({
                   Hệ thống phân loại học
                 </h2>
                 <dl className="mt-3 divide-y divide-border text-sm">
-                  {taxonomyRows.map((row) => (
-                    <div
-                      key={row.label}
-                      className="flex items-center justify-between gap-4 py-2"
-                    >
-                      <dt className="text-xs font-medium text-foreground-muted">
-                        {row.label}
-                      </dt>
-                      <dd
-                        className={
-                          row.label === "Chi"
-                            ? "font-sans font-semibold italic text-foreground"
-                            : row.label === "Loài"
+                  {taxonomyRows.map((row) => {
+                    const trailItem = trailByLabel.get(row.label);
+                    const valueNode =
+                      row.label === "Chi" ? (
+                        <ScientificName
+                          item={{ genus: null, species: row.value }}
+                        />
+                      ) : row.label === "Loài" ? (
+                        <ScientificName item={{ ...species, genus: null }} />
+                      ) : (
+                        row.value
+                      );
+
+                    return (
+                      <div
+                        key={row.label}
+                        className="flex items-center justify-between gap-4 py-2"
+                      >
+                        <dt className="text-xs font-medium text-foreground-muted">
+                          {row.label}
+                        </dt>
+                        <dd
+                          className={
+                            row.label === "Chi" || row.label === "Loài"
                               ? "font-sans font-semibold text-foreground"
                               : "font-medium text-foreground"
-                        }
-                      >
-                        {row.label === "Loài" ? (
-                          <ScientificName
-                            item={{ ...species, genus: null }}
-                          />
-                        ) : (
-                          row.value
-                        )}
-                      </dd>
-                    </div>
-                  ))}
+                          }
+                        >
+                          {trailItem ? (
+                            <Link
+                              href={trailItem.href}
+                              title={trailItem.tooltipText}
+                              className="inline-flex items-center gap-1 underline-offset-4 transition-colors hover:text-brand-sky-dark hover:underline"
+                            >
+                              {valueNode}
+                              {trailItem.count !== null && (
+                                <span className="font-mono text-xs text-foreground-muted">
+                                  ({trailItem.count})
+                                </span>
+                              )}
+                            </Link>
+                          ) : (
+                            valueNode
+                          )}
+                        </dd>
+                      </div>
+                    );
+                  })}
                 </dl>
               </section>
             )}

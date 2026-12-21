@@ -75,6 +75,21 @@ export interface SpeciesThumbnail {
   updated_at?: string;
 }
 
+export type SpeciesTaxonomyRank =
+  | "phylum"
+  | "class"
+  | "order"
+  | "family"
+  | "genus";
+
+export type SpeciesTaxonomyCounts = Partial<
+  Record<SpeciesTaxonomyRank, number | null>
+>;
+
+export type SpeciesTaxonomyFilters = Partial<
+  Record<SpeciesTaxonomyRank, string>
+>;
+
 /**
  * Bản ghi loài sinh vật biển (`species`) kèm các bảng quan hệ.
  */
@@ -100,6 +115,7 @@ export interface Species {
   coordinates: SpeciesCoordinate[];
   references: SpeciesReference[];
   thumbnails: SpeciesThumbnail[];
+  taxonomy_counts?: SpeciesTaxonomyCounts | null;
 }
 
 export type SpeciesThreatenedFilter = "all" | ThreatenedSymbol;

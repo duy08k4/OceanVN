@@ -1,15 +1,18 @@
 import React from "react";
-import type { Species } from "@/src/types";
-import { getScientificNameSegments } from "../speciesHelpers";
+import {
+  getScientificNameSegments,
+  type ScientificNameSource,
+} from "../speciesHelpers";
 
 interface ScientificNameProps {
-  item: Species;
+  item: ScientificNameSource;
   className?: string;
 }
 
 /**
- * Hiển thị tên khoa học chuẩn danh pháp quốc tế (ICZN):
- * Chỉ in nghiêng phần Chi, Loài, Phân loài; giữ chữ đứng cho sp./cf./tác giả & năm.
+ * Hiển thị tên khoa học chuẩn danh pháp quốc tế (ICZN / ICN):
+ * Chỉ in nghiêng phần Chi, Phân chi, Loài, Phân loài/Thứ (kể cả trong biệt tên);
+ * giữ chữ đứng cho dấu ngoặc, sp./cf./var., syn./[= ...] và tác giả/năm.
  */
 export default function ScientificName({
   item,

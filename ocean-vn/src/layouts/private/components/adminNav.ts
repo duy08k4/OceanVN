@@ -4,7 +4,6 @@ import type { UserRole } from "@/src/types";
 export type AdminNavIconKey =
   | "overview"
   | "species"
-  | "import"
   | "iucn"
   | "posts"
   | "documents"
@@ -47,22 +46,27 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         label: "Sinh vật biển",
         href: "/admin/species",
         icon: "species",
-        requiredPermissions: [
-          "species::record::create",
-          "species::record::bulk_create",
-          "species::record::update",
-          "species::record::bulk_update",
-          "species::record::delete",
-          "species::record::bulk_delete",
-        ],
-      },
-      {
-        label: "Import từ Excel",
-        href: "/admin/species/import",
-        icon: "import",
-        requiredPermissions: [
-          "species::record::bulk_create",
-          "species::record::create",
+        children: [
+          {
+            label: "Danh sách loài",
+            href: "/admin/species",
+            requiredPermissions: [
+              "species::record::create",
+              "species::record::bulk_create",
+              "species::record::update",
+              "species::record::bulk_update",
+              "species::record::delete",
+              "species::record::bulk_delete",
+            ],
+          },
+          {
+            label: "Thêm nhiều loài",
+            href: "/admin/species/import",
+            requiredPermissions: [
+              "species::record::bulk_create",
+              "species::record::create",
+            ],
+          },
         ],
       },
       {
@@ -236,8 +240,8 @@ export function filterAdminNavGroups(
 
 const ROUTE_BREADCRUMBS: Record<string, string[]> = {
   "/admin": ["Bảng điều khiển"],
-  "/admin/species": ["Sinh vật biển"],
-  "/admin/species/import": ["Sinh vật biển", "Import từ Excel"],
+  "/admin/species": ["Sinh vật biển", "Danh sách loài"],
+  "/admin/species/import": ["Sinh vật biển", "Thêm nhiều loài"],
   "/admin/species/threatened-levels": ["Sinh vật biển", "Mức đe dọa IUCN"],
   "/admin/posts": ["Bài viết & Hoạt động"],
   "/admin/documents": ["Tài liệu khoa học"],

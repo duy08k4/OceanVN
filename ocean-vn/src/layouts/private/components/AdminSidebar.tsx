@@ -10,7 +10,6 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
-  FileSpreadsheet,
   Fish,
   LayoutDashboard,
   Newspaper,
@@ -42,7 +41,6 @@ const NAV_ICONS: Record<
 > = {
   overview: LayoutDashboard,
   species: Fish,
-  import: FileSpreadsheet,
   iucn: ShieldAlert,
   posts: Newspaper,
   documents: BookOpen,
@@ -87,7 +85,9 @@ function SidebarContent({
       for (const item of group.items) {
         if (item.children?.length) {
           initial[item.href] =
-            item.href === "/admin/org" || hasActiveChild(pathname, item);
+            item.href === "/admin/species" ||
+            item.href === "/admin/org" ||
+            hasActiveChild(pathname, item);
         }
       }
     }

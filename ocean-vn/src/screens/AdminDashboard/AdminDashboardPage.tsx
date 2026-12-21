@@ -173,9 +173,9 @@ export default function AdminDashboardPage() {
       ],
     },
     {
-      label: "Import loài từ Excel",
+      label: "Thêm nhiều loài",
       href: "/admin/species/import",
-      meta: "Tải hàng loạt",
+      meta: "Excel & thư mục ảnh",
       requiredPermissions: [
         "species::record::bulk_create",
         "species::record::create",

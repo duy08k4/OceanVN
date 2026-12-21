@@ -383,7 +383,7 @@ export default function AdminSpeciesPage() {
                   className="h-3.5 w-3.5 text-foreground-muted"
                   aria-hidden="true"
                 />
-                <span>Import Excel</span>
+                <span>Thêm nhiều loài</span>
               </Link>
             )}
             {canCreate && (
@@ -829,8 +829,18 @@ export default function AdminSpeciesPage() {
                             )
                           );
                         }}
-                        className="h-8 w-full rounded border border-border-strong bg-background px-2.5 italic disabled:opacity-60"
+                        className="h-8 w-full rounded border border-border-strong bg-background px-2.5 disabled:opacity-60"
                       />
+                      {row.species.trim() && (
+                        <p className="mt-1 truncate text-[11px] text-foreground-muted">
+                          <ScientificName
+                            item={{
+                              genus: row.original.genus,
+                              species: row.species,
+                            }}
+                          />
+                        </p>
+                      )}
                     </td>
                     <td className="px-3 py-2">
                       <input
@@ -890,9 +900,17 @@ export default function AdminSpeciesPage() {
         }}
         title="Xác nhận xóa hồ sơ loài"
         description={
-          deletingSpecies
-            ? `Hồ sơ loài "${deletingSpecies.species}" cùng các tọa độ, tham khảo và ảnh Cloudinary gắn kèm sẽ bị xóa.`
-            : undefined
+          deletingSpecies ? (
+            <>
+              Hồ sơ loài {"\""}
+              <ScientificName
+                item={deletingSpecies}
+                className="font-medium text-foreground"
+              />
+              {"\""} cùng các tọa độ, tham khảo và ảnh Cloudinary gắn kèm sẽ bị
+              xóa.
+            </>
+          ) : undefined
         }
         maxWidthClassName="max-w-md"
         footer={

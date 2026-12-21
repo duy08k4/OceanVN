@@ -162,6 +162,23 @@ function normalizeHeaderLookup(text: string): string {
     .toLowerCase();
 }
 
+export function stripImageExtension(fileName: string): string {
+  const baseName = fileName.split(/[\\/]/).pop() ?? fileName;
+  const withoutKnownExt = baseName.replace(
+    /(?:\.(?:jpe?g|jfif|png|webp|avif|bmp|gif|tiff?|heic|heif))+$/i,
+    ""
+  );
+  if (withoutKnownExt !== baseName && withoutKnownExt.trim().length > 0) {
+    return withoutKnownExt;
+  }
+  // Chỉ cắt đuôi mở rộng thực sự ngắn ở cuối (2-5 ký tự chữ/số), tránh cắt nhầm chuỗi sau "15. Ten loai"
+  return baseName.replace(/\.[a-z0-9]{2,5}$/i, "");
+}
+
+export function stripLeadingIndexPrefix(raw: string): string {
+  return raw.replace(/^\d+\s*(?:[.)_\-]+\s*|\s+)/, "").trim();
+}
+
 export function normalizeScientificNameKey(raw: string): string {
   return raw
     .normalize("NFC")
@@ -171,10 +188,67 @@ export function normalizeScientificNameKey(raw: string): string {
     .toLowerCase();
 }
 
+export function normalizeLooseScientificKey(raw: string): string {
+  return raw
+    .normalize("NFC")
+    .replace(/[\u00A0_]+/g, " ")
+    .replace(/[(),;:\[\]\-.]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+const TAXONOMIC_PARTICLES = new Set(["de", "du", "la", "van", "von", "der", "den", "da", "do", "dos"]);
+const FOUR_DIGIT_YEAR_TAIL = /\b(?:1[789]\d{2}|20\d{2})\b[.)]*$/;
+
+export function stripTaxonomicAuthority(raw: string): string {
+  let cleaned = raw
+    .normalize("NFC")
+    .replace(/\u00A0/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Bỏ phần tác giả (+ năm) trong ngoặc ở cuối, ví dụ "(Lamarck, 1816)" hoặc "(Lamarck)"
+  cleaned = cleaned
+    .replace(
+      /\s*\((?:[^()]*\b(?:1[789]\d{2}|20\d{2})\b[^()]*|[A-ZÀ-Ý][^()]*)\)\s*$/,
+      ""
+    )
+    .trim();
+
+  // Bỏ phần tác giả (+ năm) không ngoặc ở cuối, ví dụ "Dana, 1846", "Dana", "Milne Edwards & Haime"
+  const tokens = cleaned.split(" ");
+  const hasYearTail = FOUR_DIGIT_YEAR_TAIL.test(cleaned);
+  const secondTokenLower = (tokens[1] ?? "").toLowerCase();
+  const isUndescribedSp = secondTokenLower === "sp." || secondTokenLower === "spp." || secondTokenLower === "sp";
+
+  if (tokens.length > 2 && (!isUndescribedSp || hasYearTail)) {
+    for (let i = 2; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (!token) continue;
+      const firstChar = token.charAt(0);
+      const isUppercaseStart =
+        firstChar !== firstChar.toLowerCase() &&
+        firstChar === firstChar.toUpperCase();
+      const nextToken = tokens[i + 1] ?? "";
+      const nextFirstChar = nextToken.charAt(0);
+      const isParticleBeforeUppercase =
+        TAXONOMIC_PARTICLES.has(token.toLowerCase()) &&
+        nextFirstChar !== nextFirstChar.toLowerCase() &&
+        nextFirstChar === nextFirstChar.toUpperCase();
+
+      if (isUppercaseStart || token.startsWith("(") || isParticleBeforeUppercase) {
+        cleaned = tokens.slice(0, i).join(" ").replace(/[,;:\s]+$/, "").trim();
+        break;
+      }
+    }
+  }
+
+  return cleaned;
+}
+
 export function normalizeImageStem(fileName: string): string {
-  const baseName = fileName.split(/[\\/]/).pop() ?? fileName;
-  const stem = baseName.replace(/\.[^.]+$/, "");
-  return normalizeScientificNameKey(stem);
+  return normalizeScientificNameKey(stripImageExtension(fileName));
 }
 
 export function formatFileSizeLabel(sizeBytes: number): string {
@@ -579,21 +653,70 @@ export function parseCsvRows(text: string): SpreadsheetRow[] {
   return rows;
 }
 
-export async function parseSpeciesSpreadsheetFile(
+export interface ParsedSpreadsheetSheetOption {
+  name: string;
+  parseResult: SpeciesImportParseResult | null;
+  errorMessage: string | null;
+}
+
+export interface ParsedSpreadsheetWorkbook {
+  isMultiSheetCapable: boolean;
+  sheets: ParsedSpreadsheetSheetOption[];
+  defaultSheetName: string | null;
+}
+
+export async function parseSpeciesWorkbookSheets(
   file: File,
   validThreatenedCodes?: string[]
-): Promise<SpeciesImportParseResult> {
+): Promise<ParsedSpreadsheetWorkbook> {
   const lowerName = file.name.toLowerCase();
 
   if (lowerName.endsWith(".xlsx")) {
-    const { readSheet } = await import("read-excel-file/browser");
-    const rows = await readSheet(file);
-    return parseSpeciesSheetRows(rows, validThreatenedCodes);
+    const { default: readXlsxFile } = await import("read-excel-file/browser");
+    const rawSheets = await readXlsxFile(file);
+    if (!rawSheets || rawSheets.length === 0) {
+      throw new Error("File Excel không có sheet dữ liệu nào.");
+    }
+
+    const sheets: ParsedSpreadsheetSheetOption[] = rawSheets.map((entry) => {
+      try {
+        const parsed = parseSpeciesSheetRows(
+          entry.data as SpreadsheetRow[],
+          validThreatenedCodes
+        );
+        return {
+          name: entry.sheet,
+          parseResult: parsed,
+          errorMessage: null,
+        };
+      } catch (err) {
+        return {
+          name: entry.sheet,
+          parseResult: null,
+          errorMessage:
+            err instanceof Error
+              ? err.message
+              : `Sheet "${entry.sheet}" chưa đúng cấu trúc bảng loài.`,
+        };
+      }
+    });
+
+    const firstValid = sheets.find((sheet) => sheet.parseResult !== null);
+    return {
+      isMultiSheetCapable: true,
+      sheets,
+      defaultSheetName: firstValid ? firstValid.name : sheets[0].name,
+    };
   }
 
   if (lowerName.endsWith(".csv")) {
     const text = await file.text();
-    return parseSpeciesSheetRows(parseCsvRows(text), validThreatenedCodes);
+    const parsed = parseSpeciesSheetRows(parseCsvRows(text), validThreatenedCodes);
+    return {
+      isMultiSheetCapable: false,
+      sheets: [{ name: "CSV", parseResult: parsed, errorMessage: null }],
+      defaultSheetName: "CSV",
+    };
   }
 
   if (lowerName.endsWith(".xls")) {
@@ -605,15 +728,197 @@ export async function parseSpeciesSpreadsheetFile(
   throw new Error("Vui lòng chọn file dữ liệu loài định dạng .xlsx hoặc .csv.");
 }
 
-function isMatchBoundary(nextChar: string | undefined, key: string): boolean {
-  if (nextChar === undefined) return true;
-  if (key.endsWith(")")) return true;
-  return /[\s_.\-(\[,/]/.test(nextChar);
+export async function parseSpeciesSpreadsheetFile(
+  file: File,
+  validThreatenedCodes?: string[]
+): Promise<SpeciesImportParseResult> {
+  const workbook = await parseSpeciesWorkbookSheets(file, validThreatenedCodes);
+  const selected =
+    workbook.sheets.find((s) => s.name === workbook.defaultSheetName) ??
+    workbook.sheets[0];
+  if (!selected?.parseResult) {
+    throw new Error(
+      selected?.errorMessage ??
+        "Không tìm thấy bảng dữ liệu loài hợp lệ trong file."
+    );
+  }
+  return selected.parseResult;
+}
+
+function isWordBoundaryChar(ch: string | undefined): boolean {
+  if (ch === undefined) return true;
+  return /[\s_.\-(\[),/\d]/.test(ch);
+}
+
+function containsTokenPhraseWithBoundary(haystack: string, needle: string): boolean {
+  if (!haystack || !needle) return false;
+  if (haystack === needle) return true;
+
+  let searchFrom = 0;
+  while (searchFrom <= haystack.length - needle.length) {
+    const idx = haystack.indexOf(needle, searchFrom);
+    if (idx === -1) return false;
+
+    const beforeChar = idx === 0 ? undefined : haystack[idx - 1];
+    const afterIdx = idx + needle.length;
+    const afterChar = afterIdx >= haystack.length ? undefined : haystack[afterIdx];
+
+    if (isWordBoundaryChar(beforeChar) && isWordBoundaryChar(afterChar)) {
+      return true;
+    }
+
+    searchFrom = idx + 1;
+  }
+
+  return false;
+}
+
+interface PreparedMatchCandidate {
+  item: SpeciesImportPreviewItem;
+  fullKey: string;
+  fullLooseKey: string;
+  taxonKey: string;
+  taxonLooseKey: string;
+}
+
+function findMatchingCandidate(
+  stem: string,
+  looseStem: string,
+  candidatesByFullLength: PreparedMatchCandidate[],
+  candidatesByTaxonLength: PreparedMatchCandidate[]
+): SpeciesImportPreviewItem | null {
+  // Ưu tiên 1: tên file chứa cụm tên khoa học đầy đủ (bất kể tiền tố/hậu tố)
+  for (const c of candidatesByFullLength) {
+    if (containsTokenPhraseWithBoundary(stem, c.fullKey)) return c.item;
+  }
+
+  // Ưu tiên 2: chứa tên đầy đủ theo dạng chuẩn hóa dấu `_`, `-`, `.`, `,`, ngoặc
+  for (const c of candidatesByFullLength) {
+    if (containsTokenPhraseWithBoundary(looseStem, c.fullLooseKey)) return c.item;
+  }
+
+  // Ưu tiên 3: chứa tên khoa học đã bỏ tác giả/năm (ví dụ "Isopora palifera"), ưu tiên tên dài hơn trước
+  for (const c of candidatesByTaxonLength) {
+    if (containsTokenPhraseWithBoundary(stem, c.taxonKey)) return c.item;
+  }
+  for (const c of candidatesByTaxonLength) {
+    if (containsTokenPhraseWithBoundary(looseStem, c.taxonLooseKey)) return c.item;
+  }
+
+  return null;
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const curr = new Array<number>(n + 1);
+    curr[0] = i;
+    const chA = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = chA === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + cost
+      );
+    }
+    prev = curr;
+  }
+  return prev[n];
+}
+
+function findFuzzyTaxonMatch(
+  rawNameWithoutExt: string,
+  candidatesByTaxonLength: PreparedMatchCandidate[]
+): SpeciesImportPreviewItem | null {
+  const imgWords = normalizeLooseScientificKey(rawNameWithoutExt)
+    .split(" ")
+    .filter(Boolean);
+  if (imgWords.length === 0) return null;
+
+  let bestCandidate: SpeciesImportPreviewItem | null = null;
+  let bestDist = Infinity;
+  let secondBestDist = Infinity;
+
+  for (const c of candidatesByTaxonLength) {
+    if (c.taxonLooseKey.length < 10) continue;
+    const candWords = c.taxonLooseKey.split(" ").filter(Boolean);
+    if (imgWords.length < candWords.length) continue;
+
+    let minSpeciesDist = Infinity;
+    for (let start = 0; start <= imgWords.length - candWords.length; start++) {
+      const windowText = imgWords.slice(start, start + candWords.length).join(" ");
+      if (Math.abs(windowText.length - c.taxonLooseKey.length) > 2) continue;
+      const dist = levenshteinDistance(windowText, c.taxonLooseKey);
+      const maxLen = Math.max(windowText.length, c.taxonLooseKey.length);
+      if (dist <= 2 && 1 - dist / maxLen >= 0.88 && dist < minSpeciesDist) {
+        minSpeciesDist = dist;
+      }
+    }
+
+    if (minSpeciesDist > 2) continue;
+
+    if (minSpeciesDist < bestDist) {
+      secondBestDist = bestDist;
+      bestDist = minSpeciesDist;
+      bestCandidate = c.item;
+    } else if (minSpeciesDist < secondBestDist) {
+      secondBestDist = minSpeciesDist;
+    }
+  }
+
+  return bestCandidate && bestDist < secondBestDist ? bestCandidate : null;
+}
+
+function findMatchForImage(
+  img: ImageFileCandidateInput,
+  rawNameWithoutExt: string,
+  candidatesByFullLength: PreparedMatchCandidate[],
+  candidatesByTaxonLength: PreparedMatchCandidate[]
+): SpeciesImportPreviewItem | null {
+  const stem = normalizeScientificNameKey(rawNameWithoutExt);
+  const looseStem = normalizeLooseScientificKey(rawNameWithoutExt);
+  const direct = findMatchingCandidate(
+    stem,
+    looseStem,
+    candidatesByFullLength,
+    candidatesByTaxonLength
+  );
+  if (direct) return direct;
+
+  // Ưu tiên 4: fallback kiểm tra tên thư mục cha trực tiếp nếu ảnh được chia theo folder loài
+  if (img.relativePath) {
+    const segments = img.relativePath
+      .split(/[\\/]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (let i = segments.length - 2; i >= 0; i--) {
+      const folderName = segments[i];
+      const folderStem = normalizeScientificNameKey(folderName);
+      const folderLoose = normalizeLooseScientificKey(folderName);
+      const folderMatch = findMatchingCandidate(
+        folderStem,
+        folderLoose,
+        candidatesByFullLength,
+        candidatesByTaxonLength
+      );
+      if (folderMatch) return folderMatch;
+    }
+  }
+
+  // Ưu tiên 5: cho phép sai khác tối đa 1-2 ký tự đánh máy duy nhất (vd Acopora vs Acropora)
+  return findFuzzyTaxonMatch(rawNameWithoutExt, candidatesByTaxonLength);
 }
 
 /**
  * So khớp danh sách ảnh với danh sách loài theo nguyên tắc:
- * `<tên khoa học đầy đủ của loài> + <phần mở rộng tùy ý>`.
+ * ưu tiên tên khoa học đầy đủ -> tên bỏ tác giả/năm -> tên thư mục chứa ảnh -> khớp gần đúng 1-2 ký tự lỗi đánh máy,
+ * tự bỏ đuôi mở rộng ảnh, bỏ số thứ tự đầu file (vd "10. ") và chuẩn hóa dấu `_`, `-`, `.`, khoảng trắng.
  * Ảnh đầu tiên khớp với mỗi loài sẽ mặc định là ảnh đại diện.
  */
 export function matchSpeciesWithImages(
@@ -625,9 +930,27 @@ export function matchSpeciesWithImages(
     images: [],
   }));
 
-  const sortedCandidates = [...clonedItems]
+  const preparedCandidates: PreparedMatchCandidate[] = clonedItems
     .filter((item) => item.normalizedKey.length > 0)
-    .sort((a, b) => b.normalizedKey.length - a.normalizedKey.length);
+    .map((item) => {
+      const strippedAuthor = stripTaxonomicAuthority(item.species);
+      const taxonKey = normalizeScientificNameKey(strippedAuthor);
+      const taxonLooseKey = normalizeLooseScientificKey(strippedAuthor);
+      return {
+        item,
+        fullKey: item.normalizedKey,
+        fullLooseKey: normalizeLooseScientificKey(item.species),
+        taxonKey,
+        taxonLooseKey,
+      };
+    });
+
+  const candidatesByFullLength = [...preparedCandidates].sort(
+    (a, b) => b.fullKey.length - a.fullKey.length
+  );
+  const candidatesByTaxonLength = [...preparedCandidates].sort(
+    (a, b) => b.taxonKey.length - a.taxonKey.length
+  );
 
   const sortedImages = [...imageFiles].sort((a, b) =>
     (a.relativePath ?? a.fileName).localeCompare(
@@ -640,12 +963,14 @@ export function matchSpeciesWithImages(
   const extraImages: SpeciesImportExtraImage[] = [];
 
   sortedImages.forEach((img, index) => {
-    const stem = normalizeImageStem(img.fileName);
-    const matchedTarget = sortedCandidates.find((candidate) => {
-      if (stem === candidate.normalizedKey) return true;
-      if (!stem.startsWith(candidate.normalizedKey)) return false;
-      return isMatchBoundary(stem[candidate.normalizedKey.length], candidate.normalizedKey);
-    });
+    const rawWithoutExt = stripImageExtension(img.fileName);
+    const stem = normalizeScientificNameKey(rawWithoutExt);
+    const matchedTarget = findMatchForImage(
+      img,
+      rawWithoutExt,
+      candidatesByFullLength,
+      candidatesByTaxonLength
+    );
 
     const sizeLabel = formatFileSizeLabel(img.sizeBytes);
 

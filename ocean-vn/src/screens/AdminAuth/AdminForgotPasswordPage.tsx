@@ -7,11 +7,13 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
+  Lock,
   RefreshCw,
 } from "lucide-react";
 import { cn } from "@/src/lib/cn";
@@ -31,6 +33,9 @@ export default function AdminForgotPasswordPage() {
   const router = useRouter();
   const [step, setStep] = useState<"request" | "reset">("request");
   const [email, setEmail] = useState("");
+  const [otpRequestedEmail, setOtpRequestedEmail] = useState<string | null>(
+    null
+  );
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -38,6 +43,11 @@ export default function AdminForgotPasswordPage() {
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const canAccessResetStep =
+    otpRequestedEmail !== null &&
+    email.trim().toLowerCase() === otpRequestedEmail.toLowerCase();
+  const isSameEmailCooldown = canAccessResetStep && cooldown > 0;
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -47,9 +57,16 @@ export default function AdminForgotPasswordPage() {
 
   const sendOtpMutation = useMutation({
     mutationFn: forgotPasswordRequestOtp,
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       setError(null);
       setCooldown(60);
+      if (
+        otpRequestedEmail !== null &&
+        otpRequestedEmail.toLowerCase() !== vars.email.toLowerCase()
+      ) {
+        setOtp("");
+      }
+      setOtpRequestedEmail(vars.email);
       setStep("reset");
       setNotice(
         "Nếu email tồn tại trong hệ thống, mã OTP đặt lại mật khẩu 6 chữ số đã được gửi."
@@ -86,6 +103,9 @@ export default function AdminForgotPasswordPage() {
 
   function handleSendOtp(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (isSameEmailCooldown) {
+      return;
+    }
     const emailErr = validateEmailFormat(email);
     if (emailErr) {
       setError(emailErr);
@@ -93,6 +113,12 @@ export default function AdminForgotPasswordPage() {
     }
     setError(null);
     sendOtpMutation.mutate({ email: email.trim() });
+  }
+
+  function handleBackToRequestStep() {
+    if (resetMutation.isPending) return;
+    setStep("request");
+    setError(null);
   }
 
   function handleResetPassword(e: React.FormEvent<HTMLFormElement>) {
@@ -139,12 +165,10 @@ export default function AdminForgotPasswordPage() {
       <div className="mb-5 flex items-center gap-1 rounded-md border border-border bg-surface p-1 text-xs font-medium">
         <button
           type="button"
-          onClick={() => {
-            setStep("request");
-            setError(null);
-          }}
+          disabled={resetMutation.isPending}
+          onClick={handleBackToRequestStep}
           className={cn(
-            "flex-1 rounded px-3 py-1.5 transition-colors",
+            "flex-1 rounded px-3 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-60",
             step === "request"
               ? "bg-background font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
               : "text-foreground-muted hover:text-foreground"
@@ -154,18 +178,30 @@ export default function AdminForgotPasswordPage() {
         </button>
         <button
           type="button"
+          disabled={!canAccessResetStep || sendOtpMutation.isPending}
+          title={
+            canAccessResetStep
+              ? undefined
+              : "Vui lòng hoàn thành bước 1 (Gửi mã OTP) trước"
+          }
           onClick={() => {
+            if (!canAccessResetStep) return;
             setStep("reset");
             setError(null);
           }}
           className={cn(
-            "flex-1 rounded px-3 py-1.5 transition-colors",
+            "inline-flex flex-1 items-center justify-center gap-1.5 rounded px-3 py-1.5 transition-colors",
             step === "reset"
               ? "bg-background font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
-              : "text-foreground-muted hover:text-foreground"
+              : canAccessResetStep
+                ? "text-foreground-muted hover:text-foreground"
+                : "cursor-not-allowed text-foreground-subtle opacity-60"
           )}
         >
-          2. Đặt mật khẩu mới
+          {!canAccessResetStep && (
+            <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+          )}
+          <span>2. Đặt mật khẩu mới</span>
         </button>
       </div>
 
@@ -192,6 +228,27 @@ export default function AdminForgotPasswordPage() {
             />
           </div>
 
+          {canAccessResetStep && (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-status-safe/30 bg-status-safe-soft px-3 py-2 text-xs text-status-safe">
+              <span className="truncate">
+                Đã gửi OTP cho{" "}
+                <span className="font-mono font-medium">
+                  {otpRequestedEmail}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("reset");
+                  setError(null);
+                }}
+                className="shrink-0 font-semibold underline underline-offset-2 hover:text-foreground"
+              >
+                Sang bước 2
+              </button>
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -204,14 +261,18 @@ export default function AdminForgotPasswordPage() {
 
           <button
             type="submit"
-            disabled={sendOtpMutation.isPending}
+            disabled={sendOtpMutation.isPending || isSameEmailCooldown}
             className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-60"
           >
             {sendOtpMutation.isPending && (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             )}
             <span>
-              {sendOtpMutation.isPending ? "Đang gửi mã..." : "Gửi mã khôi phục"}
+              {sendOtpMutation.isPending
+                ? "Đang gửi mã..."
+                : isSameEmailCooldown
+                  ? `Gửi lại mã sau ${cooldown}s`
+                  : "Gửi mã khôi phục"}
             </span>
           </button>
         </form>
@@ -341,20 +402,34 @@ export default function AdminForgotPasswordPage() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={resetMutation.isPending}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {resetMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <KeyRound className="h-4 w-4" aria-hidden="true" />
-            )}
-            <span>
-              {resetMutation.isPending ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
-            </span>
-          </button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <button
+              type="button"
+              disabled={resetMutation.isPending}
+              onClick={handleBackToRequestStep}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Quay lại bước 1</span>
+            </button>
+
+            <button
+              type="submit"
+              disabled={resetMutation.isPending}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {resetMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>
+                {resetMutation.isPending
+                  ? "Đang đặt lại..."
+                  : "Đặt lại mật khẩu"}
+              </span>
+            </button>
+          </div>
         </form>
       )}
 

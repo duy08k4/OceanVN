@@ -8,7 +8,7 @@ interface AdminDrawerProps {
   open: boolean;
   onClose: () => void;
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   maxWidthClassName?: string;
   footer?: React.ReactNode;
   children: React.ReactNode;

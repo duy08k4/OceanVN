@@ -85,6 +85,15 @@ struct SpeciesBaseRow {
     global_distribution: Option<String>,
 }
 
+#[derive(Clone, Serialize, FromRow)]
+struct TaxonomyCountsResponse {
+    phylum: Option<i64>,
+    class: Option<i64>,
+    order: Option<i64>,
+    family: Option<i64>,
+    genus: Option<i64>,
+}
+
 #[derive(Serialize)]
 struct SpeciesDetailResponse {
     id: String,
@@ -106,6 +115,8 @@ struct SpeciesDetailResponse {
     coordinates: Vec<CoordinateRow>,
     references: Vec<ReferenceRow>,
     thumbnails: Vec<ThumbnailRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taxonomy_counts: Option<TaxonomyCountsResponse>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -645,6 +656,7 @@ async fn insert_species_in_tx(
         coordinates,
         references,
         thumbnails,
+        taxonomy_counts: None,
     })
 }
 
@@ -921,9 +933,93 @@ fn assemble_species(
                 coordinates: coords_map.remove(&id).unwrap_or_default(),
                 references: refs_map.remove(&id).unwrap_or_default(),
                 thumbnails: thumbs_map.remove(&id).unwrap_or_default(),
+                taxonomy_counts: None,
             }
         })
         .collect()
+}
+
+macro_rules! species_list_where_sql {
+    () => {
+        "WHERE ($1::text IS NULL OR s.\"group\" = $1)
+           AND ($2::text IS NULL OR s.threatened_symbol = $2)
+           AND ($3::text IS NULL OR LOWER(btrim(COALESCE(s.phylum, ''))) = LOWER($3))
+           AND ($4::text IS NULL OR LOWER(btrim(COALESCE(s.class, ''))) = LOWER($4))
+           AND ($5::text IS NULL OR LOWER(btrim(COALESCE(s.\"order\", ''))) = LOWER($5))
+           AND ($6::text IS NULL OR LOWER(btrim(COALESCE(s.family, ''))) = LOWER($6))
+           AND ($7::text IS NULL OR LOWER(btrim(COALESCE(s.genus, ''))) = LOWER($7))
+           AND (
+             $8::text IS NULL
+             OR s.species ILIKE '%' || $8 || '%'
+             OR COALESCE(s.genus, '') ILIKE '%' || $8 || '%'
+             OR COALESCE(s.family, '') ILIKE '%' || $8 || '%'
+             OR COALESCE(s.\"order\", '') ILIKE '%' || $8 || '%'
+             OR COALESCE(s.class, '') ILIKE '%' || $8 || '%'
+             OR COALESCE(s.phylum, '') ILIKE '%' || $8 || '%'
+             OR COALESCE(s.\"group\", '') ILIKE '%' || $8 || '%'
+             OR EXISTS (
+               SELECT 1 FROM common_names cn
+               WHERE cn.species_id = s.id AND cn.name ILIKE '%' || $8 || '%'
+             )
+           )"
+    };
+}
+
+async fn fetch_taxonomy_counts(
+    db: &PgPool,
+    species: &SpeciesDetailResponse,
+) -> Result<TaxonomyCountsResponse, (StatusCode, Json<Value>)> {
+    let phylum = normalize_optional(species.phylum.clone());
+    let class = normalize_optional(species.class.clone());
+    let order = normalize_optional(species.order.clone());
+    let family = normalize_optional(species.family.clone());
+    let genus = normalize_optional(species.genus.clone());
+
+    if phylum.is_none()
+        && class.is_none()
+        && order.is_none()
+        && family.is_none()
+        && genus.is_none()
+    {
+        return Ok(TaxonomyCountsResponse {
+            phylum: None,
+            class: None,
+            order: None,
+            family: None,
+            genus: None,
+        });
+    }
+
+    sqlx::query_as::<_, TaxonomyCountsResponse>(
+        "SELECT
+           CASE WHEN $1::text IS NULL THEN NULL::bigint
+                ELSE COUNT(*) FILTER (WHERE LOWER(btrim(COALESCE(phylum, ''))) = LOWER($1))
+           END AS phylum,
+           CASE WHEN $2::text IS NULL THEN NULL::bigint
+                ELSE COUNT(*) FILTER (WHERE LOWER(btrim(COALESCE(class, ''))) = LOWER($2))
+           END AS class,
+           CASE WHEN $3::text IS NULL THEN NULL::bigint
+                ELSE COUNT(*) FILTER (WHERE LOWER(btrim(COALESCE(\"order\", ''))) = LOWER($3))
+           END AS \"order\",
+           CASE WHEN $4::text IS NULL THEN NULL::bigint
+                ELSE COUNT(*) FILTER (WHERE LOWER(btrim(COALESCE(family, ''))) = LOWER($4))
+           END AS family,
+           CASE WHEN $5::text IS NULL THEN NULL::bigint
+                ELSE COUNT(*) FILTER (WHERE LOWER(btrim(COALESCE(genus, ''))) = LOWER($5))
+           END AS genus
+         FROM species",
+    )
+    .bind(&phylum)
+    .bind(&class)
+    .bind(&order)
+    .bind(&family)
+    .bind(&genus)
+    .fetch_one(db)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to compute species taxonomy counts: {e:?}");
+        internal_server_error()
+    })
 }
 
 // ==================== Public Read Endpoints ====================
@@ -955,30 +1051,24 @@ pub async fn list_species(
     let threatened = normalize_optional(query.threatened_symbol)
         .filter(|t| !t.eq_ignore_ascii_case("all"))
         .map(|t| t.to_uppercase());
+    let phylum = normalize_optional(query.phylum);
+    let class = normalize_optional(query.class);
+    let order = normalize_optional(query.order);
+    let family = normalize_optional(query.family);
+    let genus = normalize_optional(query.genus);
     let search = normalize_optional(query.search);
 
-    let total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)
-         FROM species s
-         WHERE ($1::text IS NULL OR s.\"group\" = $1)
-           AND ($2::text IS NULL OR s.threatened_symbol = $2)
-           AND (
-             $3::text IS NULL
-             OR s.species ILIKE '%' || $3 || '%'
-             OR COALESCE(s.genus, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.family, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.\"order\", '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.class, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.phylum, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.\"group\", '') ILIKE '%' || $3 || '%'
-             OR EXISTS (
-               SELECT 1 FROM common_names cn
-               WHERE cn.species_id = s.id AND cn.name ILIKE '%' || $3 || '%'
-             )
-           )",
-    )
+    let total: i64 = sqlx::query_scalar(concat!(
+        "SELECT COUNT(*) FROM species s ",
+        species_list_where_sql!()
+    ))
     .bind(&group)
     .bind(&threatened)
+    .bind(&phylum)
+    .bind(&class)
+    .bind(&order)
+    .bind(&family)
+    .bind(&genus)
     .bind(&search)
     .fetch_one(&state.db)
     .await
@@ -987,41 +1077,31 @@ pub async fn list_species(
         internal_server_error()
     })?;
 
-    let bases = sqlx::query_as::<_, SpeciesBaseRow>(
+    let bases = sqlx::query_as::<_, SpeciesBaseRow>(concat!(
         "SELECT s.id::text, s.\"group\", s.phylum, s.class, s.\"order\", s.family, s.genus, s.species,
                 s.threatened_symbol, s.impact, s.description, s.characteristic,
                 s.habitat, s.vietnam_distribution, s.global_distribution
-         FROM species s
-         WHERE ($1::text IS NULL OR s.\"group\" = $1)
-           AND ($2::text IS NULL OR s.threatened_symbol = $2)
-           AND (
-             $3::text IS NULL
-             OR s.species ILIKE '%' || $3 || '%'
-             OR COALESCE(s.genus, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.family, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.\"order\", '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.class, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.phylum, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(s.\"group\", '') ILIKE '%' || $3 || '%'
-             OR EXISTS (
-               SELECT 1 FROM common_names cn
-               WHERE cn.species_id = s.id AND cn.name ILIKE '%' || $3 || '%'
-             )
-           )
-         ORDER BY s.created_at DESC, s.species ASC
-         LIMIT $4 OFFSET $5",
-    )
+         FROM species s ",
+        species_list_where_sql!(),
+        " ORDER BY s.created_at DESC, s.species ASC
+          LIMIT $9 OFFSET $10"
+    ))
     .bind(&group)
-    .bind(&threatened)
-    .bind(&search)
-    .bind(i64::from(limit))
-    .bind(offset)
-    .fetch_all(&state.db)
-    .await
-    .map_err(|e| {
-        eprintln!("Failed to list species: {e:?}");
-        internal_server_error()
-    })?;
+        .bind(&threatened)
+        .bind(&phylum)
+        .bind(&class)
+        .bind(&order)
+        .bind(&family)
+        .bind(&genus)
+        .bind(&search)
+        .bind(i64::from(limit))
+        .bind(offset)
+        .fetch_all(&state.db)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to list species: {e:?}");
+            internal_server_error()
+        })?;
 
     let items = hydrate_species_from_pool(&state.db, bases).await?;
     let total_pages = if total == 0 {
@@ -1495,9 +1575,11 @@ pub async fn get_species_detail(
     };
 
     let mut items = hydrate_species_from_pool(&state.db, vec![base]).await?;
+    let mut detail = items.remove(0);
+    detail.taxonomy_counts = Some(fetch_taxonomy_counts(&state.db, &detail).await?);
     Ok((
         StatusCode::OK,
-        Json(json!({ "species": items.remove(0) })),
+        Json(json!({ "species": detail })),
     ))
 }
 

@@ -15,6 +15,7 @@ import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
 import AdminImageUploadField, {
   type AdminImageFieldValue,
 } from "@/src/screens/Admin/components/AdminImageUploadField";
+import ScientificName from "@/src/screens/Species/components/ScientificName";
 import type {
   Species,
   ThreatenedSpeciesLevel,
@@ -230,7 +231,9 @@ function SpeciesFormDrawerContent({
       open
       onClose={isSaving ? () => {} : onClose}
       title={initialSpecies ? "Chỉnh sửa hồ sơ loài" : "Thêm hồ sơ loài mới"}
-      subtitle={initialSpecies?.species ?? undefined}
+      subtitle={
+        initialSpecies ? <ScientificName item={initialSpecies} /> : undefined
+      }
       maxWidthClassName="max-w-3xl"
       footer={
         <>
@@ -317,8 +320,20 @@ function SpeciesFormDrawerContent({
                     setSpeciesName(e.target.value);
                   }}
                   placeholder="Ví dụ: Isopora palifera (Lamarck, 1816)"
-                  className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm italic text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
+                  className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
                 />
+                {(genus.trim() || speciesName.trim()) && (
+                  <p className="mt-1 text-[11px] text-foreground-muted">
+                    Hiển thị chuẩn:{" "}
+                    <ScientificName
+                      item={{
+                        genus: genus.trim() || null,
+                        species: speciesName.trim(),
+                      }}
+                      className="text-foreground"
+                    />
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">

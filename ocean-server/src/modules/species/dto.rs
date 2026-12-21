@@ -129,6 +129,11 @@ pub struct SpeciesListQuery {
     pub search: Option<String>,
     pub group: Option<String>,
     pub threatened_symbol: Option<String>,
+    pub phylum: Option<String>,
+    pub class: Option<String>,
+    pub order: Option<String>,
+    pub family: Option<String>,
+    pub genus: Option<String>,
 }
 
 #[derive(Deserialize, IntoParams)]
