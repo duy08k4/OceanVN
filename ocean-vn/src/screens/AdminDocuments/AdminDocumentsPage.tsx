@@ -1,110 +1,175 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Edit3, ExternalLink, Plus, Search, Trash2 } from "lucide-react";
+import {
+  Edit3,
+  ExternalLink,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { hasAnyPermission } from "@/src/lib/permissions";
+import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
+import AdminModal from "@/src/screens/Admin/components/AdminModal";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
-import { BASE_MOCK_DOCUMENTS } from "@/src/screens/Document/documentData";
-import {
-  filterAndSortDocuments,
-  getUniqueLocalities,
-} from "@/src/screens/Document/documentHelpers";
+import { fetchCurrentSession } from "@/src/screens/AdminLogin/service";
 import type {
   DocumentItem,
   DocumentSortOption,
   DocumentYearPeriod,
 } from "@/src/types";
 import DocumentFormDrawer from "./components/DocumentFormDrawer";
+import {
+  ADMIN_DOCUMENTS_QUERY_KEYS,
+  createDocument,
+  deleteDocument,
+  type DocumentUpsertPayload,
+  fetchAdminDocuments,
+  fetchDocumentLocalities,
+  updateDocument,
+} from "./service";
 
 const PAGE_SIZE = 10;
 
 export default function AdminDocumentsPage() {
-  const [documents, setDocuments] = useState<DocumentItem[]>(BASE_MOCK_DOCUMENTS);
-  const [query, setQuery] = useState("");
+  const queryClient = useQueryClient();
+  const sessionQuery = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: fetchCurrentSession,
+    retry: false,
+  });
+
+  const role = sessionQuery.data?.user.role ?? null;
+  const permissions = sessionQuery.data?.permissions ?? [];
+  const canCreate = hasAnyPermission(role, permissions, [
+    "documents::record::create",
+  ]);
+  const canUpdate = hasAnyPermission(role, permissions, [
+    "documents::record::update",
+  ]);
+  const canDelete = hasAnyPermission(role, permissions, [
+    "documents::record::delete",
+  ]);
+
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [locality, setLocality] = useState("all");
   const [yearPeriod, setYearPeriod] = useState<DocumentYearPeriod>("all");
   const [sort, setSort] = useState<DocumentSortOption>("year-desc");
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState<DocumentItem | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState<DocumentItem | null>(null);
 
-  const localities = useMemo(() => getUniqueLocalities(documents), [documents]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
-  const filtered = useMemo(
-    () =>
-      filterAndSortDocuments(documents, {
-        query,
-        locality,
-        yearPeriod,
-        sort,
-      }),
-    [documents, query, locality, yearPeriod, sort]
-  );
+  const listParams = {
+    page,
+    limit: PAGE_SIZE,
+    search: debouncedSearch || undefined,
+    locality,
+    year_period: yearPeriod,
+    sort,
+  };
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const paginatedDocs = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  const documentsQuery = useQuery({
+    queryKey: ADMIN_DOCUMENTS_QUERY_KEYS.list(listParams),
+    queryFn: () => fetchAdminDocuments(listParams),
+    placeholderData: (prev) => prev,
+  });
 
-  function handleSave(next: DocumentItem) {
-    setDocuments((prev) => {
-      const exists = prev.some((d) => d.id === next.id);
-      return exists
-        ? prev.map((d) => (d.id === next.id ? next : d))
-        : [next, ...prev];
-    });
-    setDrawerOpen(false);
-    const msg = editingDoc
-      ? `Đã cập nhật tài liệu "${next.name}".`
-      : `Đã thêm tài liệu "${next.name}".`;
-    setNotice(msg);
-    toast.success(msg);
-  }
+  const localitiesQuery = useQuery({
+    queryKey: ADMIN_DOCUMENTS_QUERY_KEYS.localities,
+    queryFn: fetchDocumentLocalities,
+  });
 
-  function handleDelete(doc: DocumentItem) {
-    setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
-    const msg = `Đã xóa tài liệu "${doc.name}".`;
-    setNotice(msg);
-    toast.success(msg);
-  }
+  const saveMutation = useMutation({
+    mutationFn: async (vars: {
+      editingId: string | null;
+      payload: DocumentUpsertPayload;
+    }) => {
+      if (vars.editingId) {
+        return updateDocument(vars.editingId, vars.payload);
+      }
+      return createDocument(vars.payload);
+    },
+    onSuccess: async (res, vars) => {
+      setDrawerError(null);
+      setDrawerOpen(false);
+      setEditingDoc(null);
+      if (!vars.editingId) setPage(1);
+      await queryClient.invalidateQueries({
+        queryKey: ADMIN_DOCUMENTS_QUERY_KEYS.all,
+      });
+      toast.success(
+        vars.editingId
+          ? `Đã cập nhật tài liệu "${res.document.name}".`
+          : `Đã thêm tài liệu "${res.document.name}".`
+      );
+    },
+    onError: (err) => {
+      const msg = formatAdminErrorMessage(err);
+      setDrawerError(msg);
+      toast.error(msg);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (doc: DocumentItem) => deleteDocument(doc.id),
+    onSuccess: async (_res, doc) => {
+      setDeletingDoc(null);
+      if (documents.length === 1 && page > 1) {
+        setPage((prev) => Math.max(1, prev - 1));
+      }
+      await queryClient.invalidateQueries({
+        queryKey: ADMIN_DOCUMENTS_QUERY_KEYS.all,
+      });
+      toast.success(`Đã xóa tài liệu "${doc.name}".`);
+    },
+    onError: (err) => {
+      toast.error(formatAdminErrorMessage(err));
+    },
+  });
+
+  const documents = documentsQuery.data?.items ?? [];
+  const total = documentsQuery.data?.total ?? 0;
+  const currentPage = documentsQuery.data?.page ?? page;
+  const localities = localitiesQuery.data ?? [];
 
   return (
     <div className="space-y-5">
       <AdminPageHeader
         title="Tài liệu khoa học"
         description="Quản trị sách chuyên khảo, báo cáo điều tra và tài liệu tham khảo."
-        meta={`${filtered.length} tài liệu`}
+        meta={`${total} tài liệu`}
         actions={
-          <button
-            type="button"
-            onClick={() => {
-              setEditingDoc(null);
-              setDrawerOpen(true);
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-3.5 text-xs font-semibold text-background hover:bg-foreground-secondary"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Thêm tài liệu</span>
-          </button>
+          canCreate ? (
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerError(null);
+                setEditingDoc(null);
+                setDrawerOpen(true);
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-3.5 text-xs font-semibold text-background hover:bg-foreground-secondary"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Thêm tài liệu</span>
+            </button>
+          ) : undefined
         }
       />
-
-      {notice && (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 py-2.5 text-xs text-foreground">
-          <span>{notice}</span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="font-medium text-foreground-muted hover:text-foreground"
-          >
-            Đóng
-          </button>
-        </div>
-      )}
 
       <div className="flex flex-col gap-2.5 sm:flex-row">
         <div className="relative flex-1">
@@ -114,9 +179,9 @@ export default function AdminDocumentsPage() {
           />
           <input
             type="search"
-            value={query}
+            value={searchInput}
             onChange={(e) => {
-              setQuery(e.target.value);
+              setSearchInput(e.target.value);
               setPage(1);
             }}
             placeholder="Tìm tên tài liệu, tác giả, địa phương..."
@@ -158,7 +223,10 @@ export default function AdminDocumentsPage() {
 
         <select
           value={sort}
-          onChange={(e) => setSort(e.target.value as DocumentSortOption)}
+          onChange={(e) => {
+            setSort(e.target.value as DocumentSortOption);
+            setPage(1);
+          }}
           aria-label="Sắp xếp"
           className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium"
         >
@@ -168,88 +236,182 @@ export default function AdminDocumentsPage() {
         </select>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-background">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">
-                <th className="px-4 py-2.5">Tài liệu</th>
-                <th className="px-3 py-2.5">Tác giả</th>
-                <th className="px-3 py-2.5">Địa phương</th>
-                <th className="px-3 py-2.5">Năm</th>
-                <th className="px-4 py-2.5 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {paginatedDocs.map((doc) => (
-                <tr key={doc.id} className="hover:bg-surface/70">
-                  <td className="max-w-md px-4 py-3">
-                    <p className="line-clamp-2 font-medium text-foreground">
-                      {doc.name}
-                    </p>
-                    <a
-                      href={doc.path}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] text-brand-steel hover:text-foreground hover:underline"
-                    >
-                      <span className="max-w-[260px] truncate">{doc.path}</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    </a>
-                  </td>
-                  <td className="px-3 py-3 text-xs text-foreground-secondary">
-                    {doc.author || "—"}
-                  </td>
-                  <td className="px-3 py-3 text-xs font-medium text-foreground">
-                    {doc.locality || "—"}
-                  </td>
-                  <td className="px-3 py-3 font-mono text-xs text-foreground-muted">
-                    {doc.release_year || "—"}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingDoc(doc);
-                          setDrawerOpen(true);
-                        }}
-                        className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-surface-muted"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Sửa</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(doc)}
-                        aria-label={`Xóa ${doc.name}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {documentsQuery.isPending ? (
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-12 text-xs text-foreground-muted">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Đang tải danh sách tài liệu...</span>
         </div>
+      ) : documentsQuery.isError ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-3 text-xs text-status-danger">
+          <span>{formatAdminErrorMessage(documentsQuery.error)}</span>
+          <button
+            type="button"
+            onClick={() => void documentsQuery.refetch()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-status-danger/30 bg-background px-3 font-medium text-foreground hover:bg-surface"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border bg-background">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">
+                  <th className="px-4 py-2.5">Tài liệu</th>
+                  <th className="px-3 py-2.5">Tác giả</th>
+                  <th className="px-3 py-2.5">Địa phương</th>
+                  <th className="px-3 py-2.5">Năm</th>
+                  {(canUpdate || canDelete) && (
+                    <th className="px-4 py-2.5 text-right">Thao tác</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {documents.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={canUpdate || canDelete ? 5 : 4}
+                      className="px-4 py-10 text-center text-sm text-foreground-muted"
+                    >
+                      Không tìm thấy tài liệu nào phù hợp.
+                    </td>
+                  </tr>
+                ) : (
+                  documents.map((doc) => (
+                    <tr key={doc.id} className="hover:bg-surface/70">
+                      <td className="max-w-md px-4 py-3">
+                        <p className="line-clamp-2 font-medium text-foreground">
+                          {doc.name}
+                        </p>
+                        <a
+                          href={doc.path}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] text-brand-steel hover:text-foreground hover:underline"
+                        >
+                          <span className="max-w-[260px] truncate">{doc.path}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      </td>
+                      <td className="px-3 py-3 text-xs text-foreground-secondary">
+                        {doc.author || "—"}
+                      </td>
+                      <td className="px-3 py-3 text-xs font-medium text-foreground">
+                        {doc.locality || "—"}
+                      </td>
+                      <td className="px-3 py-3 font-mono text-xs text-foreground-muted">
+                        {doc.release_year || "—"}
+                      </td>
+                      {(canUpdate || canDelete) && (
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDrawerError(null);
+                                  setEditingDoc(doc);
+                                  setDrawerOpen(true);
+                                }}
+                                className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-surface-muted"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Sửa</span>
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => setDeletingDoc(doc)}
+                                aria-label={`Xóa ${doc.name}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
 
-        <AdminPagination
-          page={currentPage}
-          pageSize={PAGE_SIZE}
-          total={filtered.length}
-          itemLabel="tài liệu"
-          onPageChange={setPage}
-        />
-      </div>
+          <AdminPagination
+            page={currentPage}
+            pageSize={PAGE_SIZE}
+            total={total}
+            itemLabel="tài liệu"
+            onPageChange={setPage}
+          />
+        </div>
+      )}
 
       <DocumentFormDrawer
         open={drawerOpen}
         initialDoc={editingDoc}
-        onClose={() => setDrawerOpen(false)}
-        onSave={handleSave}
+        isSaving={saveMutation.isPending}
+        serverError={drawerError}
+        onClose={() => {
+          if (saveMutation.isPending) return;
+          setDrawerOpen(false);
+          setEditingDoc(null);
+          setDrawerError(null);
+        }}
+        onSave={(payload) =>
+          saveMutation.mutate({
+            editingId: editingDoc?.id ?? null,
+            payload,
+          })
+        }
       />
+
+      <AdminModal
+        open={Boolean(deletingDoc)}
+        onClose={() => {
+          if (!deleteMutation.isPending) setDeletingDoc(null);
+        }}
+        title="Xác nhận xóa tài liệu"
+        description={
+          deletingDoc
+            ? `Tài liệu "${deletingDoc.name}" sẽ bị xóa khỏi thư viện dữ liệu.`
+            : undefined
+        }
+        maxWidthClassName="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={deleteMutation.isPending}
+              onClick={() => setDeletingDoc(null)}
+              className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted disabled:opacity-60"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={deleteMutation.isPending || !deletingDoc}
+              onClick={() => {
+                if (deletingDoc) deleteMutation.mutate(deletingDoc);
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-status-danger px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+            >
+              {deleteMutation.isPending && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              )}
+              <span>{deleteMutation.isPending ? "Đang xóa..." : "Xóa tài liệu"}</span>
+            </button>
+          </>
+        }
+      >
+        <p className="text-xs leading-relaxed text-foreground-muted">
+          Thao tác này không thể hoàn tác. Nếu chỉ cần chỉnh sửa liên kết hoặc năm công bố, bạn có thể chọn nút Sửa thay vì xóa.
+        </p>
+      </AdminModal>
     </div>
   );
 }

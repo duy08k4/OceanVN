@@ -214,3 +214,83 @@ export async function cleanupReplacedOrDeletedCloudinaryAssets(
     return { failedCount: publicIds.length };
   }
 }
+
+export interface PendingMediaDraftItem {
+  url: string;
+  cloudinary_public_id?: string | null;
+  pendingFile?: File | null;
+}
+
+export interface CloudinaryMediaSaveResponse {
+  message?: string;
+  removed_cloudinary_public_ids?: string[];
+}
+
+/**
+ * Tải lên Cloudinary mọi mục media đang chờ (`pendingFile`), giữ nguyên URL sẵn có,
+ * thực thi `saveFn`, hoàn tác xóa ảnh mới nếu upload/lưu thất bại, và dọn dẹp
+ * `removed_cloudinary_public_ids` mà backend trả về sau khi cập nhật thành công.
+ */
+export async function saveWithCloudinaryMediaList<
+  TItem extends PendingMediaDraftItem,
+  TRes extends CloudinaryMediaSaveResponse,
+>(params: {
+  items: TItem[];
+  scope: CloudinaryFolderScope;
+  saveFn: (
+    resolved: Array<{
+      item: TItem;
+      url: string;
+      cloudinary_public_id: string | null;
+    }>
+  ) => Promise<TRes>;
+}): Promise<TRes & { cleanupFailedCount: number }> {
+  const uploadedPublicIds: string[] = [];
+  try {
+    const hasPendingFiles = params.items.some((it) => Boolean(it.pendingFile));
+    const signature = hasPendingFiles
+      ? await requestCloudinarySignature(params.scope)
+      : null;
+
+    const resolved: Array<{
+      item: TItem;
+      url: string;
+      cloudinary_public_id: string | null;
+    }> = [];
+
+    for (const item of params.items) {
+      if (item.pendingFile && signature) {
+        const uploaded = await uploadImageDirectlyToCloudinary(
+          item.pendingFile,
+          signature
+        );
+        uploadedPublicIds.push(uploaded.public_id);
+        resolved.push({
+          item,
+          url: uploaded.url,
+          cloudinary_public_id: uploaded.public_id,
+        });
+      } else {
+        const trimmedUrl = item.url.trim();
+        const trimmedPid = item.cloudinary_public_id?.trim() || null;
+        if (!trimmedUrl) continue;
+        resolved.push({
+          item,
+          url: trimmedUrl,
+          cloudinary_public_id: trimmedPid,
+        });
+      }
+    }
+
+    const res = await params.saveFn(resolved);
+    const cleanup = await cleanupReplacedOrDeletedCloudinaryAssets(
+      res.removed_cloudinary_public_ids
+    );
+    return { ...res, cleanupFailedCount: cleanup.failedCount };
+  } catch (err) {
+    if (uploadedPublicIds.length > 0) {
+      await cleanupReplacedOrDeletedCloudinaryAssets(uploadedPublicIds);
+    }
+    throw err;
+  }
+}

@@ -39,19 +39,22 @@ function mapPersonToTeamMember(item: OrgPersonItem): TeamMember {
 export default function AboutPage({ data = DEFAULT_ABOUT_DATA }: AboutPageProps) {
   const orgQuery = useQuery({
     queryKey: ORG_QUERY_KEYS.organization,
-    queryFn: fetchOrganizationInfo,
+    queryFn: () => fetchOrganizationInfo(),
+    staleTime: 5 * 60_000,
     retry: 1,
   });
 
   const membersQuery = useQuery({
     queryKey: ORG_QUERY_KEYS.members,
-    queryFn: fetchOrgMembers,
+    queryFn: () => fetchOrgMembers(),
+    staleTime: 5 * 60_000,
     retry: 1,
   });
 
   const contributorsQuery = useQuery({
     queryKey: ORG_QUERY_KEYS.contributors,
-    queryFn: fetchOrgContributors,
+    queryFn: () => fetchOrgContributors(),
+    staleTime: 5 * 60_000,
     retry: 1,
   });
 

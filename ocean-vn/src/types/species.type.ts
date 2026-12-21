@@ -1,23 +1,26 @@
 /**
- * Ký hiệu mức độ đe dọa theo chuẩn IUCN Red List.
+ * Ký hiệu mức độ đe dọa theo danh mục IUCN (quản trị được trong `threatened_levels`).
  */
-export type ThreatenedSymbol =
-  | "NE"
-  | "DD"
-  | "LC"
-  | "NT"
-  | "VU"
-  | "EN"
-  | "CR"
-  | "EW"
-  | "EX";
+export type ThreatenedSymbol = string;
+
+/**
+ * Bản ghi mức độ đe dọa IUCN trả về từ bảng `threatened_levels`.
+ */
+export interface ThreatenedLevelRecord {
+  id: string;
+  level: number | null;
+  hex_color: string | null;
+  threatened_code: string;
+  label: string | null;
+}
 
 /**
  * Cấu hình hiển thị cho từng bậc trong thang mức độ đe dọa IUCN.
  */
 export interface ThreatenedSpeciesLevel {
+  id?: string;
   level: string;
-  color: string;
+  color?: string;
   hex: string;
   code: ThreatenedSymbol;
   label: string;
@@ -30,8 +33,8 @@ export interface SpeciesCommonName {
   id: string;
   species_id: string;
   name: string;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 /**
@@ -43,8 +46,8 @@ export interface SpeciesCoordinate {
   latitude: number;
   longitude: number;
   location_name?: string | null;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 /**
@@ -54,8 +57,8 @@ export interface SpeciesReference {
   id: string;
   species_id: string;
   path: string;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 /**
@@ -68,8 +71,8 @@ export interface SpeciesThumbnail {
   thumbnail: string;
   is_primary: boolean;
   cloudinary_public_id?: string | null;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 /**
@@ -84,15 +87,15 @@ export interface Species {
   family: string | null;
   genus: string | null;
   species: string | null;
-  threatened_symbol: ThreatenedSymbol;
+  threatened_symbol: ThreatenedSymbol | null;
   impact: string | null;
   description: string | null;
   characteristic: string | null;
   habitat?: string | null;
   vietnam_distribution?: string | null;
   global_distribution?: string | null;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
   common_names: SpeciesCommonName[];
   coordinates: SpeciesCoordinate[];
   references: SpeciesReference[];

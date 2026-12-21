@@ -1,7 +1,14 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { THREATENED_SPECIES_LEVELS } from "@/src/config";
+import { ApiError } from "@/src/lib/apiClient";
 import SpeciesDetailPage from "@/src/screens/Species/SpeciesDetailPage";
-import { MOCK_SPECIES } from "@/src/screens/Species/speciesData";
+import {
+  fetchPublicSpeciesDetail,
+  fetchPublicSpeciesList,
+  fetchPublicThreatenedLevels,
+} from "@/src/screens/Species/service";
 import {
   getPrimaryThumbnail,
   getScientificName,
@@ -15,15 +22,33 @@ interface SpeciesDetailRouteProps {
   params: Promise<{ id: string }>;
 }
 
-function findSpeciesById(id: string) {
-  return MOCK_SPECIES.find((item) => item.id === id) ?? null;
-}
+const getCachedSpeciesDetail = cache(async (id: string) => {
+  try {
+    return await fetchPublicSpeciesDetail(id, {
+      next: { revalidate: 300, tags: ["species", `species:${id}`] },
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+});
+
+const getCachedThreatenedLevels = cache(async () => {
+  return fetchPublicThreatenedLevels({
+    next: { revalidate: 900, tags: ["species"] },
+  }).catch(() => THREATENED_SPECIES_LEVELS);
+});
 
 export async function generateMetadata({
   params,
 }: SpeciesDetailRouteProps): Promise<Metadata> {
   const { id } = await params;
-  const species = findSpeciesById(id);
+  const [species, threatenedLevels] = await Promise.all([
+    getCachedSpeciesDetail(id).catch(() => null),
+    getCachedThreatenedLevels(),
+  ]);
 
   if (!species) {
     return {
@@ -34,7 +59,7 @@ export async function generateMetadata({
 
   const scientificName = getScientificName(species);
   const commonNames = species.common_names.map((c) => c.name).join(", ");
-  const iucn = getThreatenedLevel(species.threatened_symbol);
+  const iucn = getThreatenedLevel(species.threatened_symbol, threatenedLevels);
   const primaryThumb = getPrimaryThumbnail(species);
 
   const titlePrefix = commonNames
@@ -81,29 +106,38 @@ export default async function SpeciesDetailRoute({
   params,
 }: SpeciesDetailRouteProps) {
   const { id } = await params;
-  const species = findSpeciesById(id);
+  const [species, threatenedLevels] = await Promise.all([
+    getCachedSpeciesDetail(id),
+    getCachedThreatenedLevels(),
+  ]);
 
   if (!species) {
     notFound();
   }
 
   const scientificName = getScientificName(species);
-  const primaryThumb = getPrimaryThumbnail(species);
-  const iucn = getThreatenedLevel(species.threatened_symbol);
+  const iucn = getThreatenedLevel(species.threatened_symbol, threatenedLevels);
 
-  // Ưu tiên 4 loài khác biệt về tên khoa học để mục liên quan luôn đa dạng
+  // Lấy tối đa 4 loài khác trong cùng nhóm (hoặc danh sách gần nhất) làm gợi ý liên quan
   const seenNames = new Set([scientificName]);
-  const relatedSpecies = MOCK_SPECIES.filter((candidate) => {
-    if (candidate.id === species.id) return false;
-    const candidateName = getScientificName(candidate);
-    if (seenNames.has(candidateName)) return false;
-    seenNames.add(candidateName);
-    return true;
-  })
-    .sort((a, b) => {
-      const aSameGroup = a.group === species.group ? 1 : 0;
-      const bSameGroup = b.group === species.group ? 1 : 0;
-      return bSameGroup - aSameGroup;
+  const candidates = await fetchPublicSpeciesList(
+    {
+      page: 1,
+      limit: 12,
+      group: species.group ?? undefined,
+    },
+    { next: { revalidate: 300, tags: ["species"] } }
+  )
+    .then((res) => res.items)
+    .catch(() => []);
+
+  const relatedSpecies = candidates
+    .filter((candidate) => {
+      if (candidate.id === species.id) return false;
+      const candidateName = getScientificName(candidate);
+      if (seenNames.has(candidateName)) return false;
+      seenNames.add(candidateName);
+      return true;
     })
     .slice(0, 4);
 
@@ -144,7 +178,7 @@ export default async function SpeciesDetailRoute({
         })),
       ],
       mainEntityOfPage: `/species/${species.id}`,
-      dateModified: species.updated_at,
+      ...(species.updated_at ? { dateModified: species.updated_at } : {}),
     },
     {
       "@context": "https://schema.org",
@@ -172,9 +206,6 @@ export default async function SpeciesDetailRoute({
     },
   ];
 
-  // Đảm bảo primaryThumb được đọc sạch trong scope (tránh cảnh báo unused nếu có)
-  void primaryThumb;
-
   return (
     <>
       <script
@@ -183,7 +214,11 @@ export default async function SpeciesDetailRoute({
           __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
         }}
       />
-      <SpeciesDetailPage species={species} relatedSpecies={relatedSpecies} />
+      <SpeciesDetailPage
+        species={species}
+        relatedSpecies={relatedSpecies}
+        threatenedLevels={threatenedLevels}
+      />
     </>
   );
 }

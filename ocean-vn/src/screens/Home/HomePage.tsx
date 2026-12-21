@@ -8,9 +8,11 @@ import {
   ORG_QUERY_KEYS,
 } from "@/src/screens/AdminOrg/service";
 import type {
+  EditorialItem,
   ForewordData,
   HomePageData,
   OrgPartnerItem,
+  OverviewStatItem,
   SupportingOrganization,
 } from "@/src/types";
 import ArticlesSection from "./components/ArticlesSection";
@@ -20,6 +22,12 @@ import NewsSection from "./components/NewsSection";
 import OverviewStatsSection from "./components/OverviewStatsSection";
 import PartnersSection from "./components/PartnersSection";
 import { DEFAULT_HOME_DATA } from "./homeData";
+import {
+  fetchHomeEditorialPosts,
+  fetchHomeSummaryStats,
+  HOME_PUBLIC_QUERY_KEYS,
+  mapPostToEditorialItem,
+} from "./service";
 
 interface HomePageProps {
   data?: HomePageData;
@@ -57,15 +65,87 @@ function mapPartnerToSupportingOrg(
 export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
   const orgQuery = useQuery({
     queryKey: ORG_QUERY_KEYS.organization,
-    queryFn: fetchOrganizationInfo,
+    queryFn: () => fetchOrganizationInfo(),
+    staleTime: 5 * 60_000,
     retry: 1,
   });
 
   const partnersQuery = useQuery({
     queryKey: ORG_QUERY_KEYS.partners,
-    queryFn: fetchOrgPartners,
+    queryFn: () => fetchOrgPartners(),
+    staleTime: 5 * 60_000,
     retry: 1,
   });
+
+  const statsQuery = useQuery({
+    queryKey: HOME_PUBLIC_QUERY_KEYS.stats,
+    queryFn: fetchHomeSummaryStats,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const editorialPostsQuery = useQuery({
+    queryKey: HOME_PUBLIC_QUERY_KEYS.editorialPosts,
+    queryFn: fetchHomeEditorialPosts,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const stats = useMemo<OverviewStatItem[]>(() => {
+    const live = statsQuery.data;
+    const isPending = statsQuery.isPending;
+
+    return [
+      {
+        id: "species-count",
+        value: live
+          ? live.speciesTotal.toLocaleString("vi-VN")
+          : isPending
+            ? "..."
+            : data.stats[0]?.value ?? "0",
+        label: "Loài sinh vật biển",
+        description:
+          "Cung cấp thông tin các loài sinh vật biển, các loài nguy cấp và quý hiếm ở biển Việt Nam.",
+        icon: "species",
+      },
+      {
+        id: "biodiversity-datasets",
+        value: live
+          ? live.coordinatesTotal.toLocaleString("vi-VN")
+          : isPending
+            ? "..."
+            : data.stats[1]?.value ?? "0",
+        label: "Điểm ghi nhận phân bố",
+        description:
+          "Hệ thống tọa độ ghi nhận phân bố thực địa của các loài trên vùng biển Việt Nam.",
+        icon: "datasets",
+      },
+      {
+        id: "marine-books",
+        value: live
+          ? live.documentsTotal.toLocaleString("vi-VN")
+          : isPending
+            ? "..."
+            : data.stats[2]?.value ?? "0",
+        label: "Tài liệu khoa học",
+        description:
+          "Các sách chuyên khảo, báo cáo và công trình nghiên cứu về hệ sinh thái, bảo tồn biển.",
+        icon: "books",
+      },
+      {
+        id: "news-and-articles",
+        value: live
+          ? live.postsTotal.toLocaleString("vi-VN")
+          : isPending
+            ? "..."
+            : data.stats[3]?.value ?? "0",
+        label: "Tin tức & bài viết",
+        description:
+          "Cập nhật các tin tức về sinh học sinh thái biển và là nơi chia sẻ các kiến thức về biển.",
+        icon: "articles",
+      },
+    ];
+  }, [statsQuery.data, statsQuery.isPending, data.stats]);
 
   const foreword = useMemo<ForewordData>(() => {
     const dynamicParagraphs = splitOrgParagraphs(orgQuery.data?.foreword);
@@ -76,6 +156,33 @@ export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
       signature: orgQuery.data?.name?.trim() || data.foreword.signature,
     };
   }, [orgQuery.data, data.foreword]);
+
+  const { newsItems, articleItems } = useMemo<{
+    newsItems: EditorialItem[];
+    articleItems: EditorialItem[];
+  }>(() => {
+    if (!editorialPostsQuery.isSuccess) {
+      return { newsItems: [], articleItems: [] };
+    }
+
+    const posts = editorialPostsQuery.data;
+    const pickedNews = posts
+      .filter((p) => p.post_type !== "project")
+      .slice(0, 4);
+    const newsFinal =
+      pickedNews.length > 0 ? pickedNews : posts.slice(0, 4);
+    const newsIds = new Set(newsFinal.map((p) => p.id));
+
+    const remaining = posts.filter((p) => !newsIds.has(p.id));
+    const pickedArticles = remaining.slice(0, 3);
+
+    return {
+      newsItems: newsFinal.map((p) => mapPostToEditorialItem(p, "news")),
+      articleItems: pickedArticles.map((p) =>
+        mapPostToEditorialItem(p, "article")
+      ),
+    };
+  }, [editorialPostsQuery.isSuccess, editorialPostsQuery.data]);
 
   const partners = useMemo<SupportingOrganization[]>(() => {
     if (partnersQuery.isSuccess) {
@@ -98,16 +205,16 @@ export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
       <HeroBannerSection banner={data.banner} />
 
       {/* 2. Dải số liệu tổng quan */}
-      <OverviewStatsSection stats={data.stats} />
+      <OverviewStatsSection stats={stats} />
 
       {/* 3. Lời ngỏ */}
       <ForewordSection foreword={foreword} />
 
       {/* 4a. Hoạt động & Tin mới (1 nổi bật + danh sách) */}
-      <NewsSection items={data.news} />
+      <NewsSection items={newsItems} />
 
-      {/* 4b. Ghi chép & Kiến thức biển (lưới 3 cột) */}
-      <ArticlesSection items={data.articles} />
+      {/* 4b. Chia sẻ kiến thức (lưới 3 cột) */}
+      <ArticlesSection items={articleItems} />
 
       {/* 5. Những nhà tài trợ & đồng hành */}
       <PartnersSection partners={partners} />

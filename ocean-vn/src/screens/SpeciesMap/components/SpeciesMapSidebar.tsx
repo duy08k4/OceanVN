@@ -14,10 +14,7 @@ import {
   X,
 } from "lucide-react";
 import ScrollToTopButton from "@/src/components/ScrollToTopButton";
-import {
-  SPECIES_GROUP_PLACEHOLDER_OPTIONS,
-  THREATENED_SPECIES_LEVELS,
-} from "@/src/config";
+import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
 import ScientificName from "@/src/screens/Species/components/ScientificName";
@@ -26,8 +23,13 @@ import {
   getPrimaryThumbnail,
   getScientificName,
   getThreatenedLevel,
+  isLightHexColor,
 } from "@/src/screens/Species/speciesHelpers";
-import type { Species, SpeciesThreatenedFilter } from "@/src/types";
+import type {
+  Species,
+  SpeciesThreatenedFilter,
+  ThreatenedSpeciesLevel,
+} from "@/src/types";
 import MobileBottomSheet, { type BottomSheetSnap } from "./MobileBottomSheet";
 
 interface SpeciesMapSidebarProps {
@@ -36,8 +38,10 @@ interface SpeciesMapSidebarProps {
   searchInput: string;
   onSearchInputChange: (value: string) => void;
   threatenedFilter: SpeciesThreatenedFilter;
+  threatenedLevels?: ThreatenedSpeciesLevel[];
   onThreatenedFilterChange: (nextFilter: SpeciesThreatenedFilter) => void;
   groupFilter: string;
+  groups: string[];
   onGroupFilterChange: (nextValue: string) => void;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
@@ -51,10 +55,12 @@ interface SpeciesMapSidebarProps {
 const SpeciesResultList = memo(function SpeciesResultList({
   items,
   selectedSpeciesId,
+  threatenedLevels,
   onSelect,
 }: {
   items: Species[];
   selectedSpeciesId: string | null;
+  threatenedLevels?: ThreatenedSpeciesLevel[];
   onSelect: (item: Species) => void;
 }) {
   if (items.length === 0) {
@@ -76,7 +82,11 @@ const SpeciesResultList = memo(function SpeciesResultList({
         const scientificName = getScientificName(item);
         const commonName = getPrimaryCommonName(item);
         const thumb = getPrimaryThumbnail(item);
-        const level = getThreatenedLevel(item.threatened_symbol);
+        const level = getThreatenedLevel(
+          item.threatened_symbol,
+          threatenedLevels
+        );
+        const isLight = isLightHexColor(level.hex);
         const isSelected = selectedSpeciesId === item.id;
 
         return (
@@ -108,16 +118,13 @@ const SpeciesResultList = memo(function SpeciesResultList({
                     <ScientificName item={item} />
                   </p>
                   <span
+                    style={{
+                      backgroundColor: level.hex,
+                      color: isLight ? "#0f172a" : "#ffffff",
+                    }}
                     className={cn(
                       "shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none",
-                      level.color,
-                      level.code === "NE"
-                        ? "border-border-strong text-foreground"
-                        : level.code === "CR" ||
-                            level.code === "EW" ||
-                            level.code === "EX"
-                          ? "border-black/15 text-white"
-                          : "border-black/15 text-foreground"
+                      isLight ? "border-border-strong" : "border-black/15"
                     )}
                   >
                     {level.code}
@@ -152,8 +159,10 @@ export default function SpeciesMapSidebar({
   searchInput,
   onSearchInputChange,
   threatenedFilter,
+  threatenedLevels = THREATENED_SPECIES_LEVELS,
   onThreatenedFilterChange,
   groupFilter,
+  groups,
   onGroupFilterChange,
   hasActiveFilters,
   onResetFilters,
@@ -188,7 +197,10 @@ export default function SpeciesMapSidebar({
             className="h-9 w-full rounded-md border border-border-strong bg-background px-2 text-xs text-foreground focus:border-brand-sky focus:outline-none sm:h-8"
           >
             <option value="all">Tất cả mức độ</option>
-            {THREATENED_SPECIES_LEVELS.map((level) => (
+            {(threatenedLevels.length > 0
+              ? threatenedLevels
+              : THREATENED_SPECIES_LEVELS
+            ).map((level) => (
               <option key={level.code} value={level.code}>
                 {level.code} — {level.label}
               </option>
@@ -207,11 +219,12 @@ export default function SpeciesMapSidebar({
             id="map-group-filter"
             value={groupFilter}
             onChange={(e) => onGroupFilterChange(e.target.value)}
-            className="h-9 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground-muted focus:border-brand-sky focus:outline-none sm:h-8"
+            className="h-9 w-full rounded-md border border-border-strong bg-background px-2 text-xs text-foreground focus:border-brand-sky focus:outline-none sm:h-8"
           >
-            {SPECIES_GROUP_PLACEHOLDER_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
+            <option value="all">Tất cả nhóm loài</option>
+            {groups.map((grp) => (
+              <option key={grp} value={grp}>
+                {grp}
               </option>
             ))}
           </select>
@@ -374,6 +387,7 @@ export default function SpeciesMapSidebar({
         <SpeciesResultList
           items={filteredSpecies}
           selectedSpeciesId={selectedSpeciesId}
+          threatenedLevels={threatenedLevels}
           onSelect={onSelectSpeciesFromList}
         />
       </MobileBottomSheet>

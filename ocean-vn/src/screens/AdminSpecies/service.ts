@@ -1,5 +1,13 @@
-import { ApiError, apiDelete, apiPost } from "@/src/lib/apiClient";
 import {
+  ApiError,
+  apiDelete,
+  apiGet,
+  apiPost,
+  apiPut,
+  purgePublicCache,
+} from "@/src/lib/apiClient";
+import {
+  cleanupReplacedOrDeletedCloudinaryAssets,
   type CloudinaryCleanupResponse,
   type CloudinaryDeleteFailure,
   type CloudinaryFolderScope,
@@ -7,9 +15,17 @@ import {
   type CloudinaryUploadedAsset,
   deleteCloudinaryAssets,
   requestCloudinarySignature,
+  saveWithCloudinaryMediaList,
   uploadImageDirectlyToCloudinary,
 } from "@/src/lib/cloudinary";
-import type { SpeciesImportPreviewItem } from "@/src/types";
+import { buildQueryString } from "@/src/lib/apiClient";
+import { fetchRawThreatenedLevels } from "@/src/screens/Species/service";
+import type {
+  Species,
+  SpeciesImportPreviewItem,
+  SpeciesThreatenedFilter,
+  ThreatenedLevelRecord,
+} from "@/src/types";
 
 export {
   deleteCloudinaryAssets,
@@ -126,6 +142,10 @@ export async function bulkDeleteSpecies(
     );
     deletedIds.push(...res.deleted_ids);
     deletedCloudinaryIds.push(...res.deleted_cloudinary_public_ids);
+  }
+
+  if (deletedIds.length > 0) {
+    await purgePublicCache(["species"]);
   }
 
   return {
@@ -405,6 +425,10 @@ export async function runSpeciesBatchImport(params: {
       });
     }
 
+    if (createdSpeciesIds.length > 0) {
+      await purgePublicCache(["species"]);
+    }
+
     return {
       createdSpeciesIds,
       committedPublicIds,
@@ -429,6 +453,9 @@ export async function runSpeciesBatchImport(params: {
     });
 
     const cleanup = await cleanupUnsavedImages();
+    if (createdSpeciesIds.length > 0) {
+      await purgePublicCache(["species"]);
+    }
 
     return {
       createdSpeciesIds,
@@ -463,4 +490,292 @@ export async function rollbackCreatedSpeciesAndImages(params: {
     cleanedCloudinaryCount: cleanup.deleted.length + cleanup.not_found.length,
     failedCleanupIds: cleanup.failed,
   };
+}
+
+// ==================== Admin CRUD & Query Services ====================
+
+export interface SpeciesListParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  group?: string;
+  threatened_symbol?: SpeciesThreatenedFilter;
+}
+
+export interface PaginatedSpeciesResponse {
+  items: Species[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface SpeciesThumbnailDraftPayload {
+  url: string;
+  description: string | null;
+  is_primary: boolean;
+  cloudinary_public_id: string | null;
+  pendingFile: File | null;
+}
+
+export interface SpeciesFormSubmitPayload {
+  species: string;
+  group: string | null;
+  phylum: string | null;
+  class: string | null;
+  order: string | null;
+  family: string | null;
+  genus: string | null;
+  threatened_symbol: string | null;
+  impact: string | null;
+  description: string | null;
+  characteristic: string | null;
+  habitat: string | null;
+  vietnam_distribution: string | null;
+  global_distribution: string | null;
+  common_names: Array<{ name: string }>;
+  coordinates: Array<{
+    latitude: number;
+    longitude: number;
+    location_name?: string | null;
+  }>;
+  references: Array<{ path: string }>;
+  thumbnails: SpeciesThumbnailDraftPayload[];
+}
+
+export interface SpeciesBulkUpdateItemPayload {
+  id: string;
+  species: string;
+  group: string | null;
+  phylum: string | null;
+  class: string | null;
+  order: string | null;
+  family: string | null;
+  genus: string | null;
+  threatened_symbol: string | null;
+  impact: string | null;
+  description: string | null;
+  characteristic: string | null;
+  habitat: string | null;
+  vietnam_distribution: string | null;
+  global_distribution: string | null;
+}
+
+export const ADMIN_SPECIES_QUERY_KEYS = {
+  all: ["admin", "species"] as const,
+  list: (params: SpeciesListParams) =>
+    ["admin", "species", "list", params] as const,
+  groups: ["admin", "species", "groups"] as const,
+  detail: (id: string) => ["admin", "species", "detail", id] as const,
+};
+
+export function fetchSpeciesList(
+  params: SpeciesListParams
+): Promise<PaginatedSpeciesResponse> {
+  const qs = buildQueryString({
+    page: params.page,
+    limit: params.limit,
+    search: params.search,
+    group: params.group && params.group !== "all" ? params.group : undefined,
+    threatened_symbol:
+      params.threatened_symbol && params.threatened_symbol !== "all"
+        ? params.threatened_symbol
+        : undefined,
+  });
+  return apiGet<PaginatedSpeciesResponse>(`/species${qs}`);
+}
+
+export async function fetchSpeciesGroups(): Promise<string[]> {
+  const res = await apiGet<{ groups: string[] }>("/species/groups");
+  return res.groups;
+}
+
+export async function fetchSpeciesDetail(id: string): Promise<Species> {
+  const res = await apiGet<{ species: Species }>(
+    `/species/${encodeURIComponent(id)}`
+  );
+  return res.species;
+}
+
+export async function saveSpeciesWithMedia(
+  editingId: string | null,
+  draft: SpeciesFormSubmitPayload
+): Promise<{
+  message: string;
+  species: Species;
+  removed_cloudinary_public_ids?: string[];
+  cleanupFailedCount: number;
+}> {
+  const res = await saveWithCloudinaryMediaList({
+    items: draft.thumbnails,
+    scope: "species",
+    saveFn: (resolvedThumbnails) => {
+      const payload = {
+        species: draft.species,
+        group: draft.group,
+        phylum: draft.phylum,
+        class: draft.class,
+        order: draft.order,
+        family: draft.family,
+        genus: draft.genus,
+        threatened_symbol: draft.threatened_symbol,
+        impact: draft.impact,
+        description: draft.description,
+        characteristic: draft.characteristic,
+        habitat: draft.habitat,
+        vietnam_distribution: draft.vietnam_distribution,
+        global_distribution: draft.global_distribution,
+        common_names: draft.common_names,
+        coordinates: draft.coordinates,
+        references: draft.references,
+        thumbnails: resolvedThumbnails.map((entry) => ({
+          thumbnail: entry.url,
+          description: entry.item.description,
+          is_primary: entry.item.is_primary,
+          cloudinary_public_id: entry.cloudinary_public_id,
+        })),
+      };
+
+      if (editingId) {
+        return apiPut<{
+          message: string;
+          species: Species;
+          removed_cloudinary_public_ids: string[];
+        }>(`/admin/species/${encodeURIComponent(editingId)}`, payload);
+      }
+
+      return apiPost<{
+        message: string;
+        species: Species;
+      }>("/admin/species", payload);
+    },
+  });
+  await purgePublicCache(
+    editingId ? ["species", `species:${editingId}`] : ["species"]
+  );
+  return res;
+}
+
+export async function deleteSpeciesWithCleanup(id: string): Promise<{
+  message: string;
+  id: string;
+  deleted_cloudinary_public_ids: string[];
+  cleanupFailedCount: number;
+}> {
+  const res = await apiDelete<{
+    message: string;
+    id: string;
+    deleted_cloudinary_public_ids: string[];
+  }>(`/admin/species/${encodeURIComponent(id)}`);
+  const cleanup = await cleanupReplacedOrDeletedCloudinaryAssets(
+    res.deleted_cloudinary_public_ids
+  );
+  await purgePublicCache(["species", `species:${id}`]);
+  return { ...res, cleanupFailedCount: cleanup.failedCount };
+}
+
+export async function bulkUpdateSpecies(
+  items: SpeciesBulkUpdateItemPayload[]
+): Promise<{
+  message: string;
+  count: number;
+  items: Species[];
+  cleanupFailedCount: number;
+}> {
+  const updatedItems: Species[] = [];
+  const removedPublicIds: string[] = [];
+
+  for (let i = 0; i < items.length; i += CLOUDINARY_DELETE_CHUNK_SIZE) {
+    const chunk = items.slice(i, i + CLOUDINARY_DELETE_CHUNK_SIZE);
+    const res = await apiPut<{
+      message: string;
+      count: number;
+      items: Species[];
+      removed_cloudinary_public_ids?: string[];
+    }>("/admin/species/bulk", { items: chunk });
+    updatedItems.push(...res.items);
+    if (res.removed_cloudinary_public_ids?.length) {
+      removedPublicIds.push(...res.removed_cloudinary_public_ids);
+    }
+  }
+
+  const cleanup =
+    await cleanupReplacedOrDeletedCloudinaryAssets(removedPublicIds);
+  if (updatedItems.length > 0) {
+    await purgePublicCache(["species"]);
+  }
+  return {
+    message: `Updated ${updatedItems.length} species`,
+    count: updatedItems.length,
+    items: updatedItems,
+    cleanupFailedCount: cleanup.failedCount,
+  };
+}
+
+export async function bulkDeleteSpeciesWithCleanup(ids: string[]): Promise<
+  SpeciesBulkDeleteResponse & { cleanupFailedCount: number }
+> {
+  const res = await bulkDeleteSpecies(ids);
+  const cleanup = await cleanupReplacedOrDeletedCloudinaryAssets(
+    res.deleted_cloudinary_public_ids
+  );
+  return { ...res, cleanupFailedCount: cleanup.failedCount };
+}
+
+// ==================== IUCN Threatened Levels Admin Services ====================
+
+export interface ThreatenedLevelUpsertPayload {
+  level: number;
+  hex_color: string;
+  threatened_code: string;
+  label: string;
+}
+
+export const ADMIN_THREATENED_LEVELS_QUERY_KEYS = {
+  all: ["admin", "species", "threatened-levels"] as const,
+};
+
+export function fetchAdminThreatenedLevels(): Promise<ThreatenedLevelRecord[]> {
+  return fetchRawThreatenedLevels({ auth: true });
+}
+
+export async function createThreatenedLevel(
+  payload: ThreatenedLevelUpsertPayload
+): Promise<{
+  message: string;
+  threatened_level: ThreatenedLevelRecord;
+}> {
+  const res = await apiPost<{
+    message: string;
+    threatened_level: ThreatenedLevelRecord;
+  }>("/admin/species/threatened-levels", payload);
+  await purgePublicCache(["species"]);
+  return res;
+}
+
+export async function updateThreatenedLevel(
+  id: string,
+  payload: ThreatenedLevelUpsertPayload
+): Promise<{
+  message: string;
+  threatened_level: ThreatenedLevelRecord;
+}> {
+  const res = await apiPut<{
+    message: string;
+    threatened_level: ThreatenedLevelRecord;
+  }>(`/admin/species/threatened-levels/${encodeURIComponent(id)}`, payload);
+  await purgePublicCache(["species"]);
+  return res;
+}
+
+export async function deleteThreatenedLevel(id: string): Promise<{
+  message: string;
+  id: string;
+}> {
+  const res = await apiDelete<{
+    message: string;
+    id: string;
+  }>(`/admin/species/threatened-levels/${encodeURIComponent(id)}`);
+  await purgePublicCache(["species"]);
+  return res;
 }

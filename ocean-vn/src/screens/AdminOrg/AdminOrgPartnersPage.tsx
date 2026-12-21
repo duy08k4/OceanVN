@@ -177,8 +177,9 @@ export default function AdminOrgPartnersPage() {
   });
 
   const partnersQuery = useQuery({
-    queryKey: ORG_QUERY_KEYS.partners,
-    queryFn: fetchOrgPartners,
+    queryKey: ORG_QUERY_KEYS.adminPartners,
+    queryFn: () => fetchOrgPartners({ auth: true }),
+    staleTime: 0,
   });
 
   const role = sessionQuery.data?.user.role ?? null;
@@ -226,7 +227,10 @@ export default function AdminOrgPartnersPage() {
       });
     },
     onSuccess: async (res) => {
-      await queryClient.invalidateQueries({ queryKey: ORG_QUERY_KEYS.partners });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ORG_QUERY_KEYS.adminPartners }),
+        queryClient.invalidateQueries({ queryKey: ORG_QUERY_KEYS.partners }),
+      ]);
       setDrawerOpen(false);
       setEditing(null);
       toast.success(
@@ -249,7 +253,10 @@ export default function AdminOrgPartnersPage() {
     onMutate: (id) => setDeletingId(id),
     onSettled: () => setDeletingId(null),
     onSuccess: async (res) => {
-      await queryClient.invalidateQueries({ queryKey: ORG_QUERY_KEYS.partners });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ORG_QUERY_KEYS.adminPartners }),
+        queryClient.invalidateQueries({ queryKey: ORG_QUERY_KEYS.partners }),
+      ]);
       toast.success("Đã xóa đơn vị đồng hành.");
       if (res.cleanupFailedCount > 0) {
         toast.warning("Đã xóa bản ghi nhưng chưa dọn được logo trên Cloudinary.");

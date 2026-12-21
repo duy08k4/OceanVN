@@ -1,27 +1,32 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
-import { FileSearch } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertCircle, FileSearch, Loader2, RefreshCw } from "lucide-react";
 import ScrollToTopButton from "@/src/components/ScrollToTopButton";
 import {
   SPECIES_MOBILE_LAYOUT_OPTIONS,
   SPECIES_PAGE_SIZE,
+  THREATENED_SPECIES_LEVELS,
 } from "@/src/config";
 import { cn } from "@/src/lib/cn";
-import type {
-  Species,
-  SpeciesMobileColumns,
-  SpeciesThreatenedFilter,
-} from "@/src/types";
-import { MOCK_SPECIES } from "./speciesData";
-import { filterSpeciesList } from "./speciesHelpers";
+import {
+  fetchSpeciesForMap,
+  PUBLIC_SPECIES_MAP_QUERY_KEYS,
+} from "@/src/screens/SpeciesMap/service";
+import type { SpeciesMobileColumns, SpeciesThreatenedFilter } from "@/src/types";
 import SpeciesCard from "./components/SpeciesCard";
 import SpeciesMapBanner from "./components/SpeciesMapBanner";
 import SpeciesPagination from "./components/SpeciesPagination";
 import SpeciesToolbar from "./components/SpeciesToolbar";
+import {
+  fetchPublicSpeciesGroups,
+  fetchPublicSpeciesList,
+  fetchPublicThreatenedLevels,
+  PUBLIC_SPECIES_QUERY_KEYS,
+} from "./service";
 
 interface SpeciesPageProps {
-  speciesList?: Species[];
   initialQuery?: string;
 }
 
@@ -32,61 +37,95 @@ const MOBILE_GRID_CLASS_MAP: Record<SpeciesMobileColumns, string> = {
   5: "grid-cols-5 gap-1 sm:gap-5",
 };
 
-export default function SpeciesPage({
-  speciesList = MOCK_SPECIES,
-  initialQuery = "",
-}: SpeciesPageProps) {
+export default function SpeciesPage({ initialQuery = "" }: SpeciesPageProps) {
   const [searchInput, setSearchInput] = useState(initialQuery);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialQuery.trim());
   const [threatenedFilter, setThreatenedFilter] =
     useState<SpeciesThreatenedFilter>("all");
   const [groupFilter, setGroupFilter] = useState("all");
-  const [regionFilter, setRegionFilter] = useState("all");
   const [mobileColumns, setMobileColumns] = useState<SpeciesMobileColumns>(1);
   const [page, setPage] = useState(1);
 
   const listTopRef = useRef<HTMLDivElement | null>(null);
 
-  const totalDatasetCoordinates = useMemo(
-    () =>
-      speciesList.reduce((sum, item) => sum + item.coordinates.length, 0),
-    [speciesList]
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const listParams = {
+    page,
+    limit: SPECIES_PAGE_SIZE,
+    search: debouncedSearch || undefined,
+    group: groupFilter,
+    threatened_symbol: threatenedFilter,
+  };
+
+  const speciesQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.list(listParams),
+    queryFn: () => fetchPublicSpeciesList(listParams),
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
+
+  const groupsQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.groups,
+    queryFn: () => fetchPublicSpeciesGroups(),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const threatenedLevelsQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.threatenedLevels,
+    queryFn: () => fetchPublicThreatenedLevels(),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const mapSummaryQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_MAP_QUERY_KEYS.all,
+    queryFn: () => fetchSpeciesForMap(),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const totalDatasetSpeciesQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.list({ page: 1, limit: 1 }),
+    queryFn: () => fetchPublicSpeciesList({ page: 1, limit: 1 }),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const paginatedItems = speciesQuery.data?.items ?? [];
+  const total = speciesQuery.data?.total ?? 0;
+  const totalPages = speciesQuery.data?.total_pages ?? 1;
+  const safePage = speciesQuery.data?.page ?? page;
+  const groups = groupsQuery.data ?? [];
+  const threatenedLevels =
+    threatenedLevelsQuery.data ?? THREATENED_SPECIES_LEVELS;
+
+  const totalDatasetCoordinates = (mapSummaryQuery.data ?? []).reduce(
+    (sum, item) => sum + item.coordinates.length,
+    0
   );
+  const totalDatasetSpecies =
+    totalDatasetSpeciesQuery.data?.total ??
+    mapSummaryQuery.data?.length ??
+    total;
 
-  const { paginatedItems, total, totalPages, safePage } = useMemo(() => {
-    const matched = filterSpeciesList(speciesList, {
-      query: searchInput,
-      threatenedFilter,
-      groupFilter,
-    });
-
-    const computedTotal = matched.length;
-    const computedTotalPages = Math.max(
-      1,
-      Math.ceil(computedTotal / SPECIES_PAGE_SIZE)
-    );
-    const currentPage = Math.min(Math.max(1, page), computedTotalPages);
-    const startIndex = (currentPage - 1) * SPECIES_PAGE_SIZE;
-
-    return {
-      paginatedItems: matched.slice(startIndex, startIndex + SPECIES_PAGE_SIZE),
-      total: computedTotal,
-      totalPages: computedTotalPages,
-      safePage: currentPage,
-    };
-  }, [groupFilter, page, searchInput, speciesList, threatenedFilter]);
-
-  const appliedQuery = searchInput.trim();
+  const appliedQuery = debouncedSearch;
   const hasActiveFilters =
     appliedQuery !== "" ||
     threatenedFilter !== "all" ||
-    groupFilter !== "all" ||
-    regionFilter !== "all";
+    groupFilter !== "all";
 
   function handleResetFilters() {
     setSearchInput("");
+    setDebouncedSearch("");
     setThreatenedFilter("all");
     setGroupFilter("all");
-    setRegionFilter("all");
     setPage(1);
   }
 
@@ -125,7 +164,7 @@ export default function SpeciesPage({
         className="mx-auto max-w-7xl scroll-mt-[84px] space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:pb-16"
       >
         <SpeciesMapBanner
-          totalSpecies={speciesList.length}
+          totalSpecies={totalDatasetSpecies}
           totalCoordinates={totalDatasetCoordinates}
         />
 
@@ -137,25 +176,24 @@ export default function SpeciesPage({
           }}
           onSearchSubmit={(e) => {
             e.preventDefault();
+            setDebouncedSearch(searchInput.trim());
             setPage(1);
           }}
           onClearSearch={() => {
             setSearchInput("");
+            setDebouncedSearch("");
             setPage(1);
           }}
           threatenedFilter={threatenedFilter}
+          threatenedLevels={threatenedLevels}
           onThreatenedFilterChange={(nextFilter) => {
             setThreatenedFilter(nextFilter);
             setPage(1);
           }}
           groupFilter={groupFilter}
+          groups={groups}
           onGroupFilterChange={(nextValue) => {
             setGroupFilter(nextValue);
-            setPage(1);
-          }}
-          regionFilter={regionFilter}
-          onRegionFilterChange={(nextValue) => {
-            setRegionFilter(nextValue);
             setPage(1);
           }}
           hasActiveFilters={hasActiveFilters}
@@ -218,8 +256,36 @@ export default function SpeciesPage({
           </span>
         </div>
 
-        {/* Lưới danh sách 60 loài/trang */}
-        {total === 0 ? (
+        {/* Lưới danh sách 120 loài/trang */}
+        {speciesQuery.isPending ? (
+          <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-6 py-16 text-sm text-foreground-muted">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <span>Đang tải dữ liệu sinh vật biển...</span>
+          </div>
+        ) : speciesQuery.isError ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-status-danger/30 bg-status-danger-soft px-6 py-12 text-center">
+            <AlertCircle
+              className="h-8 w-8 text-status-danger"
+              aria-hidden="true"
+            />
+            <h2 className="mt-3 text-base font-semibold text-foreground">
+              Không thể tải danh mục sinh vật biển
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-foreground-muted">
+              {speciesQuery.error instanceof Error
+                ? speciesQuery.error.message
+                : "Vui lòng kiểm tra kết nối và thử lại."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void speciesQuery.refetch()}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        ) : total === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-16 text-center">
             <FileSearch
               className="h-10 w-10 text-foreground-subtle"
@@ -254,6 +320,7 @@ export default function SpeciesPage({
                   key={item.id}
                   item={item}
                   mobileColumns={mobileColumns}
+                  threatenedLevels={threatenedLevels}
                 />
               ))}
             </div>

@@ -10,7 +10,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { formatDateVi } from "@/src/lib/format";
-import type { Species } from "@/src/types";
+import type { Species, ThreatenedSpeciesLevel } from "@/src/types";
 import {
   getPrimaryThumbnail,
   getScientificName,
@@ -25,6 +25,7 @@ import ThreatenedLevelBar from "./components/ThreatenedLevelBar";
 interface SpeciesDetailPageProps {
   species: Species;
   relatedSpecies: Species[];
+  threatenedLevels?: ThreatenedSpeciesLevel[];
 }
 
 function isExternalUrl(value: string): boolean {
@@ -34,12 +35,13 @@ function isExternalUrl(value: string): boolean {
 export default function SpeciesDetailPage({
   species,
   relatedSpecies,
+  threatenedLevels,
 }: SpeciesDetailPageProps) {
   const scientificName = getScientificName(species);
   const primaryThumb = getPrimaryThumbnail(species);
   const secondaryThumbs = getSecondaryThumbnails(species);
   const taxonomyRows = getTaxonomyRows(species);
-  const updatedDate = formatDateVi(species.updated_at);
+  const updatedDate = formatDateVi(species.updated_at ?? null);
 
   return (
     <div className="bg-background text-foreground">
@@ -156,7 +158,10 @@ export default function SpeciesDetailPage({
                 <p className="mb-2 text-xs font-semibold text-foreground">
                   Mức độ đe dọa theo chuẩn IUCN
                 </p>
-                <ThreatenedLevelBar symbol={species.threatened_symbol} />
+                <ThreatenedLevelBar
+                  symbol={species.threatened_symbol}
+                  levels={threatenedLevels}
+                />
               </div>
 
               {updatedDate && (
@@ -352,7 +357,11 @@ export default function SpeciesDetailPage({
 
             <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {relatedSpecies.map((item) => (
-                <SpeciesCard key={item.id} item={item} />
+                <SpeciesCard
+                  key={item.id}
+                  item={item}
+                  threatenedLevels={threatenedLevels}
+                />
               ))}
             </div>
           </div>

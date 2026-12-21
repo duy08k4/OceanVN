@@ -1,5 +1,4 @@
 import type {
-  SpeciesFilterOption,
   SpeciesMobileLayoutOption,
   ThreatenedSpeciesLevel,
   ThreatenedSymbol,
@@ -110,18 +109,6 @@ export const THREATENED_SPECIES_MAP: Record<
 > = Object.fromEntries(
   THREATENED_SPECIES_LEVELS.map((item) => [item.code, item])
 ) as Record<ThreatenedSymbol, ThreatenedSpeciesLevel>;
-
-/**
- * Các bộ lọc bổ sung đang chờ danh sách giá trị chính thức từ người dùng.
- * TODO: Cập nhật các giá trị bộ lọc chính thức khi hoàn thiện danh mục.
- */
-export const SPECIES_GROUP_PLACEHOLDER_OPTIONS: SpeciesFilterOption[] = [
-  { value: "all", label: "Tất cả nhóm loài (chờ cập nhật)" },
-];
-
-export const SPECIES_REGION_PLACEHOLDER_OPTIONS: SpeciesFilterOption[] = [
-  { value: "all", label: "Tất cả vùng biển (chờ cập nhật)" },
-];
 
 /**
  * Cấu hình bản đồ vector OpenFreeMap Positron (miễn phí, không cần API key),

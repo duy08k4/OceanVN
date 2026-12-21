@@ -21,7 +21,7 @@ import {
   getScientificNameSegments,
   getThreatenedLevel,
 } from "@/src/screens/Species/speciesHelpers";
-import type { Species } from "@/src/types";
+import type { Species, ThreatenedSpeciesLevel } from "@/src/types";
 
 export interface MapFocusTarget {
   longitude: number;
@@ -32,6 +32,7 @@ export interface MapFocusTarget {
 
 interface SpeciesMapCanvasProps {
   species: Species[];
+  threatenedLevels?: ThreatenedSpeciesLevel[];
   selectedSpeciesId: string | null;
   focusTarget: MapFocusTarget | null;
   resetViewSeq: number;
@@ -52,6 +53,7 @@ const SELECTED_LAYER_ID = "species-selected-points";
 
 export default function SpeciesMapCanvas({
   species,
+  threatenedLevels,
   selectedSpeciesId,
   focusTarget,
   resetViewSeq,
@@ -91,7 +93,10 @@ export default function SpeciesMapCanvas({
 
     for (const item of species) {
       const scientificName = getScientificName(item);
-      const level = getThreatenedLevel(item.threatened_symbol);
+      const level = getThreatenedLevel(
+        item.threatened_symbol,
+        threatenedLevels
+      );
 
       for (const coord of item.coordinates) {
         features.push({
@@ -104,7 +109,7 @@ export default function SpeciesMapCanvas({
             coordId: coord.id,
             speciesId: item.id,
             scientificName,
-            threatenedSymbol: item.threatened_symbol,
+            threatenedSymbol: item.threatened_symbol ?? "NE",
             threatenedHex: level.hex,
             latitude: coord.latitude,
             longitude: coord.longitude,
@@ -117,7 +122,7 @@ export default function SpeciesMapCanvas({
       type: "FeatureCollection",
       features,
     };
-  }, [species]);
+  }, [species, threatenedLevels]);
 
   useEffect(() => {
     const container = mapContainerRef.current;
@@ -442,7 +447,7 @@ export default function SpeciesMapCanvas({
         popupNode.appendChild(titleEl);
 
         const metaEl = document.createElement("div");
-        metaEl.textContent = `IUCN: ${matched.threatened_symbol} • ${focusTarget.latitude.toFixed(3)}, ${focusTarget.longitude.toFixed(3)}`;
+        metaEl.textContent = `IUCN: ${matched.threatened_symbol ?? "NE"} • ${focusTarget.latitude.toFixed(3)}, ${focusTarget.longitude.toFixed(3)}`;
         metaEl.style.marginTop = "2px";
         metaEl.style.fontSize = "11px";
         metaEl.style.fontFamily = "var(--font-jetbrains-mono), monospace";

@@ -137,3 +137,15 @@ pub struct SpeciesMapQuery {
     pub group: Option<String>,
     pub threatened_symbol: Option<String>,
 }
+
+#[derive(Deserialize, ToSchema)]
+pub struct ThreatenedLevelUpsertRequest {
+    #[schema(example = 4)]
+    pub level: i32,
+    #[schema(example = "#F9E814")]
+    pub hex_color: String,
+    #[schema(example = "VU")]
+    pub threatened_code: String,
+    #[schema(example = "Sắp nguy cấp")]
+    pub label: String,
+}

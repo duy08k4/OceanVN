@@ -1,3 +1,5 @@
+import { getPublicProxyPath } from "./publicCache";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly details: unknown;
@@ -10,13 +12,35 @@ export class ApiError extends Error {
   }
 }
 
+export interface NextFetchCacheConfig {
+  revalidate?: number | false;
+  tags?: string[];
+}
+
 export interface ApiRequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  cache?: RequestCache;
+  credentials?: RequestCredentials;
+  next?: NextFetchCacheConfig;
   /** Mặc định true: tự gắn Bearer token và thử refresh cookie khi nhận 401 */
   auth?: boolean;
+}
+
+export function buildQueryString(
+  params: Record<string, string | number | boolean | undefined | null>
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    const str = String(value).trim();
+    if (!str) continue;
+    search.set(key, str);
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
 }
 
 let inMemoryAccessToken: string | null = null;
@@ -146,11 +170,23 @@ async function executeFetch(
     }
   }
 
-  return fetch(resolveUrl(path), {
-    method: options.method ?? "GET",
+  const method = options.method ?? "GET";
+  const shouldUsePublicProxy =
+    typeof window !== "undefined" &&
+    options.auth === false &&
+    method === "GET";
+  const targetUrl =
+    (shouldUsePublicProxy ? getPublicProxyPath(path) : null) ??
+    resolveUrl(path);
+
+  return fetch(targetUrl, {
+    method,
     headers,
     body: bodyPayload,
-    credentials: "include",
+    credentials:
+      options.credentials ?? (options.auth !== false ? "include" : undefined),
+    cache: options.cache,
+    ...(options.next ? { next: options.next } : {}),
     signal: options.signal,
   });
 }
@@ -222,4 +258,24 @@ export function apiDelete<T>(
   options: Omit<ApiRequestOptions, "method" | "body"> = {}
 ): Promise<T> {
   return apiRequest<T>(path, { ...options, method: "DELETE", body });
+}
+
+export async function purgePublicCache(tags: string[]): Promise<void> {
+  if (typeof window === "undefined" || tags.length === 0) return;
+  const token = getAccessToken();
+  if (!token) return;
+
+  try {
+    await fetch("/api/public/revalidate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ tags }),
+      signal: AbortSignal.timeout(2000),
+    });
+  } catch {
+    // Best-effort edge/KV cache invalidation; DB mutation has already succeeded
+  }
 }

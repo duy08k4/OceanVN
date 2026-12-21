@@ -2,19 +2,28 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Compass, Minus, Plus } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Compass, Loader2, Minus, Plus, RefreshCw } from "lucide-react";
 import {
   THREATENED_SPECIES_LEVELS,
   VIETNAM_MARINE_MAP_CONFIG,
 } from "@/src/config";
 import { cn } from "@/src/lib/cn";
-import { MOCK_SPECIES } from "@/src/screens/Species/speciesData";
-import { filterSpeciesList } from "@/src/screens/Species/speciesHelpers";
+import {
+  fetchPublicSpeciesGroups,
+  fetchPublicThreatenedLevels,
+  PUBLIC_SPECIES_QUERY_KEYS,
+} from "@/src/screens/Species/service";
+import {
+  filterSpeciesList,
+  isLightHexColor,
+} from "@/src/screens/Species/speciesHelpers";
 import type { Species, SpeciesThreatenedFilter } from "@/src/types";
 import type { BottomSheetSnap } from "./components/MobileBottomSheet";
 import type { MapFocusTarget } from "./components/SpeciesMapCanvas";
 import SpeciesMapDetailPanel from "./components/SpeciesMapDetailPanel";
 import SpeciesMapSidebar from "./components/SpeciesMapSidebar";
+import { fetchSpeciesForMap, PUBLIC_SPECIES_MAP_QUERY_KEYS } from "./service";
 
 const SpeciesMapCanvas = dynamic(
   () => import("./components/SpeciesMapCanvas"),
@@ -30,13 +39,7 @@ const SpeciesMapCanvas = dynamic(
   }
 );
 
-interface SpeciesMapPageProps {
-  speciesList?: Species[];
-}
-
-export default function SpeciesMapPage({
-  speciesList = MOCK_SPECIES,
-}: SpeciesMapPageProps) {
+export default function SpeciesMapPage() {
   const [searchInput, setSearchInput] = useState("");
   const [threatenedFilter, setThreatenedFilter] =
     useState<SpeciesThreatenedFilter>("all");
@@ -53,15 +56,38 @@ export default function SpeciesMapPage({
   const [zoomOutSeq, setZoomOutSeq] = useState(0);
   const focusSeqRef = useRef(0);
 
-  const filteredSpecies = useMemo(
-    () =>
-      filterSpeciesList(speciesList, {
-        query: searchInput,
-        threatenedFilter,
-        groupFilter,
-      }),
-    [groupFilter, searchInput, speciesList, threatenedFilter]
-  );
+  const speciesMapQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_MAP_QUERY_KEYS.all,
+    queryFn: () => fetchSpeciesForMap(),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const groupsQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.groups,
+    queryFn: () => fetchPublicSpeciesGroups(),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const threatenedLevelsQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.threatenedLevels,
+    queryFn: () => fetchPublicThreatenedLevels(),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  const threatenedLevels =
+    threatenedLevelsQuery.data ?? THREATENED_SPECIES_LEVELS;
+
+  const filteredSpecies = useMemo(() => {
+    const baseList = speciesMapQuery.data ?? [];
+    return filterSpeciesList(baseList, {
+      query: searchInput,
+      threatenedFilter,
+      groupFilter,
+    });
+  }, [groupFilter, searchInput, speciesMapQuery.data, threatenedFilter]);
 
   const totalCoordinates = useMemo(
     () =>
@@ -153,6 +179,7 @@ export default function SpeciesMapPage({
       {/* Bản đồ vector toàn trang */}
       <SpeciesMapCanvas
         species={filteredSpecies}
+        threatenedLevels={threatenedLevels}
         selectedSpeciesId={selectedSpecies?.id ?? null}
         focusTarget={focusTarget}
         resetViewSeq={resetViewSeq}
@@ -162,6 +189,30 @@ export default function SpeciesMapPage({
         onClearSelection={handleClearSelection}
       />
 
+      {speciesMapQuery.isPending && (
+        <div className="pointer-events-none absolute top-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-white/95 px-3.5 py-1.5 text-xs font-medium text-foreground shadow-elevated">
+          <Loader2
+            className="h-3.5 w-3.5 animate-spin text-brand-sky-dark"
+            aria-hidden="true"
+          />
+          <span>Đang tải tọa độ phân bố...</span>
+        </div>
+      )}
+
+      {speciesMapQuery.isError && (
+        <div className="pointer-events-auto absolute top-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-status-danger/30 bg-white/95 px-3.5 py-1.5 text-xs text-status-danger shadow-elevated">
+          <span>Không tải được dữ liệu bản đồ</span>
+          <button
+            type="button"
+            onClick={() => void speciesMapQuery.refetch()}
+            className="inline-flex items-center gap-1 rounded bg-surface px-2 py-0.5 font-semibold text-foreground hover:bg-surface-muted"
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      )}
+
       {/* Thanh tìm kiếm & danh sách loài (Bottom Sheet 1 tay trên mobile, Sidebar trái trên desktop) */}
       <SpeciesMapSidebar
         filteredSpecies={filteredSpecies}
@@ -169,8 +220,10 @@ export default function SpeciesMapPage({
         searchInput={searchInput}
         onSearchInputChange={setSearchInput}
         threatenedFilter={threatenedFilter}
+        threatenedLevels={threatenedLevels}
         onThreatenedFilterChange={setThreatenedFilter}
         groupFilter={groupFilter}
+        groups={groupsQuery.data ?? []}
         onGroupFilterChange={setGroupFilter}
         hasActiveFilters={hasActiveFilters}
         onResetFilters={handleResetFilters}
@@ -181,9 +234,7 @@ export default function SpeciesMapPage({
         onSelectSpeciesFromList={handleSelectSpeciesFromList}
       />
 
-      {/* Cụm điều khiển bản đồ:
-          - Mobile: góc dưới phải phía trên thanh dock 110px
-          - Desktop: góc trên phải và tự dịch trái khi mở panel chi tiết */}
+      {/* Cụm điều khiển bản đồ */}
       <div
         className={cn(
           "pointer-events-none absolute right-3 bottom-[124px] z-10 flex flex-col items-end gap-2 transition-all sm:top-4 sm:right-4 sm:bottom-auto sm:flex-row sm:items-center",
@@ -227,29 +278,33 @@ export default function SpeciesMapPage({
           <span className="text-[11px] font-semibold text-foreground">
             IUCN:
           </span>
-          {THREATENED_SPECIES_LEVELS.map((level) => (
-            <span
-              key={level.code}
-              title={`${level.code} — ${level.label}`}
-              className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-foreground-secondary"
-            >
+          {threatenedLevels.map((level) => {
+            const isLight = isLightHexColor(level.hex);
+            return (
               <span
-                className={
-                  level.code === "NE"
-                    ? `h-2.5 w-2.5 rounded-full border border-border-strong ${level.color}`
-                    : `h-2.5 w-2.5 rounded-full border border-black/20 ${level.color}`
-                }
-              />
-              <span>{level.code}</span>
-            </span>
-          ))}
+                key={level.code}
+                title={`${level.code} — ${level.label}`}
+                className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-foreground-secondary"
+              >
+                <span
+                  style={{ backgroundColor: level.hex }}
+                  className={cn(
+                    "h-2.5 w-2.5 rounded-full border",
+                    isLight ? "border-border-strong" : "border-black/20"
+                  )}
+                />
+                <span>{level.code}</span>
+              </span>
+            );
+          })}
         </div>
       </div>
 
-      {/* Panel thông tin chi tiết loài: Bottom Sheet kéo tự do trên mobile, Panel phải trên desktop */}
+      {/* Panel thông tin chi tiết loài */}
       {selectedSpecies && (
         <SpeciesMapDetailPanel
           species={selectedSpecies}
+          threatenedLevels={threatenedLevels}
           mobileSnap={mobileDetailSnap}
           onMobileSnapChange={setMobileDetailSnap}
           onClose={handleClearSelection}

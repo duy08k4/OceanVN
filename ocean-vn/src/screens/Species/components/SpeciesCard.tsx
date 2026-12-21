@@ -2,7 +2,11 @@ import React from "react";
 import Link from "next/link";
 import { cn } from "@/src/lib/cn";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
-import type { Species, SpeciesMobileColumns } from "@/src/types";
+import type {
+  Species,
+  SpeciesMobileColumns,
+  ThreatenedSpeciesLevel,
+} from "@/src/types";
 import {
   getPrimaryCommonName,
   getPrimaryThumbnail,
@@ -14,6 +18,7 @@ import ThreatenedLevelBar from "./ThreatenedLevelBar";
 interface SpeciesCardProps {
   item: Species;
   mobileColumns?: SpeciesMobileColumns;
+  threatenedLevels?: ThreatenedSpeciesLevel[];
 }
 
 const MOBILE_CARD_VARIANT: Record<
@@ -64,6 +69,7 @@ const MOBILE_CARD_VARIANT: Record<
 export default function SpeciesCard({
   item,
   mobileColumns = 1,
+  threatenedLevels,
 }: SpeciesCardProps) {
   const scientificName = getScientificName(item);
   const commonName = getPrimaryCommonName(item);
@@ -127,6 +133,7 @@ export default function SpeciesCard({
           <div className="border-t border-border pt-2.5">
             <ThreatenedLevelBar
               symbol={item.threatened_symbol}
+              levels={threatenedLevels}
               hideLabelOnMobile={variant.compactBarMobile}
             />
           </div>

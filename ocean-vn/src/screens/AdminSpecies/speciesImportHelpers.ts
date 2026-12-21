@@ -395,7 +395,8 @@ function mergeRowIntoSpeciesItem(
 
 function validateSpeciesConstraints(
   item: SpeciesImportPreviewItem,
-  warnings: SpeciesImportRowIssue[]
+  warnings: SpeciesImportRowIssue[],
+  validThreatenedSymbols: Set<string> = VALID_THREATENED_SYMBOLS
 ): void {
   if (Array.from(item.species).length > MAX_SPECIES_NAME_CHARS) {
     pushRowIssue(
@@ -421,13 +422,14 @@ function validateSpeciesConstraints(
   if (item.threatened_symbol) {
     if (
       Array.from(item.threatened_symbol).length > MAX_THREATENED_SYMBOL_CHARS ||
-      !VALID_THREATENED_SYMBOLS.has(item.threatened_symbol)
+      !validThreatenedSymbols.has(item.threatened_symbol)
     ) {
+      const allowedList = Array.from(validThreatenedSymbols).join(", ");
       pushRowIssue(
         item.issues,
         warnings,
         item.rowNumber,
-        `Ký hiệu bảo tồn '${item.threatened_symbol}' không thuộc chuẩn IUCN (NE, DD, LC, NT, VU, EN, CR, EW, EX).`
+        `Ký hiệu bảo tồn '${item.threatened_symbol}' không thuộc danh mục IUCN hiện hành (${allowedList}).`
       );
     }
   }
@@ -438,8 +440,16 @@ function validateSpeciesConstraints(
  * Chỉ những ô trống hoặc toàn khoảng trắng mới được xem là không có dữ liệu.
  */
 export function parseSpeciesSheetRows(
-  rows: SpreadsheetRow[]
+  rows: SpreadsheetRow[],
+  validThreatenedCodes?: string[]
 ): SpeciesImportParseResult {
+  const validCodesSet = validThreatenedCodes?.length
+    ? new Set(
+        validThreatenedCodes
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean)
+      )
+    : VALID_THREATENED_SYMBOLS;
   const { headerRowIndex, columnMap } = detectHeaderRow(rows);
   const mappedColIndices = Object.values(columnMap).filter(
     (idx): idx is number => idx !== undefined
@@ -509,7 +519,7 @@ export function parseSpeciesSheetRows(
   }
 
   for (const item of orderedItems) {
-    validateSpeciesConstraints(item, warnings);
+    validateSpeciesConstraints(item, warnings, validCodesSet);
   }
 
   return {
@@ -570,19 +580,20 @@ export function parseCsvRows(text: string): SpreadsheetRow[] {
 }
 
 export async function parseSpeciesSpreadsheetFile(
-  file: File
+  file: File,
+  validThreatenedCodes?: string[]
 ): Promise<SpeciesImportParseResult> {
   const lowerName = file.name.toLowerCase();
 
   if (lowerName.endsWith(".xlsx")) {
     const { readSheet } = await import("read-excel-file/browser");
     const rows = await readSheet(file);
-    return parseSpeciesSheetRows(rows);
+    return parseSpeciesSheetRows(rows, validThreatenedCodes);
   }
 
   if (lowerName.endsWith(".csv")) {
     const text = await file.text();
-    return parseSpeciesSheetRows(parseCsvRows(text));
+    return parseSpeciesSheetRows(parseCsvRows(text), validThreatenedCodes);
   }
 
   if (lowerName.endsWith(".xls")) {

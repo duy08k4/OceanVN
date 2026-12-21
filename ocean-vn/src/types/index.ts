@@ -79,6 +79,7 @@ export type {
   SpeciesReference,
   SpeciesThreatenedFilter,
   SpeciesThumbnail,
+  ThreatenedLevelRecord,
   ThreatenedSpeciesLevel,
   ThreatenedSymbol,
   VietnamMapLabel,

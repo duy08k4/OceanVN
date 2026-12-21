@@ -1,4 +1,11 @@
-import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@/src/lib/apiClient";
+import {
+  ApiError,
+  apiDelete,
+  apiGet,
+  apiPost,
+  apiPut,
+  purgePublicCache,
+} from "@/src/lib/apiClient";
 import {
   cleanupReplacedOrDeletedCloudinaryAssets,
   type CloudinaryFolderScope,
@@ -15,9 +22,13 @@ import type {
 
 export const ORG_QUERY_KEYS = {
   organization: ["org", "info"] as const,
+  adminOrganization: ["org", "info", "admin"] as const,
   members: ["org", "members"] as const,
+  adminMembers: ["org", "members", "admin"] as const,
   contributors: ["org", "contributors"] as const,
+  adminContributors: ["org", "contributors", "admin"] as const,
   partners: ["org", "partners"] as const,
+  adminPartners: ["org", "partners", "admin"] as const,
   publicContributions: ["org", "contributions", "public"] as const,
   adminContributions: ["org", "contributions", "admin"] as const,
 };
@@ -74,31 +85,39 @@ export function formatOrgErrorMessage(err: unknown): string {
 
 // ==================== Public Queries ====================
 
-export async function fetchOrganizationInfo(): Promise<OrganizationInfo | null> {
+export async function fetchOrganizationInfo(options?: {
+  auth?: boolean;
+}): Promise<OrganizationInfo | null> {
   const res = await apiGet<{ organization: OrganizationInfo | null }>("/org", {
-    auth: false,
+    auth: options?.auth ?? false,
   });
   return res.organization;
 }
 
-export async function fetchOrgMembers(): Promise<OrgPersonItem[]> {
+export async function fetchOrgMembers(options?: {
+  auth?: boolean;
+}): Promise<OrgPersonItem[]> {
   const res = await apiGet<{ members: OrgPersonItem[] }>("/org/members", {
-    auth: false,
+    auth: options?.auth ?? false,
   });
   return res.members;
 }
 
-export async function fetchOrgContributors(): Promise<OrgPersonItem[]> {
+export async function fetchOrgContributors(options?: {
+  auth?: boolean;
+}): Promise<OrgPersonItem[]> {
   const res = await apiGet<{ contributors: OrgPersonItem[] }>(
     "/org/contributors",
-    { auth: false }
+    { auth: options?.auth ?? false }
   );
   return res.contributors;
 }
 
-export async function fetchOrgPartners(): Promise<OrgPartnerItem[]> {
+export async function fetchOrgPartners(options?: {
+  auth?: boolean;
+}): Promise<OrgPartnerItem[]> {
   const res = await apiGet<{ partners: OrgPartnerItem[] }>("/org/partners", {
-    auth: false,
+    auth: options?.auth ?? false,
   });
   return res.partners;
 }
@@ -115,49 +134,73 @@ export function fetchPublicContributions(): Promise<{
 
 // ==================== Admin Mutations & Queries ====================
 
-export function saveOrganizationInfo(payload: {
+export async function saveOrganizationInfo(payload: {
   name: string;
   foreword: string | null;
   introduction: string | null;
 }): Promise<{ message: string; organization: OrganizationInfo }> {
-  return apiPut<{ message: string; organization: OrganizationInfo }>(
-    "/admin/org",
-    payload
+  const res = await apiPut<{
+    message: string;
+    organization: OrganizationInfo;
+  }>("/admin/org", payload);
+  await purgePublicCache(["org"]);
+  return res;
+}
+
+export async function createOrgMember(
+  payload: OrgPersonMutationPayload
+): Promise<{
+  message: string;
+  member: OrgPersonItem;
+}> {
+  const res = await apiPost<{
+    message: string;
+    member: OrgPersonItem;
+  }>("/admin/org/members", payload);
+  await purgePublicCache(["org"]);
+  return res;
+}
+
+export async function updateOrgMember(
+  id: string,
+  payload: OrgPersonMutationPayload
+): Promise<{
+  message: string;
+  member: OrgPersonItem;
+  removed_cloudinary_public_ids: string[];
+}> {
+  const res = await apiPut<{
+    message: string;
+    member: OrgPersonItem;
+    removed_cloudinary_public_ids: string[];
+  }>(`/admin/org/members/${encodeURIComponent(id)}`, payload);
+  await purgePublicCache(["org"]);
+  return res;
+}
+
+export async function deleteOrgMember(id: string): Promise<OrgDeleteResponse> {
+  const res = await apiDelete<OrgDeleteResponse>(
+    `/admin/org/members/${encodeURIComponent(id)}`
   );
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function createOrgMember(payload: OrgPersonMutationPayload): Promise<{
-  message: string;
-  member: OrgPersonItem;
-}> {
-  return apiPost("/admin/org/members", payload);
-}
-
-export function updateOrgMember(
-  id: string,
-  payload: OrgPersonMutationPayload
-): Promise<{
-  message: string;
-  member: OrgPersonItem;
-  removed_cloudinary_public_ids: string[];
-}> {
-  return apiPut(`/admin/org/members/${encodeURIComponent(id)}`, payload);
-}
-
-export function deleteOrgMember(id: string): Promise<OrgDeleteResponse> {
-  return apiDelete(`/admin/org/members/${encodeURIComponent(id)}`);
-}
-
-export function createOrgContributor(
+export async function createOrgContributor(
   payload: OrgPersonMutationPayload
 ): Promise<{
   message: string;
   contributor: OrgPersonItem;
 }> {
-  return apiPost("/admin/org/contributors", payload);
+  const res = await apiPost<{
+    message: string;
+    contributor: OrgPersonItem;
+  }>("/admin/org/contributors", payload);
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function updateOrgContributor(
+export async function updateOrgContributor(
   id: string,
   payload: OrgPersonMutationPayload
 ): Promise<{
@@ -165,21 +208,40 @@ export function updateOrgContributor(
   contributor: OrgPersonItem;
   removed_cloudinary_public_ids: string[];
 }> {
-  return apiPut(`/admin/org/contributors/${encodeURIComponent(id)}`, payload);
+  const res = await apiPut<{
+    message: string;
+    contributor: OrgPersonItem;
+    removed_cloudinary_public_ids: string[];
+  }>(`/admin/org/contributors/${encodeURIComponent(id)}`, payload);
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function deleteOrgContributor(id: string): Promise<OrgDeleteResponse> {
-  return apiDelete(`/admin/org/contributors/${encodeURIComponent(id)}`);
+export async function deleteOrgContributor(
+  id: string
+): Promise<OrgDeleteResponse> {
+  const res = await apiDelete<OrgDeleteResponse>(
+    `/admin/org/contributors/${encodeURIComponent(id)}`
+  );
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function createOrgPartner(payload: OrgPartnerMutationPayload): Promise<{
+export async function createOrgPartner(
+  payload: OrgPartnerMutationPayload
+): Promise<{
   message: string;
   partner: OrgPartnerItem;
 }> {
-  return apiPost("/admin/org/partners", payload);
+  const res = await apiPost<{
+    message: string;
+    partner: OrgPartnerItem;
+  }>("/admin/org/partners", payload);
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function updateOrgPartner(
+export async function updateOrgPartner(
   id: string,
   payload: OrgPartnerMutationPayload
 ): Promise<{
@@ -187,11 +249,21 @@ export function updateOrgPartner(
   partner: OrgPartnerItem;
   removed_cloudinary_public_ids: string[];
 }> {
-  return apiPut(`/admin/org/partners/${encodeURIComponent(id)}`, payload);
+  const res = await apiPut<{
+    message: string;
+    partner: OrgPartnerItem;
+    removed_cloudinary_public_ids: string[];
+  }>(`/admin/org/partners/${encodeURIComponent(id)}`, payload);
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function deleteOrgPartner(id: string): Promise<OrgDeleteResponse> {
-  return apiDelete(`/admin/org/partners/${encodeURIComponent(id)}`);
+export async function deleteOrgPartner(id: string): Promise<OrgDeleteResponse> {
+  const res = await apiDelete<OrgDeleteResponse>(
+    `/admin/org/partners/${encodeURIComponent(id)}`
+  );
+  await purgePublicCache(["org"]);
+  return res;
 }
 
 export function fetchAdminContributions(): Promise<{
@@ -203,14 +275,21 @@ export function fetchAdminContributions(): Promise<{
   );
 }
 
-export function createContributionQr(payload: OrgQrMutationPayload): Promise<{
+export async function createContributionQr(
+  payload: OrgQrMutationPayload
+): Promise<{
   message: string;
   qr: ContributionQr;
 }> {
-  return apiPost("/admin/org/contribution-qrs", payload);
+  const res = await apiPost<{
+    message: string;
+    qr: ContributionQr;
+  }>("/admin/org/contribution-qrs", payload);
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function updateContributionQr(
+export async function updateContributionQr(
   id: string,
   payload: OrgQrMutationPayload
 ): Promise<{
@@ -218,25 +297,47 @@ export function updateContributionQr(
   qr: ContributionQr;
   removed_cloudinary_public_ids: string[];
 }> {
-  return apiPut(
-    `/admin/org/contribution-qrs/${encodeURIComponent(id)}`,
-    payload
+  const res = await apiPut<{
+    message: string;
+    qr: ContributionQr;
+    removed_cloudinary_public_ids: string[];
+  }>(`/admin/org/contribution-qrs/${encodeURIComponent(id)}`, payload);
+  await purgePublicCache(["org"]);
+  return res;
+}
+
+export async function deleteContributionQr(
+  id: string
+): Promise<OrgDeleteResponse> {
+  const res = await apiDelete<OrgDeleteResponse>(
+    `/admin/org/contribution-qrs/${encodeURIComponent(id)}`
   );
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function deleteContributionQr(id: string): Promise<OrgDeleteResponse> {
-  return apiDelete(`/admin/org/contribution-qrs/${encodeURIComponent(id)}`);
-}
-
-export function upsertContributionForm(payload: OrgFormUpsertPayload): Promise<{
+export async function upsertContributionForm(
+  payload: OrgFormUpsertPayload
+): Promise<{
   message: string;
   form: ContributionForm;
 }> {
-  return apiPut("/admin/org/contribution-forms", payload);
+  const res = await apiPut<{
+    message: string;
+    form: ContributionForm;
+  }>("/admin/org/contribution-forms", payload);
+  await purgePublicCache(["org"]);
+  return res;
 }
 
-export function deleteContributionForm(id: string): Promise<OrgDeleteResponse> {
-  return apiDelete(`/admin/org/contribution-forms/${encodeURIComponent(id)}`);
+export async function deleteContributionForm(
+  id: string
+): Promise<OrgDeleteResponse> {
+  const res = await apiDelete<OrgDeleteResponse>(
+    `/admin/org/contribution-forms/${encodeURIComponent(id)}`
+  );
+  await purgePublicCache(["org"]);
+  return res;
 }
 
 // ==================== Cloudinary Save & Cleanup Orchestration ====================

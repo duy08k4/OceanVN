@@ -1,39 +1,46 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { MOCK_POSTS } from "@/src/screens/Activities/activitiesData";
+import { ApiError } from "@/src/lib/apiClient";
 import ActivityDetailPage from "@/src/screens/Activities/ActivityDetailPage";
-import { isPublicPost } from "@/src/screens/Activities/postHelpers";
+import { fetchPublicPostDetail } from "@/src/screens/Activities/service";
+
+export const dynamic = "force-dynamic";
 
 interface ActivityDetailRouteProps {
   params: Promise<{ id: string }>;
 }
 
-function findPublicPost(id: string) {
-  return MOCK_POSTS.find((post) => post.id === id && isPublicPost(post)) ?? null;
-}
-
-export async function generateStaticParams() {
-  return MOCK_POSTS.filter(
-    (post) => isPublicPost(post) && !post.is_external
-  ).map((post) => ({ id: post.id }));
-}
+const getCachedPostDetail = cache(async (id: string) => {
+  try {
+    return await fetchPublicPostDetail(id, {
+      next: { revalidate: 300, tags: ["posts", `posts:${id}`] },
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+});
 
 export async function generateMetadata({
   params,
 }: ActivityDetailRouteProps): Promise<Metadata> {
   const { id } = await params;
-  const post = findPublicPost(id);
+  const detail = await getCachedPostDetail(id).catch(() => null);
 
-  if (!post) {
+  if (!detail) {
     return {
       title: "Không tìm thấy bài viết | SVBVN",
+      robots: { index: false, follow: false },
     };
   }
 
   return {
-    title: `${post.title} | SVBVN`,
+    title: `${detail.post.title} | SVBVN`,
     description:
-      post.description ??
+      detail.post.description ??
       "Chi tiết hoạt động, tin tức và dự án bảo tồn sinh vật biển Việt Nam.",
   };
 }
@@ -42,31 +49,23 @@ export default async function AppActivityDetailPage({
   params,
 }: ActivityDetailRouteProps) {
   const { id } = await params;
-  const post = findPublicPost(id);
+  const detail = await getCachedPostDetail(id);
 
-  if (!post) {
+  if (!detail) {
     notFound();
   }
 
-  if (post.is_external) {
-    if (post.source_url) {
-      redirect(post.source_url);
+  if (detail.post.is_external) {
+    if (detail.post.source_url) {
+      redirect(detail.post.source_url);
     }
     notFound();
   }
 
-  const relatedPosts = MOCK_POSTS.filter(
-    (item) => isPublicPost(item) && item.id !== post.id
-  )
-    .sort((a, b) => {
-      const aSameType = a.post_type === post.post_type ? 1 : 0;
-      const bSameType = b.post_type === post.post_type ? 1 : 0;
-      if (aSameType !== bSameType) return bSameType - aSameType;
-      const timeA = a.published_at ? new Date(a.published_at).getTime() : 0;
-      const timeB = b.published_at ? new Date(b.published_at).getTime() : 0;
-      return timeB - timeA;
-    })
-    .slice(0, 3);
-
-  return <ActivityDetailPage post={post} relatedPosts={relatedPosts} />;
+  return (
+    <ActivityDetailPage
+      post={detail.post}
+      relatedPosts={detail.related_posts}
+    />
+  );
 }

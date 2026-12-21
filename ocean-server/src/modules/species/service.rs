@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::{
     Json,
@@ -16,7 +16,8 @@ use crate::{
         species::dto::{
             CommonNameInput, CoordinateInput, ReferenceInput, SpeciesBulkCreateRequest,
             SpeciesBulkDeleteRequest, SpeciesBulkUpdateRequest, SpeciesCreateInput,
-            SpeciesListQuery, SpeciesMapQuery, SpeciesUpdateInput, ThumbnailInput,
+            SpeciesListQuery, SpeciesMapQuery, SpeciesUpdateInput, ThreatenedLevelUpsertRequest,
+            ThumbnailInput,
         },
     },
 };
@@ -25,6 +26,7 @@ const MAX_SPECIES_NAME_CHARS: usize = 255;
 const MAX_TAXONOMY_CHARS: usize = 100;
 const MAX_COMMON_NAME_CHARS: usize = 100;
 const MAX_THREATENED_SYMBOL_CHARS: usize = 5;
+const MAX_THREATENED_LABEL_CHARS: usize = 200;
 const MAX_LOCATION_NAME_CHARS: usize = 255;
 const MAX_CLOUDINARY_ID_CHARS: usize = 255;
 const MAX_BULK_ITEMS: usize = 100;
@@ -56,12 +58,12 @@ pub struct ReferenceRow {
 
 #[derive(Clone, Serialize, FromRow)]
 pub struct ThumbnailRow {
-    id: String,
-    species_id: String,
-    description: Option<String>,
-    thumbnail: Option<String>,
-    is_primary: bool,
-    cloudinary_public_id: Option<String>,
+    pub(super) id: String,
+    pub(super) species_id: String,
+    pub(super) description: Option<String>,
+    pub(super) thumbnail: Option<String>,
+    pub(super) is_primary: bool,
+    pub(super) cloudinary_public_id: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -410,12 +412,85 @@ fn is_pg_code(err: &sqlx::Error, code: &str) -> bool {
         == Some(code)
 }
 
+fn conflict(message: &str) -> (StatusCode, Json<Value>) {
+    (StatusCode::CONFLICT, Json(json!({ "message": message })))
+}
+
 fn map_species_write_error(err: sqlx::Error, context: &str) -> (StatusCode, Json<Value>) {
     if is_pg_code(&err, "23503") {
         return bad_request("Invalid threatened_symbol: code does not exist");
     }
     eprintln!("{context}: {err:?}");
     internal_server_error()
+}
+
+pub(super) struct ValidatedThreatenedLevel {
+    pub(super) level: i32,
+    pub(super) hex_color: String,
+    pub(super) threatened_code: String,
+    pub(super) label: String,
+}
+
+fn normalize_hex_color(raw: &str) -> Result<String, (StatusCode, Json<Value>)> {
+    let trimmed = raw.trim();
+    let Some(hex_body) = trimmed.strip_prefix('#') else {
+        return Err(bad_request(
+            "Hex color must start with # and contain 6 hexadecimal digits (e.g. #FC7F3F)",
+        ));
+    };
+
+    if hex_body.len() == 3 && hex_body.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let mut expanded = String::with_capacity(7);
+        expanded.push('#');
+        for ch in hex_body.chars() {
+            let up = ch.to_ascii_uppercase();
+            expanded.push(up);
+            expanded.push(up);
+        }
+        return Ok(expanded);
+    }
+
+    if hex_body.len() == 6 && hex_body.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(format!("#{}", hex_body.to_ascii_uppercase()));
+    }
+
+    Err(bad_request(
+        "Hex color must start with # and contain 6 hexadecimal digits (e.g. #FC7F3F)",
+    ))
+}
+
+pub(super) fn validate_threatened_level_input(
+    input: ThreatenedLevelUpsertRequest,
+) -> Result<ValidatedThreatenedLevel, (StatusCode, Json<Value>)> {
+    if !(0..=100).contains(&input.level) {
+        return Err(bad_request("Threatened level order must be between 0 and 100"));
+    }
+
+    let code = validate_required_max(
+        input.threatened_code,
+        "Threatened code",
+        MAX_THREATENED_SYMBOL_CHARS,
+    )?
+    .to_ascii_uppercase();
+    if !code
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(bad_request(
+            "Threatened code may only contain ASCII letters, digits, '-' or '_'",
+        ));
+    }
+
+    let hex_color = normalize_hex_color(&input.hex_color)?;
+    let label =
+        validate_required_max(input.label, "Threatened level label", MAX_THREATENED_LABEL_CHARS)?;
+
+    Ok(ValidatedThreatenedLevel {
+        level: input.level,
+        hex_color,
+        threatened_code: code,
+        label,
+    })
 }
 
 async fn insert_children(
@@ -1070,7 +1145,7 @@ pub async fn list_threatened_levels(
     let levels = sqlx::query_as::<_, ThreatenedLevelRow>(
         "SELECT id::text, level, hex_color, threatened_code, label
          FROM threatened_levels
-         ORDER BY level ASC",
+         ORDER BY level ASC NULLS LAST, threatened_code ASC",
     )
     .fetch_all(&state.db)
     .await
@@ -1080,6 +1155,298 @@ pub async fn list_threatened_levels(
     })?;
 
     Ok((StatusCode::OK, Json(json!({ "levels": levels }))))
+}
+
+#[utoipa::path(
+    post,
+    path = "/admin/species/threatened-levels",
+    tag = "Species",
+    summary = "Create an IUCN threatened level (Admin/Operator)",
+    security(("bearer_auth" = [])),
+    request_body = ThreatenedLevelUpsertRequest,
+    responses(
+        (status = 201, description = "Threatened level created successfully", content_type = "application/json"),
+        (status = 400, description = "Invalid input", content_type = "application/json"),
+        (status = 401, description = "Unauthorized", content_type = "application/json"),
+        (status = 403, description = "Forbidden", content_type = "application/json"),
+        (status = 409, description = "Threatened code already exists", content_type = "application/json"),
+        (status = 500, description = "Internal server error", content_type = "application/json"),
+    )
+)]
+#[axum::debug_handler]
+pub async fn create_threatened_level(
+    State(state): State<AppState>,
+    audit: AuditContext,
+    Json(body): Json<ThreatenedLevelUpsertRequest>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let data = validate_threatened_level_input(body)?;
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start create threatened level transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let created = sqlx::query_as::<_, ThreatenedLevelRow>(
+        "INSERT INTO threatened_levels (level, hex_color, threatened_code, label)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id::text, level, hex_color, threatened_code, label",
+    )
+    .bind(data.level)
+    .bind(&data.hex_color)
+    .bind(&data.threatened_code)
+    .bind(&data.label)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_pg_code(&e, "23505") {
+            return conflict("Threatened code already exists");
+        }
+        eprintln!("Failed to create threatened level: {e:?}");
+        internal_server_error()
+    })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "species.threatened_level.create",
+            target_table: "threatened_levels",
+            target_id: &created.id,
+            before_state: None,
+            after_state: serde_json::to_value(&created).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit create threatened level transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "message": "Created threatened level successfully",
+            "threatened_level": created,
+        })),
+    ))
+}
+
+#[utoipa::path(
+    put,
+    path = "/admin/species/threatened-levels/{id}",
+    tag = "Species",
+    summary = "Update an IUCN threatened level (Admin/Operator)",
+    security(("bearer_auth" = [])),
+    params(("id" = String, Path, description = "Threatened level UUID")),
+    request_body = ThreatenedLevelUpsertRequest,
+    responses(
+        (status = 200, description = "Threatened level updated successfully", content_type = "application/json"),
+        (status = 400, description = "Invalid input", content_type = "application/json"),
+        (status = 401, description = "Unauthorized", content_type = "application/json"),
+        (status = 403, description = "Forbidden", content_type = "application/json"),
+        (status = 404, description = "Threatened level not found", content_type = "application/json"),
+        (status = 409, description = "Threatened code already exists", content_type = "application/json"),
+        (status = 500, description = "Internal server error", content_type = "application/json"),
+    )
+)]
+#[axum::debug_handler]
+pub async fn update_threatened_level(
+    State(state): State<AppState>,
+    audit: AuditContext,
+    Path(id): Path<String>,
+    Json(body): Json<ThreatenedLevelUpsertRequest>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Err(not_found("Threatened level not found"));
+    }
+
+    let data = validate_threatened_level_input(body)?;
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start update threatened level transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, ThreatenedLevelRow>(
+        "SELECT id::text, level, hex_color, threatened_code, label
+         FROM threatened_levels
+         WHERE id = $1::uuid
+         FOR UPDATE",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_pg_code(&e, "22P02") {
+            return not_found("Threatened level not found");
+        }
+        eprintln!("Failed to query threatened level before update: {e:?}");
+        internal_server_error()
+    })?;
+
+    let Some(before) = before else {
+        return Err(not_found("Threatened level not found"));
+    };
+
+    let updated = sqlx::query_as::<_, ThreatenedLevelRow>(
+        "UPDATE threatened_levels
+         SET level = $2,
+             hex_color = $3,
+             threatened_code = $4,
+             label = $5,
+             updated_at = NOW()
+         WHERE id = $1::uuid
+         RETURNING id::text, level, hex_color, threatened_code, label",
+    )
+    .bind(&id)
+    .bind(data.level)
+    .bind(&data.hex_color)
+    .bind(&data.threatened_code)
+    .bind(&data.label)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_pg_code(&e, "23505") {
+            return conflict("Threatened code already exists");
+        }
+        eprintln!("Failed to update threatened level: {e:?}");
+        internal_server_error()
+    })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "species.threatened_level.update",
+            target_table: "threatened_levels",
+            target_id: &updated.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: serde_json::to_value(&updated).ok(),
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit update threatened level transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "message": "Updated threatened level successfully",
+            "threatened_level": updated,
+        })),
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/admin/species/threatened-levels/{id}",
+    tag = "Species",
+    summary = "Delete an unused IUCN threatened level (Admin/Operator)",
+    security(("bearer_auth" = [])),
+    params(("id" = String, Path, description = "Threatened level UUID")),
+    responses(
+        (status = 200, description = "Threatened level deleted successfully", content_type = "application/json"),
+        (status = 401, description = "Unauthorized", content_type = "application/json"),
+        (status = 403, description = "Forbidden", content_type = "application/json"),
+        (status = 404, description = "Threatened level not found", content_type = "application/json"),
+        (status = 409, description = "Threatened level is in use by species", content_type = "application/json"),
+        (status = 500, description = "Internal server error", content_type = "application/json"),
+    )
+)]
+#[axum::debug_handler]
+pub async fn delete_threatened_level(
+    State(state): State<AppState>,
+    audit: AuditContext,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Err(not_found("Threatened level not found"));
+    }
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start delete threatened level transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let before = sqlx::query_as::<_, ThreatenedLevelRow>(
+        "SELECT id::text, level, hex_color, threatened_code, label
+         FROM threatened_levels
+         WHERE id = $1::uuid
+         FOR UPDATE",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_pg_code(&e, "22P02") {
+            return not_found("Threatened level not found");
+        }
+        eprintln!("Failed to query threatened level before delete: {e:?}");
+        internal_server_error()
+    })?;
+
+    let Some(before) = before else {
+        return Err(not_found("Threatened level not found"));
+    };
+
+    let used_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM species WHERE threatened_symbol = $1",
+    )
+    .bind(&before.threatened_code)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to count species referencing threatened level: {e:?}");
+        internal_server_error()
+    })?;
+
+    if used_count > 0 {
+        return Err(conflict(&format!(
+            "Cannot delete IUCN level '{}' because it is assigned to {used_count} species",
+            before.threatened_code
+        )));
+    }
+
+    sqlx::query("DELETE FROM threatened_levels WHERE id = $1::uuid")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to delete threatened level: {e:?}");
+            internal_server_error()
+        })?;
+
+    record_audit_log_in_tx(
+        &mut tx,
+        &audit,
+        AuditEntry {
+            action: "species.threatened_level.delete",
+            target_table: "threatened_levels",
+            target_id: &before.id,
+            before_state: serde_json::to_value(&before).ok(),
+            after_state: None,
+        },
+    )
+    .await?;
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit delete threatened level transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "message": "Deleted threatened level successfully",
+            "id": before.id,
+        })),
+    ))
 }
 
 #[utoipa::path(
@@ -1273,6 +1640,30 @@ pub async fn bulk_create_species(
     ))
 }
 
+pub(super) fn collect_removed_thumbnail_public_ids(
+    before: &[ThumbnailRow],
+    after: &[ThumbnailRow],
+) -> Vec<String> {
+    let kept: HashSet<&str> = after
+        .iter()
+        .filter_map(|thumb| thumb.cloudinary_public_id.as_deref())
+        .map(str::trim)
+        .filter(|pid| !pid.is_empty())
+        .collect();
+
+    let mut removed = Vec::new();
+    for old_thumb in before {
+        if let Some(old_pid) = old_thumb.cloudinary_public_id.as_deref().map(str::trim)
+            && !old_pid.is_empty()
+            && !kept.contains(old_pid)
+            && !removed.iter().any(|existing| existing == old_pid)
+        {
+            removed.push(old_pid.to_string());
+        }
+    }
+    removed
+}
+
 #[utoipa::path(
     put,
     path = "/admin/species/{id}",
@@ -1307,6 +1698,8 @@ pub async fn update_species(
     })?;
 
     let (before, updated) = update_species_in_tx(&mut tx, &id, data).await?;
+    let removed_cloudinary_public_ids =
+        collect_removed_thumbnail_public_ids(&before.thumbnails, &updated.thumbnails);
 
     record_audit_log_in_tx(
         &mut tx,
@@ -1331,6 +1724,7 @@ pub async fn update_species(
         Json(json!({
             "message": "Updated species successfully",
             "species": updated,
+            "removed_cloudinary_public_ids": removed_cloudinary_public_ids,
         })),
     ))
 }
@@ -1385,8 +1779,14 @@ pub async fn bulk_update_species(
     })?;
 
     let mut updated = Vec::with_capacity(validated.len());
+    let mut removed_cloudinary_public_ids = Vec::new();
     for (id, data) in validated {
         let (before, after) = update_species_in_tx(&mut tx, &id, data).await?;
+        for pid in collect_removed_thumbnail_public_ids(&before.thumbnails, &after.thumbnails) {
+            if !removed_cloudinary_public_ids.iter().any(|existing| existing == &pid) {
+                removed_cloudinary_public_ids.push(pid);
+            }
+        }
         record_audit_log_in_tx(
             &mut tx,
             &audit,
@@ -1414,6 +1814,7 @@ pub async fn bulk_update_species(
             "message": format!("Updated {count} species successfully"),
             "count": count,
             "items": updated,
+            "removed_cloudinary_public_ids": removed_cloudinary_public_ids,
         })),
     ))
 }

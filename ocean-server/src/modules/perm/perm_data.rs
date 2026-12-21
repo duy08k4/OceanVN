@@ -125,6 +125,21 @@ pub const PERMISSION_CATALOG: &[PermissionDefinition] = &[
         group: "species",
         description: "Xóa hàng loạt hoặc thu hồi rollback hồ sơ loài",
     },
+    PermissionDefinition {
+        code: "species::threatened_level::create",
+        group: "species",
+        description: "Thêm mức độ đe dọa IUCN mới",
+    },
+    PermissionDefinition {
+        code: "species::threatened_level::update",
+        group: "species",
+        description: "Cập nhật thông tin và mã màu mức đe dọa IUCN",
+    },
+    PermissionDefinition {
+        code: "species::threatened_level::delete",
+        group: "species",
+        description: "Xóa mức độ đe dọa IUCN",
+    },
     // Documents
     PermissionDefinition {
         code: "documents::record::create",

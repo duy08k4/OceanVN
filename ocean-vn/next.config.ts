@@ -1,5 +1,12 @@
 import type { NextConfig } from "next";
 
+const NO_STORE_HEADERS = [
+  {
+    key: "Cache-Control",
+    value: "private, no-store, no-cache, must-revalidate",
+  },
+];
+
 const nextConfig: NextConfig = {
   /* config options here */
   experimental: {
@@ -13,6 +20,22 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/admin",
+        headers: NO_STORE_HEADERS,
+      },
+      {
+        source: "/admin/:path*",
+        headers: NO_STORE_HEADERS,
+      },
+      {
+        source: "/api/public/revalidate",
+        headers: NO_STORE_HEADERS,
+      },
+    ];
   },
 };
 

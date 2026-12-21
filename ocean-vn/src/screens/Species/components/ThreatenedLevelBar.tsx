@@ -1,42 +1,40 @@
 import React from "react";
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
-import type { ThreatenedSymbol } from "@/src/types";
-import { getThreatenedLevel } from "../speciesHelpers";
+import type { ThreatenedSpeciesLevel, ThreatenedSymbol } from "@/src/types";
+import { getThreatenedLevel, isLightHexColor } from "../speciesHelpers";
 
 interface ThreatenedLevelBarProps {
-  symbol: ThreatenedSymbol;
+  symbol: ThreatenedSymbol | null | undefined;
+  levels?: ThreatenedSpeciesLevel[];
   compact?: boolean;
   hideLabelOnMobile?: boolean;
 }
 
-const DARK_TEXT_CODES = new Set<ThreatenedSymbol>([
-  "NE",
-  "DD",
-  "LC",
-  "NT",
-  "VU",
-  "EN",
-]);
-
 export default function ThreatenedLevelBar({
   symbol,
+  levels = THREATENED_SPECIES_LEVELS,
   compact = false,
   hideLabelOnMobile = false,
 }: ThreatenedLevelBarProps) {
-  const current = getThreatenedLevel(symbol);
-  const currentIndex = Number(current.level);
-  const useDarkText = DARK_TEXT_CODES.has(current.code);
+  const resolvedLevels = levels.length > 0 ? levels : THREATENED_SPECIES_LEVELS;
+  const current = getThreatenedLevel(symbol, resolvedLevels);
+  const currentIndex = resolvedLevels.findIndex(
+    (step) => step.code.toUpperCase() === current.code.toUpperCase()
+  );
+  const useDarkText = isLightHexColor(current.hex);
 
   return (
     <div className="w-full space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span
+          style={{
+            backgroundColor: current.hex,
+            color: useDarkText ? "#0f172a" : "#ffffff",
+          }}
           className={cn(
             "inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none",
-            current.color,
-            current.code === "NE" ? "border-border-strong" : "border-black/15",
-            useDarkText ? "text-foreground" : "text-white"
+            useDarkText ? "border-border-strong" : "border-black/15"
           )}
         >
           {current.code}
@@ -54,29 +52,33 @@ export default function ThreatenedLevelBar({
         )}
       </div>
 
-      {/* Thanh mức độ IUCN 9 nấc cố định, luôn giữ nguyên 100% chiều dài */}
+      {/* Thanh mức độ IUCN tự thích ứng theo danh sách cấu hình */}
       <div
         role="img"
         aria-label={`Mức độ đe dọa IUCN: ${current.code} — ${current.label}`}
         title={`${current.code}: ${current.label}`}
-        className="grid w-full grid-cols-9 gap-0.5"
+        style={{
+          gridTemplateColumns: `repeat(${Math.max(1, resolvedLevels.length)}, minmax(0, 1fr))`,
+        }}
+        className="grid w-full gap-0.5"
       >
-        {THREATENED_SPECIES_LEVELS.map((step, index) => {
-          const isFilled = index <= currentIndex;
+        {resolvedLevels.map((step, index) => {
+          const isFilled = currentIndex >= 0 && index <= currentIndex;
           const isCurrent = index === currentIndex;
+          const stepLight = isLightHexColor(step.hex);
 
           return (
             <span
               key={step.code}
               title={`${step.code} — ${step.label}`}
+              style={isFilled ? { backgroundColor: step.hex } : undefined}
               className={cn(
                 "h-2 w-full rounded-[2px] transition-opacity",
-                isFilled ? step.color : "bg-surface-muted",
-                isFilled && step.code === "NE"
-                  ? "border border-border-strong"
-                  : isFilled
-                    ? "border border-black/10"
-                    : "border border-border/70",
+                !isFilled && "bg-surface-muted border border-border/70",
+                isFilled &&
+                  (stepLight
+                    ? "border border-border-strong"
+                    : "border border-black/10"),
                 isCurrent && "ring-1 ring-foreground ring-offset-1"
               )}
             />

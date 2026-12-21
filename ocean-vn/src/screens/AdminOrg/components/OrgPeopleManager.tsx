@@ -53,6 +53,7 @@ interface OrgPeopleManagerProps {
 
 interface PeopleKindConfig {
   queryKey: readonly string[];
+  publicQueryKey: readonly string[];
   scope: CloudinaryFolderScope;
   folderHint: string;
   createPerm: string;
@@ -69,25 +70,27 @@ interface PeopleKindConfig {
 
 const PEOPLE_CONFIG: Record<OrgPeopleKind, PeopleKindConfig> = {
   members: {
-    queryKey: ORG_QUERY_KEYS.members,
+    queryKey: ORG_QUERY_KEYS.adminMembers,
+    publicQueryKey: ORG_QUERY_KEYS.members,
     scope: "org_members",
     folderHint: "svbvn_web/org/members",
     createPerm: "org::member::create",
     updatePerm: "org::member::update",
     deletePerm: "org::member::delete",
-    listFn: fetchOrgMembers,
+    listFn: () => fetchOrgMembers({ auth: true }),
     createFn: createOrgMember,
     updateFn: updateOrgMember,
     deleteFn: deleteOrgMember,
   },
   contributors: {
-    queryKey: ORG_QUERY_KEYS.contributors,
+    queryKey: ORG_QUERY_KEYS.adminContributors,
+    publicQueryKey: ORG_QUERY_KEYS.contributors,
     scope: "org_contributors",
     folderHint: "svbvn_web/org/contributors",
     createPerm: "org::contributor::create",
     updatePerm: "org::contributor::update",
     deletePerm: "org::contributor::delete",
-    listFn: fetchOrgContributors,
+    listFn: () => fetchOrgContributors({ auth: true }),
     createFn: createOrgContributor,
     updateFn: updateOrgContributor,
     deleteFn: deleteOrgContributor,
@@ -264,6 +267,7 @@ export default function OrgPeopleManager({
   const listQuery = useQuery({
     queryKey: cfg.queryKey,
     queryFn: cfg.listFn,
+    staleTime: 0,
   });
 
   const role = sessionQuery.data?.user.role ?? null;
@@ -325,7 +329,10 @@ export default function OrgPeopleManager({
       });
     },
     onSuccess: async (res) => {
-      await queryClient.invalidateQueries({ queryKey: cfg.queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cfg.queryKey }),
+        queryClient.invalidateQueries({ queryKey: cfg.publicQueryKey }),
+      ]);
       setDrawerOpen(false);
       setEditing(null);
       toast.success(
@@ -348,7 +355,10 @@ export default function OrgPeopleManager({
     onMutate: (id) => setDeletingId(id),
     onSettled: () => setDeletingId(null),
     onSuccess: async (res) => {
-      await queryClient.invalidateQueries({ queryKey: cfg.queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cfg.queryKey }),
+        queryClient.invalidateQueries({ queryKey: cfg.publicQueryKey }),
+      ]);
       toast.success(`Đã xóa ${itemLabel}.`);
       if (res.cleanupFailedCount > 0) {
         toast.warning("Đã xóa dữ liệu nhưng chưa dọn được ảnh trên Cloudinary.");

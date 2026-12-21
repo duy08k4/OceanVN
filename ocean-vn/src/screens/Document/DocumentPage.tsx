@@ -1,28 +1,23 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
-import { BookOpen } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertCircle, BookOpen, Loader2, RefreshCw } from "lucide-react";
 import Pagination from "@/src/components/Pagination";
 import ScrollToTopButton from "@/src/components/ScrollToTopButton";
 import { DOCUMENTS_PAGE_SIZE } from "@/src/config";
-import type {
-  DocumentItem,
-  DocumentSortOption,
-  DocumentYearPeriod,
-} from "@/src/types";
-import { MOCK_DOCUMENTS } from "./documentData";
-import { filterAndSortDocuments, getUniqueLocalities } from "./documentHelpers";
+import type { DocumentSortOption, DocumentYearPeriod } from "@/src/types";
 import DocumentCard from "./components/DocumentCard";
 import DocumentToolbar from "./components/DocumentToolbar";
+import {
+  fetchPublicDocumentLocalities,
+  fetchPublicDocuments,
+  PUBLIC_DOCUMENTS_QUERY_KEYS,
+} from "./service";
 
-interface DocumentPageProps {
-  documents?: DocumentItem[];
-}
-
-export default function DocumentPage({
-  documents = MOCK_DOCUMENTS,
-}: DocumentPageProps) {
+export default function DocumentPage() {
   const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [localityFilter, setLocalityFilter] = useState("all");
   const [yearPeriod, setYearPeriod] = useState<DocumentYearPeriod>("all");
   const [sort, setSort] = useState<DocumentSortOption>("year-desc");
@@ -30,39 +25,43 @@ export default function DocumentPage({
 
   const listTopRef = useRef<HTMLDivElement | null>(null);
 
-  const localities = useMemo(
-    () => getUniqueLocalities(documents),
-    [documents]
-  );
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
-  const { paginatedItems, total, totalPages, safePage } = useMemo(() => {
-    const matched = filterAndSortDocuments(documents, {
-      query: searchInput,
-      locality: localityFilter,
-      yearPeriod,
-      sort,
-    });
+  const listParams = {
+    page,
+    limit: DOCUMENTS_PAGE_SIZE,
+    search: debouncedSearch || undefined,
+    locality: localityFilter,
+    year_period: yearPeriod,
+    sort,
+  };
 
-    const computedTotal = matched.length;
-    const computedTotalPages = Math.max(
-      1,
-      Math.ceil(computedTotal / DOCUMENTS_PAGE_SIZE)
-    );
-    const currentPage = Math.min(Math.max(1, page), computedTotalPages);
-    const startIndex = (currentPage - 1) * DOCUMENTS_PAGE_SIZE;
+  const documentsQuery = useQuery({
+    queryKey: PUBLIC_DOCUMENTS_QUERY_KEYS.list(listParams),
+    queryFn: () => fetchPublicDocuments(listParams),
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
 
-    return {
-      paginatedItems: matched.slice(
-        startIndex,
-        startIndex + DOCUMENTS_PAGE_SIZE
-      ),
-      total: computedTotal,
-      totalPages: computedTotalPages,
-      safePage: currentPage,
-    };
-  }, [documents, localityFilter, page, searchInput, sort, yearPeriod]);
+  const localitiesQuery = useQuery({
+    queryKey: PUBLIC_DOCUMENTS_QUERY_KEYS.localities,
+    queryFn: fetchPublicDocumentLocalities,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
 
-  const appliedQuery = searchInput.trim();
+  const paginatedItems = documentsQuery.data?.items ?? [];
+  const total = documentsQuery.data?.total ?? 0;
+  const totalPages = documentsQuery.data?.total_pages ?? 1;
+  const safePage = documentsQuery.data?.page ?? page;
+  const localities = localitiesQuery.data ?? [];
+
+  const appliedQuery = debouncedSearch;
   const hasActiveFilters =
     appliedQuery !== "" ||
     localityFilter !== "all" ||
@@ -71,6 +70,7 @@ export default function DocumentPage({
 
   function handleResetFilters() {
     setSearchInput("");
+    setDebouncedSearch("");
     setLocalityFilter("all");
     setYearPeriod("all");
     setSort("year-desc");
@@ -120,10 +120,12 @@ export default function DocumentPage({
           }}
           onSearchSubmit={(e) => {
             e.preventDefault();
+            setDebouncedSearch(searchInput.trim());
             setPage(1);
           }}
           onClearSearch={() => {
             setSearchInput("");
+            setDebouncedSearch("");
             setPage(1);
           }}
           localityFilter={localityFilter}
@@ -174,7 +176,35 @@ export default function DocumentPage({
         </div>
 
         {/* Danh sách tài liệu */}
-        {total === 0 ? (
+        {documentsQuery.isPending ? (
+          <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-6 py-16 text-sm text-foreground-muted">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <span>Đang tải thư viện tài liệu...</span>
+          </div>
+        ) : documentsQuery.isError ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-status-danger/30 bg-status-danger-soft px-6 py-12 text-center">
+            <AlertCircle
+              className="h-8 w-8 text-status-danger"
+              aria-hidden="true"
+            />
+            <h2 className="mt-3 text-base font-semibold text-foreground">
+              Không thể tải danh mục tài liệu
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-foreground-muted">
+              {documentsQuery.error instanceof Error
+                ? documentsQuery.error.message
+                : "Vui lòng kiểm tra kết nối và thử lại."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void documentsQuery.refetch()}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        ) : total === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-16 text-center">
             <BookOpen
               className="h-10 w-10 text-foreground-subtle"

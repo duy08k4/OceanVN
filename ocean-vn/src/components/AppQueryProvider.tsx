@@ -15,7 +15,7 @@ export default function AppQueryProvider({
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 30_000,
+            staleTime: 60_000,
             refetchOnWindowFocus: false,
             retry: (failureCount, error) => {
               if (

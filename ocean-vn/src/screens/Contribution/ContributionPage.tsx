@@ -43,6 +43,7 @@ export default function ContributionPage({
   const contributionsQuery = useQuery({
     queryKey: ORG_QUERY_KEYS.publicContributions,
     queryFn: fetchPublicContributions,
+    staleTime: 5 * 60_000,
     retry: 1,
   });
 

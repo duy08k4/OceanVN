@@ -13,7 +13,7 @@ export async function loginAdmin(payload: {
   const response = await apiPost<AdminLoginResponse>(
     "/auth/admin/login",
     payload,
-    { auth: false }
+    { auth: false, credentials: "include" }
   );
   setAccessToken(response.access_token);
   return response;
@@ -27,6 +27,7 @@ export async function logoutAdmin(): Promise<void> {
   try {
     await apiPost<{ message: string }>("/auth/logout", undefined, {
       auth: false,
+      credentials: "include",
     });
   } finally {
     clearAccessToken();

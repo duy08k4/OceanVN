@@ -5,6 +5,7 @@ export type AdminNavIconKey =
   | "overview"
   | "species"
   | "import"
+  | "iucn"
   | "posts"
   | "documents"
   | "org"
@@ -62,6 +63,16 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         requiredPermissions: [
           "species::record::bulk_create",
           "species::record::create",
+        ],
+      },
+      {
+        label: "Mức đe dọa IUCN",
+        href: "/admin/species/threatened-levels",
+        icon: "iucn",
+        requiredPermissions: [
+          "species::threatened_level::create",
+          "species::threatened_level::update",
+          "species::threatened_level::delete",
         ],
       },
       {
@@ -227,6 +238,7 @@ const ROUTE_BREADCRUMBS: Record<string, string[]> = {
   "/admin": ["Bảng điều khiển"],
   "/admin/species": ["Sinh vật biển"],
   "/admin/species/import": ["Sinh vật biển", "Import từ Excel"],
+  "/admin/species/threatened-levels": ["Sinh vật biển", "Mức đe dọa IUCN"],
   "/admin/posts": ["Bài viết & Hoạt động"],
   "/admin/documents": ["Tài liệu khoa học"],
   "/admin/org": ["Tổ chức & Đóng góp", "Thông tin tổ chức"],

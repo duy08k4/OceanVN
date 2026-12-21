@@ -33,6 +33,18 @@ pub fn router() -> OpenApiRouter<AppState> {
             routes!(service::bulk_delete_species)
                 .layer(require_permissions(&["species::record::bulk_delete"])),
         )
+        .routes(
+            routes!(service::create_threatened_level)
+                .layer(require_permissions(&["species::threatened_level::create"])),
+        )
+        .routes(
+            routes!(service::update_threatened_level)
+                .layer(require_permissions(&["species::threatened_level::update"])),
+        )
+        .routes(
+            routes!(service::delete_threatened_level)
+                .layer(require_permissions(&["species::threatened_level::delete"])),
+        )
         .routes(routes!(service::update_species).layer(require_permissions(&["species::record::update"])))
         .routes(routes!(service::delete_species).layer(require_permissions(&["species::record::delete"])))
         .route_layer(require_roles(&[UserRole::Operator]))

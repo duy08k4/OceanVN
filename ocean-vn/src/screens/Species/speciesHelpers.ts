@@ -1,9 +1,10 @@
-import { THREATENED_SPECIES_MAP } from "@/src/config";
+import { THREATENED_SPECIES_LEVELS, THREATENED_SPECIES_MAP } from "@/src/config";
 import { normalizeVietnameseText } from "@/src/lib/format";
 import type {
   Species,
   SpeciesThreatenedFilter,
   SpeciesThumbnail,
+  ThreatenedLevelRecord,
   ThreatenedSpeciesLevel,
   ThreatenedSymbol,
 } from "@/src/types";
@@ -156,10 +157,78 @@ export function getTaxonomyRows(
   );
 }
 
+export function isLightHexColor(hex: string): boolean {
+  const normalized = hex.trim().replace(/^#/, "");
+  const full =
+    normalized.length === 3
+      ? normalized
+          .split("")
+          .map((c) => `${c}${c}`)
+          .join("")
+      : normalized;
+
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) {
+    return true;
+  }
+
+  const r = Number.parseInt(full.slice(0, 2), 16);
+  const g = Number.parseInt(full.slice(2, 4), 16);
+  const b = Number.parseInt(full.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.6;
+}
+
+export function mapThreatenedLevelRecords(
+  records: ThreatenedLevelRecord[]
+): ThreatenedSpeciesLevel[] {
+  if (!records.length) return THREATENED_SPECIES_LEVELS;
+
+  return [...records]
+    .sort((a, b) => {
+      const rankA = a.level ?? Number.MAX_SAFE_INTEGER;
+      const rankB = b.level ?? Number.MAX_SAFE_INTEGER;
+      if (rankA !== rankB) return rankA - rankB;
+      return a.threatened_code.localeCompare(b.threatened_code);
+    })
+    .map((item) => {
+      const code = item.threatened_code.trim().toUpperCase();
+      return {
+        id: item.id,
+        level: String(item.level ?? 0),
+        hex: item.hex_color?.trim() || "#FFFFFF",
+        code,
+        label: item.label?.trim() || code,
+      };
+    });
+}
+
 export function getThreatenedLevel(
-  symbol: ThreatenedSymbol
+  symbol: ThreatenedSymbol | null | undefined,
+  levels: ThreatenedSpeciesLevel[] = THREATENED_SPECIES_LEVELS
 ): ThreatenedSpeciesLevel {
-  return THREATENED_SPECIES_MAP[symbol] ?? THREATENED_SPECIES_MAP.NE;
+  const activeLevels = levels.length > 0 ? levels : THREATENED_SPECIES_LEVELS;
+  const code = (symbol ?? "").trim().toUpperCase();
+
+  if (code) {
+    const matched = activeLevels.find(
+      (item) => item.code.trim().toUpperCase() === code
+    );
+    if (matched) return matched;
+    if (THREATENED_SPECIES_MAP[code]) return THREATENED_SPECIES_MAP[code];
+
+    return {
+      level: "0",
+      hex: "#E4E4E7",
+      code,
+      label: code,
+    };
+  }
+
+  return (
+    activeLevels.find((item) => item.code === "NE") ??
+    THREATENED_SPECIES_MAP.NE ??
+    activeLevels[0]
+  );
 }
 
 export function filterSpeciesList(

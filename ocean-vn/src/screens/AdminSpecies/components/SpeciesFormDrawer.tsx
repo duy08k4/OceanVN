@@ -1,79 +1,234 @@
 "use client";
 
 import React, { useState } from "react";
-import { Image as ImageIcon, MapPin, Plus, Star, Trash2 } from "lucide-react";
+import {
+  Image as ImageIcon,
+  Loader2,
+  MapPin,
+  Plus,
+  Star,
+  Trash2,
+} from "lucide-react";
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
-import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
-import type { Species, ThreatenedSymbol } from "@/src/types";
+import AdminImageUploadField, {
+  type AdminImageFieldValue,
+} from "@/src/screens/Admin/components/AdminImageUploadField";
+import type {
+  Species,
+  ThreatenedSpeciesLevel,
+  ThreatenedSymbol,
+} from "@/src/types";
+import type { SpeciesFormSubmitPayload } from "../service";
 
 interface SpeciesFormDrawerProps {
   open: boolean;
   initialSpecies: Species | null;
+  threatenedLevels?: ThreatenedSpeciesLevel[];
+  isSaving?: boolean;
+  serverError?: string | null;
   onClose: () => void;
-  onSave: (next: Species) => void;
+  onSave: (payload: SpeciesFormSubmitPayload) => void;
 }
 
 type FormTab = "taxonomy" | "names_refs" | "coordinates" | "thumbnails";
 
-function createBlankSpecies(): Species {
-  const now = new Date().toISOString();
-  return {
-    id: `sp-new-${Date.now()}`,
-    group: "San hô cứng",
-    phylum: "Cnidaria",
-    class: "Hexacorallia",
-    order: "Scleractinia",
-    family: "",
-    genus: "",
-    species: "",
-    threatened_symbol: "NE",
-    impact: "",
-    description: "",
-    characteristic: "",
-    habitat: "",
-    vietnam_distribution: "",
-    global_distribution: "",
-    created_at: now,
-    updated_at: now,
-    common_names: [],
-    coordinates: [],
-    references: [],
-    thumbnails: [],
-  };
+interface DraftTextEntry {
+  localKey: string;
+  value: string;
+}
+
+interface DraftCoordEntry {
+  localKey: string;
+  latitude: string;
+  longitude: string;
+  location_name: string;
+}
+
+interface DraftThumbEntry {
+  localKey: string;
+  image: AdminImageFieldValue;
+  description: string;
+  is_primary: boolean;
 }
 
 function SpeciesFormDrawerContent({
   initialSpecies,
+  threatenedLevels = THREATENED_SPECIES_LEVELS,
+  isSaving = false,
+  serverError = null,
   onClose,
   onSave,
 }: Omit<SpeciesFormDrawerProps, "open">) {
+  const activeLevels =
+    threatenedLevels.length > 0 ? threatenedLevels : THREATENED_SPECIES_LEVELS;
   const [tab, setTab] = useState<FormTab>("taxonomy");
-  const [form, setForm] = useState<Species>(() =>
-    initialSpecies
-      ? JSON.parse(JSON.stringify(initialSpecies))
-      : createBlankSpecies()
+  const [speciesName, setSpeciesName] = useState(
+    initialSpecies?.species ?? ""
   );
-  const [error, setError] = useState<string | null>(null);
+  const [group, setGroup] = useState(initialSpecies?.group ?? "");
+  const [threatenedSymbol, setThreatenedSymbol] = useState<ThreatenedSymbol>(
+    initialSpecies?.threatened_symbol ?? (activeLevels[0]?.code || "NE")
+  );
+  const [phylum, setPhylum] = useState(initialSpecies?.phylum ?? "");
+  const [className, setClassName] = useState(initialSpecies?.class ?? "");
+  const [orderName, setOrderName] = useState(initialSpecies?.order ?? "");
+  const [family, setFamily] = useState(initialSpecies?.family ?? "");
+  const [genus, setGenus] = useState(initialSpecies?.genus ?? "");
+  const [description, setDescription] = useState(
+    initialSpecies?.description ?? ""
+  );
+  const [characteristic, setCharacteristic] = useState(
+    initialSpecies?.characteristic ?? ""
+  );
+  const [impact, setImpact] = useState(initialSpecies?.impact ?? "");
+  const [habitat, setHabitat] = useState(initialSpecies?.habitat ?? "");
+  const [vietnamDistribution, setVietnamDistribution] = useState(
+    initialSpecies?.vietnam_distribution ?? ""
+  );
+  const [globalDistribution, setGlobalDistribution] = useState(
+    initialSpecies?.global_distribution ?? ""
+  );
+
+  const [commonNames, setCommonNames] = useState<DraftTextEntry[]>(() =>
+    (initialSpecies?.common_names ?? []).map((cnItem, idx) => ({
+      localKey: cnItem.id || `cn-${idx}`,
+      value: cnItem.name,
+    }))
+  );
+  const [references, setReferences] = useState<DraftTextEntry[]>(() =>
+    (initialSpecies?.references ?? []).map((refItem, idx) => ({
+      localKey: refItem.id || `ref-${idx}`,
+      value: refItem.path,
+    }))
+  );
+  const [coordinates, setCoordinates] = useState<DraftCoordEntry[]>(() =>
+    (initialSpecies?.coordinates ?? []).map((coord, idx) => ({
+      localKey: coord.id || `coord-${idx}`,
+      latitude: String(coord.latitude),
+      longitude: String(coord.longitude),
+      location_name: coord.location_name ?? "",
+    }))
+  );
+  const [thumbnails, setThumbnails] = useState<DraftThumbEntry[]>(() =>
+    (initialSpecies?.thumbnails ?? []).map((thumb, idx) => ({
+      localKey: thumb.id || `thumb-${idx}`,
+      image: {
+        url: thumb.thumbnail,
+        cloudinary_public_id: thumb.cloudinary_public_id ?? null,
+        pendingFile: null,
+      },
+      description: thumb.description ?? "",
+      is_primary: thumb.is_primary,
+    }))
+  );
+
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const errorMessage = validationError ?? serverError;
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.species?.trim()) {
+    const trimmedSpecies = speciesName.trim();
+    if (!trimmedSpecies) {
       setTab("taxonomy");
-      setError("Tên khoa học của loài là trường bắt buộc.");
+      setValidationError("Tên khoa học của loài là trường bắt buộc.");
       return;
     }
+
+    const emptyCommon = commonNames.some((c) => !c.value.trim());
+    if (emptyCommon) {
+      setTab("names_refs");
+      setValidationError(
+        "Tên phổ thông không được để trống (hãy nhập tên hoặc xóa dòng trống)."
+      );
+      return;
+    }
+
+    const emptyRef = references.some((r) => !r.value.trim());
+    if (emptyRef) {
+      setTab("names_refs");
+      setValidationError(
+        "Nguồn tham khảo không được để trống (hãy nhập đường dẫn hoặc xóa dòng trống)."
+      );
+      return;
+    }
+
+    const parsedCoords: Array<{
+      latitude: number;
+      longitude: number;
+      location_name?: string | null;
+    }> = [];
+    for (const coord of coordinates) {
+      const lat = Number(coord.latitude);
+      const lng = Number(coord.longitude);
+      if (
+        !coord.latitude.trim() ||
+        !coord.longitude.trim() ||
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
+        setTab("coordinates");
+        setValidationError(
+          "Tọa độ không hợp lệ: Vĩ độ phải trong [-90, 90] và Kinh độ trong [-180, 180]."
+        );
+        return;
+      }
+      parsedCoords.push({
+        latitude: lat,
+        longitude: lng,
+        location_name: coord.location_name.trim() || null,
+      });
+    }
+
+    const hasIncompleteThumb = thumbnails.some(
+      (thumb) => !thumb.image.pendingFile && !thumb.image.url.trim()
+    );
+    if (hasIncompleteThumb) {
+      setTab("thumbnails");
+      setValidationError(
+        "Vui lòng tải ảnh lên hoặc nhập URL cho tất cả các mục ảnh (hoặc xóa mục trống)."
+      );
+      return;
+    }
+
+    setValidationError(null);
     onSave({
-      ...form,
-      updated_at: new Date().toISOString(),
+      species: trimmedSpecies,
+      group: group.trim() || null,
+      phylum: phylum.trim() || null,
+      class: className.trim() || null,
+      order: orderName.trim() || null,
+      family: family.trim() || null,
+      genus: genus.trim() || null,
+      threatened_symbol: threatenedSymbol,
+      impact: impact.trim() || null,
+      description: description.trim() || null,
+      characteristic: characteristic.trim() || null,
+      habitat: habitat.trim() || null,
+      vietnam_distribution: vietnamDistribution.trim() || null,
+      global_distribution: globalDistribution.trim() || null,
+      common_names: commonNames.map((c) => ({ name: c.value.trim() })),
+      coordinates: parsedCoords,
+      references: references.map((r) => ({ path: r.value.trim() })),
+      thumbnails: thumbnails.map((thumb) => ({
+        url: thumb.image.url.trim(),
+        description: thumb.description.trim() || null,
+        is_primary: thumb.is_primary,
+        cloudinary_public_id: thumb.image.cloudinary_public_id,
+        pendingFile: thumb.image.pendingFile,
+      })),
     });
   }
 
   return (
     <AdminDrawer
       open
-      onClose={onClose}
+      onClose={isSaving ? () => {} : onClose}
       title={initialSpecies ? "Chỉnh sửa hồ sơ loài" : "Thêm hồ sơ loài mới"}
       subtitle={initialSpecies?.species ?? undefined}
       maxWidthClassName="max-w-3xl"
@@ -81,17 +236,28 @@ function SpeciesFormDrawerContent({
         <>
           <button
             type="button"
+            disabled={isSaving}
             onClick={onClose}
-            className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted"
+            className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted disabled:opacity-60"
           >
             Hủy
           </button>
           <button
             type="submit"
             form="species-editor-form"
-            className="h-9 rounded-md bg-foreground px-4 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary"
+            disabled={isSaving}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-4 text-xs font-semibold text-background transition-colors hover:bg-foreground-secondary disabled:opacity-60"
           >
-            {initialSpecies ? "Lưu thay đổi" : "Tạo hồ sơ loài"}
+            {isSaving && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            )}
+            <span>
+              {isSaving
+                ? "Đang lưu..."
+                : initialSpecies
+                  ? "Lưu thay đổi"
+                  : "Tạo hồ sơ loài"}
+            </span>
           </button>
         </>
       }
@@ -101,15 +267,15 @@ function SpeciesFormDrawerContent({
           { key: "taxonomy", label: "Định danh & Sinh học" },
           {
             key: "names_refs",
-            label: `Tên gọi & Tham khảo (${form.common_names.length + form.references.length})`,
+            label: `Tên gọi & Tham khảo (${commonNames.length + references.length})`,
           },
           {
             key: "coordinates",
-            label: `Tọa độ (${form.coordinates.length})`,
+            label: `Tọa độ (${coordinates.length})`,
           },
           {
             key: "thumbnails",
-            label: `Hình ảnh (${form.thumbnails.length})`,
+            label: `Hình ảnh (${thumbnails.length})`,
           },
         ].map((item) => (
           <button
@@ -128,9 +294,9 @@ function SpeciesFormDrawerContent({
         ))}
       </div>
 
-      {error && (
+      {errorMessage && (
         <div className="mb-4 rounded-md border border-status-danger/30 bg-status-danger-soft px-3.5 py-2.5 text-xs font-medium text-status-danger">
-          {error}
+          {errorMessage}
         </div>
       )}
 
@@ -144,13 +310,14 @@ function SpeciesFormDrawerContent({
                 </label>
                 <input
                   type="text"
-                  value={form.species ?? ""}
+                  value={speciesName}
+                  disabled={isSaving}
                   onChange={(e) => {
-                    setError(null);
-                    setForm((prev) => ({ ...prev, species: e.target.value }));
+                    setValidationError(null);
+                    setSpeciesName(e.target.value);
                   }}
                   placeholder="Ví dụ: Isopora palifera (Lamarck, 1816)"
-                  className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm italic text-foreground focus:border-foreground focus:outline-none"
+                  className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm italic text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
                 />
               </div>
 
@@ -160,12 +327,11 @@ function SpeciesFormDrawerContent({
                 </label>
                 <input
                   type="text"
-                  value={form.group ?? ""}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, group: e.target.value }))
-                  }
+                  value={group}
+                  disabled={isSaving}
+                  onChange={(e) => setGroup(e.target.value)}
                   placeholder="Cá xương, San hô cứng..."
-                  className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm focus:border-foreground focus:outline-none"
+                  className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm focus:border-foreground focus:outline-none disabled:opacity-60"
                 />
               </div>
 
@@ -174,16 +340,14 @@ function SpeciesFormDrawerContent({
                   Mức đe dọa IUCN
                 </label>
                 <select
-                  value={form.threatened_symbol}
+                  value={threatenedSymbol}
+                  disabled={isSaving}
                   onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      threatened_symbol: e.target.value as ThreatenedSymbol,
-                    }))
+                    setThreatenedSymbol(e.target.value as ThreatenedSymbol)
                   }
-                  className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm focus:border-foreground focus:outline-none"
+                  className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm focus:border-foreground focus:outline-none disabled:opacity-60"
                 >
-                  {THREATENED_SPECIES_LEVELS.map((lvl) => (
+                  {activeLevels.map((lvl) => (
                     <option key={lvl.code} value={lvl.code}>
                       {lvl.code} — {lvl.label}
                     </option>
@@ -193,53 +357,114 @@ function SpeciesFormDrawerContent({
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              {(
-                [
-                  ["phylum", "Ngành"],
-                  ["class", "Lớp"],
-                  ["order", "Bộ"],
-                  ["family", "Họ"],
-                  ["genus", "Chi"],
-                ] as const
-              ).map(([field, label]) => (
-                <div key={field} className="space-y-1">
+              {[
+                {
+                  key: "phylum",
+                  label: "Ngành",
+                  value: phylum,
+                  setter: setPhylum,
+                  placeholder: "Cnidaria",
+                },
+                {
+                  key: "class",
+                  label: "Lớp",
+                  value: className,
+                  setter: setClassName,
+                  placeholder: "Hexacorallia",
+                },
+                {
+                  key: "order",
+                  label: "Bộ",
+                  value: orderName,
+                  setter: setOrderName,
+                  placeholder: "Scleractinia",
+                },
+                {
+                  key: "family",
+                  label: "Họ",
+                  value: family,
+                  setter: setFamily,
+                  placeholder: "Acroporidae",
+                },
+                {
+                  key: "genus",
+                  label: "Chi",
+                  value: genus,
+                  setter: setGenus,
+                  placeholder: "Isopora",
+                },
+              ].map((field) => (
+                <div key={field.key} className="space-y-1">
                   <label className="block text-[11px] font-medium text-foreground-muted">
-                    {label}
+                    {field.label}
                   </label>
                   <input
                     type="text"
-                    value={form[field] ?? ""}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, [field]: e.target.value }))
-                    }
-                    className="h-9 w-full rounded-md border border-border-strong bg-background px-2.5 text-xs focus:border-foreground focus:outline-none"
+                    value={field.value}
+                    disabled={isSaving}
+                    placeholder={field.placeholder}
+                    onChange={(e) => field.setter(e.target.value)}
+                    className="h-9 w-full rounded-md border border-border-strong bg-background px-2.5 text-xs focus:border-foreground focus:outline-none disabled:opacity-60"
                   />
                 </div>
               ))}
             </div>
 
             <div className="grid grid-cols-1 gap-4">
-              {(
-                [
-                  ["description", "Mô tả tổng quan"],
-                  ["characteristic", "Đặc điểm nhận dạng"],
-                  ["impact", "Giá trị / Tác động sinh thái"],
-                  ["habitat", "Sinh cảnh & độ sâu"],
-                  ["vietnam_distribution", "Phân bố tại Việt Nam"],
-                  ["global_distribution", "Phân bố thế giới"],
-                ] as const
-              ).map(([field, label]) => (
-                <div key={field} className="space-y-1.5">
+              {[
+                {
+                  key: "description",
+                  label: "Mô tả tổng quan",
+                  rows: 3,
+                  value: description,
+                  setter: setDescription,
+                },
+                {
+                  key: "characteristic",
+                  label: "Đặc điểm nhận dạng",
+                  rows: 2,
+                  value: characteristic,
+                  setter: setCharacteristic,
+                },
+                {
+                  key: "impact",
+                  label: "Giá trị / Tác động sinh thái",
+                  rows: 2,
+                  value: impact,
+                  setter: setImpact,
+                },
+                {
+                  key: "habitat",
+                  label: "Sinh cảnh & độ sâu",
+                  rows: 3,
+                  value: habitat,
+                  setter: setHabitat,
+                },
+                {
+                  key: "vietnam_distribution",
+                  label: "Phân bố tại Việt Nam",
+                  rows: 2,
+                  value: vietnamDistribution,
+                  setter: setVietnamDistribution,
+                },
+                {
+                  key: "global_distribution",
+                  label: "Phân bố thế giới",
+                  rows: 2,
+                  value: globalDistribution,
+                  setter: setGlobalDistribution,
+                },
+              ].map((field) => (
+                <div key={field.key} className="space-y-1.5">
                   <label className="block text-xs font-medium text-foreground">
-                    {label}
+                    {field.label}
                   </label>
                   <textarea
-                    rows={field === "description" || field === "habitat" ? 3 : 2}
-                    value={form[field] ?? ""}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, [field]: e.target.value }))
-                    }
-                    className="w-full rounded-md border border-border-strong bg-background px-3 py-2 text-sm text-foreground focus:border-foreground focus:outline-none"
+                    rows={field.rows}
+                    value={field.value}
+                    disabled={isSaving}
+                    onChange={(e) => field.setter(e.target.value)}
+                    className="w-full rounded-md border border-border-strong bg-background px-3 py-2 text-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-60"
                   />
                 </div>
               ))}
@@ -256,61 +481,58 @@ function SpeciesFormDrawerContent({
                 </h3>
                 <button
                   type="button"
-                  onClick={() =>
-                    setForm((prev) => ({
+                  disabled={isSaving}
+                  onClick={() => {
+                    setValidationError(null);
+                    setCommonNames((prev) => [
                       ...prev,
-                      common_names: [
-                        ...prev.common_names,
-                        {
-                          id: `cn-${Date.now()}`,
-                          species_id: prev.id,
-                          name: "",
-                          created_at: new Date().toISOString(),
-                          updated_at: new Date().toISOString(),
-                        },
-                      ],
-                    }))
-                  }
-                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted"
+                      {
+                        localKey: `cn-${Date.now()}-${prev.length}`,
+                        value: "",
+                      },
+                    ]);
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted disabled:opacity-60"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Thêm tên gọi</span>
                 </button>
               </div>
-              {form.common_names.length === 0 ? (
+              {commonNames.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border p-4 text-center text-xs text-foreground-muted">
                   Chưa có tên phổ thông nào.
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {form.common_names.map((cnItem, idx) => (
-                    <div key={cnItem.id} className="flex items-center gap-2">
+                  {commonNames.map((cnItem, idx) => (
+                    <div key={cnItem.localKey} className="flex items-center gap-2">
                       <input
                         type="text"
-                        value={cnItem.name}
+                        value={cnItem.value}
+                        disabled={isSaving}
                         placeholder="Ví dụ: Cá ngựa đen"
-                        onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            common_names: prev.common_names.map((item, i) =>
-                              i === idx ? { ...item, name: e.target.value } : item
-                            ),
-                          }))
-                        }
-                        className="h-9 flex-1 rounded-md border border-border-strong bg-background px-3 text-sm focus:border-foreground focus:outline-none"
+                        onChange={(e) => {
+                          setValidationError(null);
+                          setCommonNames((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, value: e.target.value }
+                                : item
+                            )
+                          );
+                        }}
+                        className="h-9 flex-1 rounded-md border border-border-strong bg-background px-3 text-sm focus:border-foreground focus:outline-none disabled:opacity-60"
                       />
                       <button
                         type="button"
+                        disabled={isSaving}
                         onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            common_names: prev.common_names.filter(
-                              (_, i) => i !== idx
-                            ),
-                          }))
+                          setCommonNames((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
                         }
                         aria-label="Xóa tên gọi"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground-muted hover:text-status-danger"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground-muted hover:text-status-danger disabled:opacity-60"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -327,61 +549,58 @@ function SpeciesFormDrawerContent({
                 </h3>
                 <button
                   type="button"
-                  onClick={() =>
-                    setForm((prev) => ({
+                  disabled={isSaving}
+                  onClick={() => {
+                    setValidationError(null);
+                    setReferences((prev) => [
                       ...prev,
-                      references: [
-                        ...prev.references,
-                        {
-                          id: `ref-${Date.now()}`,
-                          species_id: prev.id,
-                          path: "",
-                          created_at: new Date().toISOString(),
-                          updated_at: new Date().toISOString(),
-                        },
-                      ],
-                    }))
-                  }
-                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted"
+                      {
+                        localKey: `ref-${Date.now()}-${prev.length}`,
+                        value: "",
+                      },
+                    ]);
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted disabled:opacity-60"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Thêm nguồn</span>
                 </button>
               </div>
-              {form.references.length === 0 ? (
+              {references.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border p-4 text-center text-xs text-foreground-muted">
                   Chưa có liên kết WoRMS, IUCN hoặc tài liệu tham khảo.
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {form.references.map((refItem, idx) => (
-                    <div key={refItem.id} className="flex items-center gap-2">
+                  {references.map((refItem, idx) => (
+                    <div key={refItem.localKey} className="flex items-center gap-2">
                       <input
                         type="text"
-                        value={refItem.path}
+                        value={refItem.value}
+                        disabled={isSaving}
                         placeholder="https://www.marinespecies.org/..."
-                        onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            references: prev.references.map((item, i) =>
-                              i === idx ? { ...item, path: e.target.value } : item
-                            ),
-                          }))
-                        }
-                        className="h-9 flex-1 rounded-md border border-border-strong bg-background px-3 font-mono text-xs focus:border-foreground focus:outline-none"
+                        onChange={(e) => {
+                          setValidationError(null);
+                          setReferences((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, value: e.target.value }
+                                : item
+                            )
+                          );
+                        }}
+                        className="h-9 flex-1 rounded-md border border-border-strong bg-background px-3 font-mono text-xs focus:border-foreground focus:outline-none disabled:opacity-60"
                       />
                       <button
                         type="button"
+                        disabled={isSaving}
                         onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            references: prev.references.filter(
-                              (_, i) => i !== idx
-                            ),
-                          }))
+                          setReferences((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
                         }
                         aria-label="Xóa nguồn tham khảo"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground-muted hover:text-status-danger"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground-muted hover:text-status-danger disabled:opacity-60"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -397,46 +616,45 @@ function SpeciesFormDrawerContent({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-foreground-muted" aria-hidden="true" />
+                <MapPin
+                  className="h-4 w-4 text-foreground-muted"
+                  aria-hidden="true"
+                />
                 <h3 className="text-sm font-semibold text-foreground">
                   Tọa độ ghi nhận phân bố
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() =>
-                  setForm((prev) => ({
+                disabled={isSaving}
+                onClick={() => {
+                  setValidationError(null);
+                  setCoordinates((prev) => [
                     ...prev,
-                    coordinates: [
-                      ...prev.coordinates,
-                      {
-                        id: `coord-${Date.now()}`,
-                        species_id: prev.id,
-                        latitude: 12.2388,
-                        longitude: 109.1967,
-                        location_name: "",
-                        created_at: new Date().toISOString(),
-                        updated_at: new Date().toISOString(),
-                      },
-                    ],
-                  }))
-                }
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted"
+                    {
+                      localKey: `coord-${Date.now()}-${prev.length}`,
+                      latitude: "12.2388",
+                      longitude: "109.1967",
+                      location_name: "",
+                    },
+                  ]);
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted disabled:opacity-60"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Thêm tọa độ</span>
               </button>
             </div>
 
-            {form.coordinates.length === 0 ? (
+            {coordinates.length === 0 ? (
               <p className="rounded-md border border-dashed border-border p-6 text-center text-xs text-foreground-muted">
                 Chưa có tọa độ nào được ghi nhận cho loài này.
               </p>
             ) : (
               <div className="space-y-2.5">
-                {form.coordinates.map((coord, idx) => (
+                {coordinates.map((coord, idx) => (
                   <div
-                    key={coord.id}
+                    key={coord.localKey}
                     className="grid grid-cols-1 gap-2.5 rounded-md border border-border bg-surface p-3 sm:grid-cols-12 sm:items-end"
                   >
                     <div className="space-y-1 sm:col-span-3">
@@ -447,17 +665,18 @@ function SpeciesFormDrawerContent({
                         type="number"
                         step="0.000001"
                         value={coord.latitude}
-                        onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            coordinates: prev.coordinates.map((c, i) =>
+                        disabled={isSaving}
+                        onChange={(e) => {
+                          setValidationError(null);
+                          setCoordinates((prev) =>
+                            prev.map((c, i) =>
                               i === idx
-                                ? { ...c, latitude: Number(e.target.value) }
+                                ? { ...c, latitude: e.target.value }
                                 : c
-                            ),
-                          }))
-                        }
-                        className="h-9 w-full rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs"
+                            )
+                          );
+                        }}
+                        className="h-9 w-full rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs disabled:opacity-60"
                       />
                     </div>
                     <div className="space-y-1 sm:col-span-3">
@@ -468,17 +687,18 @@ function SpeciesFormDrawerContent({
                         type="number"
                         step="0.000001"
                         value={coord.longitude}
-                        onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            coordinates: prev.coordinates.map((c, i) =>
+                        disabled={isSaving}
+                        onChange={(e) => {
+                          setValidationError(null);
+                          setCoordinates((prev) =>
+                            prev.map((c, i) =>
                               i === idx
-                                ? { ...c, longitude: Number(e.target.value) }
+                                ? { ...c, longitude: e.target.value }
                                 : c
-                            ),
-                          }))
-                        }
-                        className="h-9 w-full rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs"
+                            )
+                          );
+                        }}
+                        className="h-9 w-full rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs disabled:opacity-60"
                       />
                     </div>
                     <div className="space-y-1 sm:col-span-5">
@@ -487,34 +707,32 @@ function SpeciesFormDrawerContent({
                       </label>
                       <input
                         type="text"
-                        value={coord.location_name ?? ""}
+                        value={coord.location_name}
+                        disabled={isSaving}
                         placeholder="Ví dụ: Hòn Mun, Khánh Hòa"
                         onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            coordinates: prev.coordinates.map((c, i) =>
+                          setCoordinates((prev) =>
+                            prev.map((c, i) =>
                               i === idx
                                 ? { ...c, location_name: e.target.value }
                                 : c
-                            ),
-                          }))
+                            )
+                          )
                         }
-                        className="h-9 w-full rounded-md border border-border-strong bg-background px-2.5 text-xs"
+                        className="h-9 w-full rounded-md border border-border-strong bg-background px-2.5 text-xs disabled:opacity-60"
                       />
                     </div>
                     <div className="flex justify-end sm:col-span-1">
                       <button
                         type="button"
+                        disabled={isSaving}
                         onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            coordinates: prev.coordinates.filter(
-                              (_, i) => i !== idx
-                            ),
-                          }))
+                          setCoordinates((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
                         }
                         aria-label="Xóa tọa độ"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger disabled:opacity-60"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -530,138 +748,105 @@ function SpeciesFormDrawerContent({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ImageIcon className="h-4 w-4 text-foreground-muted" aria-hidden="true" />
+                <ImageIcon
+                  className="h-4 w-4 text-foreground-muted"
+                  aria-hidden="true"
+                />
                 <h3 className="text-sm font-semibold text-foreground">
                   Hình ảnh thực địa
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() =>
-                  setForm((prev) => ({
+                disabled={isSaving}
+                onClick={() => {
+                  setValidationError(null);
+                  setThumbnails((prev) => [
                     ...prev,
-                    thumbnails: [
-                      ...prev.thumbnails,
-                      {
-                        id: `thumb-${Date.now()}`,
-                        species_id: prev.id,
-                        thumbnail: "",
-                        description: "",
-                        is_primary: prev.thumbnails.length === 0,
-                        cloudinary_public_id: "",
-                        created_at: new Date().toISOString(),
-                        updated_at: new Date().toISOString(),
+                    {
+                      localKey: `thumb-${Date.now()}-${prev.length}`,
+                      image: {
+                        url: "",
+                        cloudinary_public_id: null,
+                        pendingFile: null,
                       },
-                    ],
-                  }))
-                }
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted"
+                      description: "",
+                      is_primary: prev.length === 0,
+                    },
+                  ]);
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted disabled:opacity-60"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Thêm ảnh</span>
               </button>
             </div>
 
-            {form.thumbnails.length === 0 ? (
+            {thumbnails.length === 0 ? (
               <p className="rounded-md border border-dashed border-border p-6 text-center text-xs text-foreground-muted">
-                Chưa có hình ảnh nào cho loài này.
+                Chưa có hình ảnh nào cho loài này. Nhấn &ldquo;Thêm ảnh&rdquo; để tải ảnh lên Cloudinary (svbvn_web/species) hoặc dán URL.
               </p>
             ) : (
               <div className="space-y-3">
-                {form.thumbnails.map((thumb, idx) => (
+                {thumbnails.map((thumb, idx) => (
                   <div
-                    key={thumb.id}
+                    key={thumb.localKey}
                     className={cn(
-                      "flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-start",
+                      "space-y-3 rounded-lg border p-3",
                       thumb.is_primary
-                        ? "border-foreground bg-surface"
+                        ? "border-foreground bg-surface/80"
                         : "border-border bg-background"
                     )}
                   >
-                    <div className="relative h-24 w-32 shrink-0 overflow-hidden rounded border border-border bg-surface-muted">
-                      {thumb.thumbnail ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={getOptimizedCloudinaryUrl(
-                            thumb.thumbnail,
-                            "card"
-                          )}
-                          alt={thumb.description || form.species || "Ảnh loài"}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : null}
-                    </div>
+                    <AdminImageUploadField
+                      id={`species-thumb-${thumb.localKey}`}
+                      label={`Ảnh #${idx + 1}${thumb.is_primary ? " (Ảnh đại diện)" : ""}`}
+                      previewShape="logo"
+                      folderHint="svbvn_web/species"
+                      value={thumb.image}
+                      disabled={isSaving}
+                      onChange={(nextImage) => {
+                        setValidationError(null);
+                        setThumbnails((prev) =>
+                          prev.map((t, i) =>
+                            i === idx ? { ...t, image: nextImage } : t
+                          )
+                        );
+                      }}
+                    />
 
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <input
-                          type="text"
-                          value={thumb.thumbnail}
-                          placeholder="URL ảnh"
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              thumbnails: prev.thumbnails.map((t, i) =>
-                                i === idx
-                                  ? { ...t, thumbnail: e.target.value }
-                                  : t
-                              ),
-                            }))
-                          }
-                          className="h-8 rounded border border-border-strong bg-background px-2.5 font-mono text-[11px]"
-                        />
-                        <input
-                          type="text"
-                          value={thumb.cloudinary_public_id ?? ""}
-                          placeholder="Mã ảnh Cloudinary (tùy chọn)"
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              thumbnails: prev.thumbnails.map((t, i) =>
-                                i === idx
-                                  ? {
-                                      ...t,
-                                      cloudinary_public_id: e.target.value,
-                                    }
-                                  : t
-                              ),
-                            }))
-                          }
-                          className="h-8 rounded border border-border-strong bg-background px-2.5 font-mono text-[11px]"
-                        />
-                      </div>
-
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <input
                         type="text"
-                        value={thumb.description ?? ""}
+                        value={thumb.description}
+                        disabled={isSaving}
                         placeholder="Chú thích ảnh thực địa..."
                         onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            thumbnails: prev.thumbnails.map((t, i) =>
+                          setThumbnails((prev) =>
+                            prev.map((t, i) =>
                               i === idx
                                 ? { ...t, description: e.target.value }
                                 : t
-                            ),
-                          }))
+                            )
+                          )
                         }
-                        className="h-8 w-full rounded border border-border-strong bg-background px-2.5 text-xs"
+                        className="h-8 flex-1 rounded border border-border-strong bg-background px-2.5 text-xs disabled:opacity-60"
                       />
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex items-center justify-between gap-2">
                         <button
                           type="button"
+                          disabled={isSaving}
                           onClick={() =>
-                            setForm((prev) => ({
-                              ...prev,
-                              thumbnails: prev.thumbnails.map((t, i) => ({
+                            setThumbnails((prev) =>
+                              prev.map((t, i) => ({
                                 ...t,
                                 is_primary: i === idx,
-                              })),
-                            }))
+                              }))
+                            )
                           }
                           className={cn(
-                            "inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium",
+                            "inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium disabled:opacity-60",
                             thumb.is_primary
                               ? "bg-foreground text-background"
                               : "border border-border bg-background text-foreground-muted hover:text-foreground"
@@ -677,15 +862,26 @@ function SpeciesFormDrawerContent({
 
                         <button
                           type="button"
+                          disabled={isSaving}
                           onClick={() =>
-                            setForm((prev) => ({
-                              ...prev,
-                              thumbnails: prev.thumbnails.filter(
+                            setThumbnails((prev) => {
+                              const remaining = prev.filter(
                                 (_, i) => i !== idx
-                              ),
-                            }))
+                              );
+                              if (
+                                thumb.is_primary &&
+                                remaining.length > 0 &&
+                                !remaining.some((t) => t.is_primary)
+                              ) {
+                                remaining[0] = {
+                                  ...remaining[0],
+                                  is_primary: true,
+                                };
+                              }
+                              return remaining;
+                            })
                           }
-                          className="inline-flex items-center gap-1 text-xs font-medium text-status-danger hover:underline"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-status-danger hover:underline disabled:opacity-60"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Xóa ảnh</span>
@@ -706,6 +902,9 @@ function SpeciesFormDrawerContent({
 export default function SpeciesFormDrawer({
   open,
   initialSpecies,
+  threatenedLevels,
+  isSaving = false,
+  serverError = null,
   onClose,
   onSave,
 }: SpeciesFormDrawerProps) {
@@ -714,6 +913,9 @@ export default function SpeciesFormDrawer({
     <SpeciesFormDrawerContent
       key={initialSpecies?.id ?? "new"}
       initialSpecies={initialSpecies}
+      threatenedLevels={threatenedLevels}
+      isSaving={isSaving}
+      serverError={serverError}
       onClose={onClose}
       onSave={onSave}
     />

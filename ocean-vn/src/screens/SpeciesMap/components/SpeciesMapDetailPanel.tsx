@@ -10,11 +10,12 @@ import {
   getScientificName,
   getTaxonomyRows,
 } from "@/src/screens/Species/speciesHelpers";
-import type { Species } from "@/src/types";
+import type { Species, ThreatenedSpeciesLevel } from "@/src/types";
 import MobileBottomSheet, { type BottomSheetSnap } from "./MobileBottomSheet";
 
 interface SpeciesMapDetailPanelProps {
   species: Species;
+  threatenedLevels?: ThreatenedSpeciesLevel[];
   mobileSnap: BottomSheetSnap;
   onMobileSnapChange: (nextSnap: BottomSheetSnap) => void;
   onClose: () => void;
@@ -23,9 +24,11 @@ interface SpeciesMapDetailPanelProps {
 
 const SpeciesDetailContent = memo(function SpeciesDetailContent({
   species,
+  threatenedLevels,
   onFocusCoordinate,
 }: {
   species: Species;
+  threatenedLevels?: ThreatenedSpeciesLevel[];
   onFocusCoordinate: (latitude: number, longitude: number) => void;
 }) {
   const scientificName = getScientificName(species);
@@ -61,7 +64,10 @@ const SpeciesDetailContent = memo(function SpeciesDetailContent({
           )}
 
           <div className="mt-3 border-t border-border pt-3">
-            <ThreatenedLevelBar symbol={species.threatened_symbol} />
+            <ThreatenedLevelBar
+              symbol={species.threatened_symbol}
+              levels={threatenedLevels}
+            />
           </div>
         </div>
 
@@ -194,6 +200,7 @@ const SpeciesDetailContent = memo(function SpeciesDetailContent({
 
 export default function SpeciesMapDetailPanel({
   species,
+  threatenedLevels,
   mobileSnap,
   onMobileSnapChange,
   onClose,
@@ -238,6 +245,7 @@ export default function SpeciesMapDetailPanel({
       >
         <SpeciesDetailContent
           species={species}
+          threatenedLevels={threatenedLevels}
           onFocusCoordinate={onFocusCoordinate}
         />
       </MobileBottomSheet>
@@ -265,6 +273,7 @@ export default function SpeciesMapDetailPanel({
         <div className="flex-1 overflow-y-auto">
           <SpeciesDetailContent
             species={species}
+            threatenedLevels={threatenedLevels}
             onFocusCoordinate={onFocusCoordinate}
           />
         </div>

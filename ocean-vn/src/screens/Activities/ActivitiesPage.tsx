@@ -1,116 +1,68 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
-import { FileSearch } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertCircle, FileSearch, Loader2, RefreshCw } from "lucide-react";
 import { ACTIVITIES_PAGE_SIZE } from "@/src/config";
-import { normalizeVietnameseText } from "@/src/lib/format";
 import type {
   ActivitySortOrder,
   ActivityTimeRange,
   ActivityTypeFilter,
-  Post,
 } from "@/src/types";
-import { MOCK_POSTS } from "./activitiesData";
-import { isPublicPost } from "./postHelpers";
 import ActivitiesPagination from "./components/ActivitiesPagination";
 import ActivitiesToolbar from "./components/ActivitiesToolbar";
 import ActivityCard from "./components/ActivityCard";
 import FeaturedActivityCard from "./components/FeaturedActivityCard";
+import { fetchPublicPosts, PUBLIC_POSTS_QUERY_KEYS } from "./service";
 
-interface ActivitiesPageProps {
-  posts?: Post[];
-}
+const EMPTY_COUNTS_BY_TYPE: Record<ActivityTypeFilter, number> = {
+  all: 0,
+  news: 0,
+  activity: 0,
+  event: 0,
+  announcement: 0,
+  project: 0,
+};
 
-function getTimeThreshold(timeRange: ActivityTimeRange, nowMs: number): number | null {
-  if (timeRange === "all") return null;
-  if (timeRange === "year") {
-    return new Date(new Date(nowMs).getFullYear(), 0, 1).getTime();
-  }
-  const daysMap: Record<Exclude<ActivityTimeRange, "all" | "year">, number> = {
-    "7d": 7,
-    "30d": 30,
-    "90d": 90,
-  };
-  return nowMs - daysMap[timeRange] * 24 * 60 * 60 * 1000;
-}
-
-export default function ActivitiesPage({
-  posts = MOCK_POSTS,
-}: ActivitiesPageProps) {
+export default function ActivitiesPage() {
   const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [postType, setPostType] = useState<ActivityTypeFilter>("all");
   const [timeRange, setTimeRange] = useState<ActivityTimeRange>("all");
   const [sort, setSort] = useState<ActivitySortOrder>("desc");
   const [page, setPage] = useState(1);
-  const [nowMs] = useState(() => Date.now());
   const listTopRef = useRef<HTMLDivElement | null>(null);
 
-  const { items, total, totalPages, safePage, countsByType } = useMemo(() => {
-    const normalizedQuery = normalizeVietnameseText(searchInput);
-    const thresholdMs = getTimeThreshold(timeRange, nowMs);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
-    const baseMatched = posts.filter((post) => {
-      if (!isPublicPost(post)) return false;
+  const listParams = {
+    page,
+    limit: ACTIVITIES_PAGE_SIZE,
+    search: debouncedSearch || undefined,
+    post_type: postType,
+    time_range: timeRange,
+    sort,
+  };
 
-      if (thresholdMs !== null && post.published_at) {
-        const publishedMs = new Date(post.published_at).getTime();
-        if (Number.isNaN(publishedMs) || publishedMs < thresholdMs) {
-          return false;
-        }
-      }
+  const postsQuery = useQuery({
+    queryKey: PUBLIC_POSTS_QUERY_KEYS.list(listParams),
+    queryFn: () => fetchPublicPosts(listParams),
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
 
-      if (!normalizedQuery) return true;
-      return [
-        post.title,
-        post.description ?? "",
-        post.content ?? "",
-        post.source_author ?? "",
-      ].some((field) => normalizeVietnameseText(field).includes(normalizedQuery));
-    });
+  const items = postsQuery.data?.items ?? [];
+  const total = postsQuery.data?.total ?? 0;
+  const totalPages = postsQuery.data?.total_pages ?? 1;
+  const safePage = postsQuery.data?.page ?? page;
+  const countsByType = postsQuery.data?.counts_by_type ?? EMPTY_COUNTS_BY_TYPE;
 
-    const counts: Record<ActivityTypeFilter, number> = {
-      all: baseMatched.length,
-      news: 0,
-      activity: 0,
-      event: 0,
-      announcement: 0,
-      project: 0,
-    };
-    for (const post of baseMatched) {
-      if (post.post_type !== "draft") {
-        counts[post.post_type] += 1;
-      }
-    }
-
-    const typeFiltered =
-      postType === "all"
-        ? baseMatched
-        : baseMatched.filter((post) => post.post_type === postType);
-
-    const sorted = [...typeFiltered].sort((a, b) => {
-      const timeA = a.published_at ? new Date(a.published_at).getTime() : 0;
-      const timeB = b.published_at ? new Date(b.published_at).getTime() : 0;
-      return sort === "desc" ? timeB - timeA : timeA - timeB;
-    });
-
-    const computedTotal = sorted.length;
-    const computedTotalPages = Math.max(
-      1,
-      Math.ceil(computedTotal / ACTIVITIES_PAGE_SIZE)
-    );
-    const currentPage = Math.min(Math.max(1, page), computedTotalPages);
-    const startIndex = (currentPage - 1) * ACTIVITIES_PAGE_SIZE;
-
-    return {
-      items: sorted.slice(startIndex, startIndex + ACTIVITIES_PAGE_SIZE),
-      total: computedTotal,
-      totalPages: computedTotalPages,
-      safePage: currentPage,
-      countsByType: counts,
-    };
-  }, [nowMs, page, postType, posts, searchInput, sort, timeRange]);
-
-  const appliedQuery = searchInput.trim();
+  const appliedQuery = debouncedSearch;
   const hasActiveFilters =
     appliedQuery !== "" ||
     postType !== "all" ||
@@ -125,6 +77,7 @@ export default function ActivitiesPage({
 
   function handleResetFilters() {
     setSearchInput("");
+    setDebouncedSearch("");
     setPostType("all");
     setTimeRange("all");
     setSort("desc");
@@ -174,10 +127,12 @@ export default function ActivitiesPage({
           }}
           onSearchSubmit={(e) => {
             e.preventDefault();
+            setDebouncedSearch(searchInput.trim());
             setPage(1);
           }}
           onClearSearch={() => {
             setSearchInput("");
+            setDebouncedSearch("");
             setPage(1);
           }}
           postType={postType}
@@ -224,7 +179,35 @@ export default function ActivitiesPage({
         </div>
 
         {/* Nội dung danh sách */}
-        {items.length === 0 ? (
+        {postsQuery.isPending ? (
+          <div className="mt-10 flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-6 py-16 text-sm text-foreground-muted">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <span>Đang tải danh sách bài viết...</span>
+          </div>
+        ) : postsQuery.isError ? (
+          <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-status-danger/30 bg-status-danger-soft px-6 py-12 text-center">
+            <AlertCircle
+              className="h-8 w-8 text-status-danger"
+              aria-hidden="true"
+            />
+            <h2 className="mt-3 text-base font-semibold text-foreground">
+              Không thể tải danh sách hoạt động
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-foreground-muted">
+              {postsQuery.error instanceof Error
+                ? postsQuery.error.message
+                : "Vui lòng kiểm tra kết nối và thử lại."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void postsQuery.refetch()}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        ) : items.length === 0 ? (
           <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-16 text-center">
             <FileSearch
               className="h-10 w-10 text-foreground-subtle"

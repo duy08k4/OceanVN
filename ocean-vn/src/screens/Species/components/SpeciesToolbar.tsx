@@ -8,13 +8,12 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import {
-  SPECIES_GROUP_PLACEHOLDER_OPTIONS,
-  SPECIES_REGION_PLACEHOLDER_OPTIONS,
-  THREATENED_SPECIES_LEVELS,
-} from "@/src/config";
+import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
-import type { SpeciesThreatenedFilter } from "@/src/types";
+import type {
+  SpeciesThreatenedFilter,
+  ThreatenedSpeciesLevel,
+} from "@/src/types";
 
 interface SpeciesToolbarProps {
   searchInput: string;
@@ -22,11 +21,11 @@ interface SpeciesToolbarProps {
   onSearchSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   onClearSearch: () => void;
   threatenedFilter: SpeciesThreatenedFilter;
+  threatenedLevels?: ThreatenedSpeciesLevel[];
   onThreatenedFilterChange: (nextFilter: SpeciesThreatenedFilter) => void;
   groupFilter: string;
+  groups: string[];
   onGroupFilterChange: (nextValue: string) => void;
-  regionFilter: string;
-  onRegionFilterChange: (nextValue: string) => void;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
 }
@@ -37,20 +36,18 @@ export default function SpeciesToolbar({
   onSearchSubmit,
   onClearSearch,
   threatenedFilter,
+  threatenedLevels = THREATENED_SPECIES_LEVELS,
   onThreatenedFilterChange,
   groupFilter,
+  groups,
   onGroupFilterChange,
-  regionFilter,
-  onRegionFilterChange,
   hasActiveFilters,
   onResetFilters,
 }: SpeciesToolbarProps) {
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
   const hasDropdownFilter =
-    threatenedFilter !== "all" ||
-    groupFilter !== "all" ||
-    regionFilter !== "all";
+    threatenedFilter !== "all" || groupFilter !== "all";
 
   return (
     <div className="sticky top-[70px] z-30 rounded-xl border border-border bg-white/95 p-3 shadow-card backdrop-blur-md sm:p-4 lg:top-[78px]">
@@ -144,7 +141,10 @@ export default function SpeciesToolbar({
               className="h-9 w-full rounded-md border border-border-strong bg-background pr-8 pl-9 text-xs font-medium text-foreground transition-colors focus:border-brand-sky focus:outline-none sm:w-auto sm:text-sm"
             >
               <option value="all">Tất cả mức độ IUCN</option>
-              {THREATENED_SPECIES_LEVELS.map((level) => (
+              {(threatenedLevels.length > 0
+                ? threatenedLevels
+                : THREATENED_SPECIES_LEVELS
+              ).map((level) => (
                 <option key={level.code} value={level.code}>
                   {level.code} — {level.label}
                 </option>
@@ -160,29 +160,12 @@ export default function SpeciesToolbar({
               id="species-group-filter"
               value={groupFilter}
               onChange={(e) => onGroupFilterChange(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground-muted transition-colors focus:border-brand-sky focus:outline-none sm:w-auto sm:text-sm"
+              className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-xs font-medium text-foreground transition-colors focus:border-brand-sky focus:outline-none sm:w-auto sm:text-sm"
             >
-              {SPECIES_GROUP_PLACEHOLDER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex-1 sm:flex-none">
-            <label htmlFor="species-region-filter" className="sr-only">
-              Lọc theo vùng biển
-            </label>
-            <select
-              id="species-region-filter"
-              value={regionFilter}
-              onChange={(e) => onRegionFilterChange(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground-muted transition-colors focus:border-brand-sky focus:outline-none sm:w-auto sm:text-sm"
-            >
-              {SPECIES_REGION_PLACEHOLDER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
+              <option value="all">Tất cả nhóm loài</option>
+              {groups.map((grp) => (
+                <option key={grp} value={grp}>
+                  {grp}
                 </option>
               ))}
             </select>

@@ -35,7 +35,11 @@ function OrgInfoForm({
   const mutation = useMutation({
     mutationFn: saveOrganizationInfo,
     onSuccess: (res) => {
+      queryClient.setQueryData(ORG_QUERY_KEYS.adminOrganization, res.organization);
       queryClient.setQueryData(ORG_QUERY_KEYS.organization, res.organization);
+      void queryClient.invalidateQueries({
+        queryKey: ORG_QUERY_KEYS.adminOrganization,
+      });
       void queryClient.invalidateQueries({
         queryKey: ORG_QUERY_KEYS.organization,
       });
@@ -171,8 +175,9 @@ export default function AdminOrgInfoPage() {
   });
 
   const orgQuery = useQuery({
-    queryKey: ORG_QUERY_KEYS.organization,
-    queryFn: fetchOrganizationInfo,
+    queryKey: ORG_QUERY_KEYS.adminOrganization,
+    queryFn: () => fetchOrganizationInfo({ auth: true }),
+    staleTime: 0,
   });
 
   const canEdit = hasAnyPermission(

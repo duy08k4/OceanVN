@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -27,6 +27,10 @@ import type {
   SpeciesImportParseResult,
   SpeciesImportPreviewItem,
 } from "@/src/types";
+import {
+  fetchPublicThreatenedLevels,
+  PUBLIC_SPECIES_QUERY_KEYS,
+} from "@/src/screens/Species/service";
 import {
   rollbackCreatedSpeciesAndImages,
   runSpeciesBatchImport,
@@ -161,6 +165,12 @@ function SpeciesItemSummary({ item }: { item: SpeciesImportPreviewItem }) {
 
 export default function AdminSpeciesImportPage() {
   const queryClient = useQueryClient();
+  const threatenedLevelsQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.threatenedLevels,
+    queryFn: () => fetchPublicThreatenedLevels({ auth: true }),
+    staleTime: 0,
+    retry: 1,
+  });
   const excelInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const objectUrlsRef = useRef<string[]>([]);
@@ -368,7 +378,8 @@ export default function AdminSpeciesImportPage() {
     setProgress(null);
 
     try {
-      const parsed = await parseSpeciesSpreadsheetFile(file);
+      const validCodes = threatenedLevelsQuery.data?.map((item) => item.code);
+      const parsed = await parseSpeciesSpreadsheetFile(file, validCodes);
       setParseResult(parsed);
       setPrimaryImageBySpecies({});
 

@@ -1,18 +1,30 @@
 "use client";
 
 import React, { useState } from "react";
-import { Image as ImageIcon, Plus, Star, Trash2 } from "lucide-react";
+import { Image as ImageIcon, Loader2, Plus, Star, Trash2 } from "lucide-react";
 import { PUBLIC_POST_TYPE_OPTIONS } from "@/src/config";
-import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
+import AdminImageUploadField, {
+  type AdminImageFieldValue,
+} from "@/src/screens/Admin/components/AdminImageUploadField";
 import type { Post, PostType } from "@/src/types";
+import type { AdminPostFormSubmitPayload } from "../service";
 
 interface PostFormDrawerProps {
   open: boolean;
   initialPost: Post | null;
+  isSaving?: boolean;
+  serverError?: string | null;
   onClose: () => void;
-  onSave: (next: Post) => void;
+  onSave: (payload: AdminPostFormSubmitPayload) => void;
+}
+
+interface DraftPostAsset {
+  localKey: string;
+  image: AdminImageFieldValue;
+  is_primary: boolean;
+  description: string;
 }
 
 function toDatetimeLocalValue(iso: string | null): string {
@@ -25,82 +37,163 @@ function toDatetimeLocalValue(iso: string | null): string {
   )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function createBlankPost(): Post {
-  const now = new Date().toISOString();
-  return {
-    id: `post-new-${Date.now()}`,
-    title: "",
-    description: "",
-    content: "",
-    post_type: "draft",
-    is_external: false,
-    published_at: null,
-    source_published_at: null,
-    source_url: null,
-    source_author: null,
-    created_at: now,
-    updated_at: now,
-    assets: [],
-  };
+function isValidHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function PostFormDrawerContent({
   initialPost,
+  isSaving = false,
+  serverError = null,
   onClose,
   onSave,
 }: Omit<PostFormDrawerProps, "open">) {
-  const [form, setForm] = useState<Post>(() =>
-    initialPost
-      ? JSON.parse(JSON.stringify(initialPost))
-      : createBlankPost()
+  const [title, setTitle] = useState(initialPost?.title ?? "");
+  const [description, setDescription] = useState(
+    initialPost?.description ?? ""
   );
-  const [error, setError] = useState<string | null>(null);
+  const [content, setContent] = useState(initialPost?.content ?? "");
+  const [postType, setPostType] = useState<PostType>(
+    initialPost?.post_type ?? "draft"
+  );
+  const [isExternal, setIsExternal] = useState(
+    initialPost?.is_external ?? false
+  );
+  const [publishedAt, setPublishedAt] = useState<string | null>(
+    initialPost?.published_at ?? null
+  );
+  const [sourcePublishedAt, setSourcePublishedAt] = useState<string | null>(
+    initialPost?.source_published_at ?? null
+  );
+  const [sourceUrl, setSourceUrl] = useState(initialPost?.source_url ?? "");
+  const [sourceAuthor, setSourceAuthor] = useState(
+    initialPost?.source_author ?? ""
+  );
+  const [assets, setAssets] = useState<DraftPostAsset[]>(() =>
+    (initialPost?.assets ?? []).map((asset, idx) => ({
+      localKey: asset.id || `asset-${idx}`,
+      image: {
+        url: asset.url,
+        cloudinary_public_id: asset.cloudinary_public_id ?? null,
+        pendingFile: null,
+      },
+      is_primary: asset.is_primary,
+      description: asset.description ?? "",
+    }))
+  );
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const errorMessage = validationError ?? serverError;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.title.trim()) {
-      setError("Vui lòng nhập tiêu đề bài viết.");
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      setValidationError("Vui lòng nhập tiêu đề bài viết.");
       return;
     }
-    if (form.is_external && !form.source_url?.trim()) {
-      setError("Bài dẫn nguồn ngoài bắt buộc nhập đường dẫn bài gốc.");
+
+    const trimmedSourceUrl = sourceUrl.trim();
+    if (isExternal) {
+      if (!trimmedSourceUrl) {
+        setValidationError(
+          "Bài dẫn nguồn ngoài bắt buộc nhập đường dẫn bài gốc."
+        );
+        return;
+      }
+      if (!isValidHttpUrl(trimmedSourceUrl)) {
+        setValidationError(
+          "Đường dẫn bài gốc phải bắt đầu bằng http:// hoặc https://."
+        );
+        return;
+      }
+    } else if (trimmedSourceUrl && !isValidHttpUrl(trimmedSourceUrl)) {
+      setValidationError(
+        "Đường dẫn bài gốc phải bắt đầu bằng http:// hoặc https://."
+      );
       return;
     }
+
+    const trimmedContent = content.trim();
+    if (!isExternal && postType !== "draft" && !trimmedContent) {
+      setValidationError(
+        "Bài viết tự biên soạn công khai bắt buộc có nội dung chi tiết (hoặc chuyển sang Bản nháp)."
+      );
+      return;
+    }
+
+    const hasIncompleteAsset = assets.some(
+      (asset) => !asset.image.pendingFile && !asset.image.url.trim()
+    );
+    if (hasIncompleteAsset) {
+      setValidationError(
+        "Vui lòng tải ảnh từ máy hoặc nhập URL cho từng mục ảnh (hoặc xóa mục trống)."
+      );
+      return;
+    }
+
+    setValidationError(null);
     onSave({
-      ...form,
-      updated_at: new Date().toISOString(),
+      title: trimmedTitle,
+      description: description.trim() || null,
+      content: trimmedContent || null,
+      post_type: postType,
+      is_external: isExternal,
+      published_at: postType === "draft" ? null : publishedAt,
+      source_published_at: isExternal ? sourcePublishedAt : null,
+      source_url: isExternal ? trimmedSourceUrl || null : null,
+      source_author: isExternal ? sourceAuthor.trim() || null : null,
+      assets: assets.map((asset) => ({
+        url: asset.image.url.trim(),
+        is_primary: asset.is_primary,
+        description: asset.description.trim() || null,
+        cloudinary_public_id: asset.image.cloudinary_public_id,
+        pendingFile: asset.image.pendingFile,
+      })),
     });
   }
 
   return (
     <AdminDrawer
       open
-      onClose={onClose}
+      onClose={isSaving ? () => {} : onClose}
       title={initialPost ? "Chỉnh sửa bài viết" : "Tạo bài viết mới"}
       maxWidthClassName="max-w-3xl"
       footer={
         <>
           <button
             type="button"
+            disabled={isSaving}
             onClick={onClose}
-            className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted"
+            className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted disabled:opacity-60"
           >
             Hủy
           </button>
           <button
             type="submit"
             form="post-editor-form"
-            className="h-9 rounded-md bg-foreground px-4 text-xs font-semibold text-background hover:bg-foreground-secondary"
+            disabled={isSaving}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-4 text-xs font-semibold text-background hover:bg-foreground-secondary disabled:opacity-60"
           >
-            Lưu bài viết
+            {isSaving && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            )}
+            <span>{isSaving ? "Đang lưu..." : "Lưu bài viết"}</span>
           </button>
         </>
       }
     >
       <form id="post-editor-form" onSubmit={handleSubmit} className="space-y-5">
-        {error && (
+        {errorMessage && (
           <div className="rounded-md border border-status-danger/30 bg-status-danger-soft px-3.5 py-2.5 text-xs font-medium text-status-danger">
-            {error}
+            {errorMessage}
           </div>
         )}
 
@@ -111,13 +204,14 @@ function PostFormDrawerContent({
             </label>
             <input
               type="text"
-              value={form.title}
+              value={title}
+              disabled={isSaving}
               onChange={(e) => {
-                setError(null);
-                setForm((prev) => ({ ...prev, title: e.target.value }));
+                setValidationError(null);
+                setTitle(e.target.value);
               }}
               placeholder="Ví dụ: Ghi nhận hơn 85 loài cá rạn tại vịnh Nha Trang"
-              className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm focus:border-foreground focus:outline-none"
+              className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm focus:border-foreground focus:outline-none disabled:opacity-60"
             />
           </div>
 
@@ -126,14 +220,17 @@ function PostFormDrawerContent({
               Phân loại bài viết
             </label>
             <select
-              value={form.post_type}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  post_type: e.target.value as PostType,
-                }))
-              }
-              className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm"
+              value={postType}
+              disabled={isSaving}
+              onChange={(e) => {
+                const nextType = e.target.value as PostType;
+                setValidationError(null);
+                setPostType(nextType);
+                if (nextType === "draft") {
+                  setPublishedAt(null);
+                }
+              }}
+              className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm disabled:opacity-60"
             >
               <option value="draft">Bản nháp</option>
               {PUBLIC_POST_TYPE_OPTIONS.map((opt) => (
@@ -149,13 +246,12 @@ function PostFormDrawerContent({
               <label className="block text-xs font-medium text-foreground">
                 Thời điểm xuất bản
               </label>
-              {form.published_at && (
+              {publishedAt && postType !== "draft" && (
                 <button
                   type="button"
-                  onClick={() =>
-                    setForm((prev) => ({ ...prev, published_at: null }))
-                  }
-                  className="text-[11px] font-medium text-brand-steel hover:underline"
+                  disabled={isSaving}
+                  onClick={() => setPublishedAt(null)}
+                  className="text-[11px] font-medium text-brand-steel hover:underline disabled:opacity-60"
                 >
                   Chưa xuất bản
                 </button>
@@ -163,17 +259,20 @@ function PostFormDrawerContent({
             </div>
             <input
               type="datetime-local"
-              value={toDatetimeLocalValue(form.published_at)}
+              disabled={isSaving || postType === "draft"}
+              value={postType === "draft" ? "" : toDatetimeLocalValue(publishedAt)}
               onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  published_at: e.target.value
-                    ? new Date(e.target.value).toISOString()
-                    : null,
-                }))
+                setPublishedAt(
+                  e.target.value ? new Date(e.target.value).toISOString() : null
+                )
               }
-              className="h-9 w-full rounded-md border border-border-strong bg-background px-3 font-mono text-xs"
+              className="h-9 w-full rounded-md border border-border-strong bg-background px-3 font-mono text-xs disabled:opacity-60"
             />
+            {postType === "draft" && (
+              <p className="text-[11px] text-foreground-muted">
+                Bản nháp chưa xuất bản công khai.
+              </p>
+            )}
           </div>
         </div>
 
@@ -189,12 +288,14 @@ function PostFormDrawerContent({
           <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs font-medium">
             <button
               type="button"
-              onClick={() =>
-                setForm((prev) => ({ ...prev, is_external: false }))
-              }
+              disabled={isSaving}
+              onClick={() => {
+                setValidationError(null);
+                setIsExternal(false);
+              }}
               className={cn(
-                "rounded px-3 py-1 transition-colors",
-                !form.is_external
+                "rounded px-3 py-1 transition-colors disabled:opacity-60",
+                !isExternal
                   ? "bg-foreground font-semibold text-background"
                   : "text-foreground-muted"
               )}
@@ -203,12 +304,14 @@ function PostFormDrawerContent({
             </button>
             <button
               type="button"
-              onClick={() =>
-                setForm((prev) => ({ ...prev, is_external: true }))
-              }
+              disabled={isSaving}
+              onClick={() => {
+                setValidationError(null);
+                setIsExternal(true);
+              }}
               className={cn(
-                "rounded px-3 py-1 transition-colors",
-                form.is_external
+                "rounded px-3 py-1 transition-colors disabled:opacity-60",
+                isExternal
                   ? "bg-foreground font-semibold text-background"
                   : "text-foreground-muted"
               )}
@@ -224,15 +327,14 @@ function PostFormDrawerContent({
           </label>
           <textarea
             rows={2}
-            value={form.description ?? ""}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, description: e.target.value }))
-            }
-            className="w-full rounded-md border border-border-strong bg-background px-3 py-2 text-sm focus:border-foreground focus:outline-none"
+            value={description}
+            disabled={isSaving}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full rounded-md border border-border-strong bg-background px-3 py-2 text-sm focus:border-foreground focus:outline-none disabled:opacity-60"
           />
         </div>
 
-        {form.is_external ? (
+        {isExternal ? (
           <div className="grid grid-cols-1 gap-4 rounded-md border border-border bg-surface p-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <label className="block text-xs font-medium text-foreground">
@@ -240,12 +342,14 @@ function PostFormDrawerContent({
               </label>
               <input
                 type="url"
-                value={form.source_url ?? ""}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, source_url: e.target.value }))
-                }
+                value={sourceUrl}
+                disabled={isSaving}
+                onChange={(e) => {
+                  setValidationError(null);
+                  setSourceUrl(e.target.value);
+                }}
                 placeholder="https://..."
-                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 font-mono text-xs"
+                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 font-mono text-xs disabled:opacity-60"
               />
             </div>
             <div className="space-y-1.5">
@@ -254,14 +358,10 @@ function PostFormDrawerContent({
               </label>
               <input
                 type="text"
-                value={form.source_author ?? ""}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    source_author: e.target.value,
-                  }))
-                }
-                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-xs"
+                value={sourceAuthor}
+                disabled={isSaving}
+                onChange={(e) => setSourceAuthor(e.target.value)}
+                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-xs disabled:opacity-60"
               />
             </div>
             <div className="space-y-1.5">
@@ -270,32 +370,37 @@ function PostFormDrawerContent({
               </label>
               <input
                 type="datetime-local"
-                value={toDatetimeLocalValue(form.source_published_at)}
+                disabled={isSaving}
+                value={toDatetimeLocalValue(sourcePublishedAt)}
                 onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    source_published_at: e.target.value
+                  setSourcePublishedAt(
+                    e.target.value
                       ? new Date(e.target.value).toISOString()
-                      : null,
-                  }))
+                      : null
+                  )
                 }
-                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 font-mono text-xs"
+                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 font-mono text-xs disabled:opacity-60"
               />
             </div>
           </div>
         ) : (
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-foreground">
-              Nội dung chi tiết
+              Nội dung chi tiết{" "}
+              {postType !== "draft" && (
+                <span className="text-brand-coral">*</span>
+              )}
             </label>
             <textarea
               rows={6}
-              value={form.content ?? ""}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, content: e.target.value }))
-              }
+              value={content}
+              disabled={isSaving}
+              onChange={(e) => {
+                setValidationError(null);
+                setContent(e.target.value);
+              }}
               placeholder="Các đoạn nội dung cách nhau bằng dòng trống..."
-              className="w-full rounded-md border border-border-strong bg-background px-3 py-2 text-sm leading-relaxed focus:border-foreground focus:outline-none"
+              className="w-full rounded-md border border-border-strong bg-background px-3 py-2 text-sm leading-relaxed focus:border-foreground focus:outline-none disabled:opacity-60"
             />
           </div>
         )}
@@ -303,145 +408,135 @@ function PostFormDrawerContent({
         <div className="space-y-3 border-t border-border pt-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ImageIcon className="h-4 w-4 text-foreground-muted" aria-hidden="true" />
+              <ImageIcon
+                className="h-4 w-4 text-foreground-muted"
+                aria-hidden="true"
+              />
               <span className="text-sm font-semibold text-foreground">
-                Hình ảnh đính kèm
+                Hình ảnh đính kèm ({assets.length})
               </span>
             </div>
             <button
               type="button"
-              onClick={() =>
-                setForm((prev) => ({
+              disabled={isSaving}
+              onClick={() => {
+                setValidationError(null);
+                setAssets((prev) => [
                   ...prev,
-                  assets: [
-                    ...prev.assets,
-                    {
-                      id: `asset-${Date.now()}`,
-                      post_id: prev.id,
+                  {
+                    localKey: `asset-${Date.now()}-${prev.length}`,
+                    image: {
                       url: "",
-                      is_primary: prev.assets.length === 0,
-                      description: "",
-                      cloudinary_public_id: "",
-                      created_at: new Date().toISOString(),
-                      updated_at: new Date().toISOString(),
+                      cloudinary_public_id: null,
+                      pendingFile: null,
                     },
-                  ],
-                }))
-              }
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted"
+                    is_primary: prev.length === 0,
+                    description: "",
+                  },
+                ]);
+              }}
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-surface-muted disabled:opacity-60"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Thêm ảnh</span>
             </button>
           </div>
 
-          {form.assets.length === 0 ? (
+          {assets.length === 0 ? (
             <p className="rounded-md border border-dashed border-border p-4 text-center text-xs text-foreground-muted">
-              Chưa có hình ảnh đính kèm.
+              Chưa có hình ảnh đính kèm. Nhấn &ldquo;Thêm ảnh&rdquo; để tải ảnh lên Cloudinary (svbvn_web/posts) hoặc dán URL.
             </p>
           ) : (
-            <div className="space-y-2.5">
-              {form.assets.map((asset, idx) => (
+            <div className="space-y-3">
+              {assets.map((asset, idx) => (
                 <div
-                  key={asset.id}
+                  key={asset.localKey}
                   className={cn(
-                    "flex flex-col gap-3 rounded-md border p-3 sm:flex-row",
+                    "space-y-3 rounded-lg border p-3",
                     asset.is_primary
-                      ? "border-foreground bg-surface"
+                      ? "border-foreground bg-surface/80"
                       : "border-border bg-background"
                   )}
                 >
-                  <div className="h-20 w-28 shrink-0 overflow-hidden rounded border border-border bg-surface-muted">
-                    {asset.url ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={getOptimizedCloudinaryUrl(asset.url, "card")}
-                        alt={asset.description || "Ảnh bài viết"}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : null}
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <input
-                        type="text"
-                        value={asset.url}
-                        placeholder="URL ảnh"
-                        onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            assets: prev.assets.map((a, i) =>
-                              i === idx ? { ...a, url: e.target.value } : a
-                            ),
-                          }))
-                        }
-                        className="h-8 rounded border border-border-strong bg-background px-2.5 font-mono text-[11px]"
-                      />
-                      <input
-                        type="text"
-                        value={asset.cloudinary_public_id ?? ""}
-                        placeholder="Mã ảnh Cloudinary (tùy chọn)"
-                        onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            assets: prev.assets.map((a, i) =>
-                              i === idx
-                                ? { ...a, cloudinary_public_id: e.target.value }
-                                : a
-                            ),
-                          }))
-                        }
-                        className="h-8 rounded border border-border-strong bg-background px-2.5 font-mono text-[11px]"
-                      />
-                    </div>
+                  <AdminImageUploadField
+                    id={`post-asset-${asset.localKey}`}
+                    label={`Ảnh #${idx + 1}${asset.is_primary ? " (Ảnh bìa)" : ""}`}
+                    previewShape="logo"
+                    folderHint="svbvn_web/posts"
+                    value={asset.image}
+                    disabled={isSaving}
+                    onChange={(nextImage) => {
+                      setValidationError(null);
+                      setAssets((prev) =>
+                        prev.map((a, i) =>
+                          i === idx ? { ...a, image: nextImage } : a
+                        )
+                      );
+                    }}
+                  />
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                     <input
                       type="text"
-                      value={asset.description ?? ""}
+                      value={asset.description}
+                      disabled={isSaving}
                       placeholder="Chú thích ảnh..."
                       onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          assets: prev.assets.map((a, i) =>
+                        setAssets((prev) =>
+                          prev.map((a, i) =>
                             i === idx
                               ? { ...a, description: e.target.value }
                               : a
-                          ),
-                        }))
+                          )
+                        )
                       }
-                      className="h-8 w-full rounded border border-border-strong bg-background px-2.5 text-xs"
+                      className="h-8 flex-1 rounded border border-border-strong bg-background px-2.5 text-xs disabled:opacity-60"
                     />
                     <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
+                        disabled={isSaving}
                         onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            assets: prev.assets.map((a, i) => ({
+                          setAssets((prev) =>
+                            prev.map((a, i) => ({
                               ...a,
                               is_primary: i === idx,
-                            })),
-                          }))
+                            }))
+                          )
                         }
                         className={cn(
-                          "inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium",
+                          "inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium disabled:opacity-60",
                           asset.is_primary
                             ? "bg-foreground text-background"
-                            : "border border-border bg-background text-foreground-muted"
+                            : "border border-border bg-background text-foreground-muted hover:text-foreground"
                         )}
                       >
                         <Star className="h-3 w-3" aria-hidden="true" />
-                        <span>{asset.is_primary ? "Ảnh bìa" : "Đặt làm bìa"}</span>
+                        <span>
+                          {asset.is_primary ? "Ảnh bìa" : "Đặt làm bìa"}
+                        </span>
                       </button>
                       <button
                         type="button"
+                        disabled={isSaving}
                         onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            assets: prev.assets.filter((_, i) => i !== idx),
-                          }))
+                          setAssets((prev) => {
+                            const remaining = prev.filter((_, i) => i !== idx);
+                            if (
+                              asset.is_primary &&
+                              remaining.length > 0 &&
+                              !remaining.some((a) => a.is_primary)
+                            ) {
+                              remaining[0] = {
+                                ...remaining[0],
+                                is_primary: true,
+                              };
+                            }
+                            return remaining;
+                          })
                         }
                         aria-label="Xóa ảnh"
-                        className="text-xs font-medium text-status-danger hover:underline"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded border border-border text-status-danger hover:bg-status-danger-soft disabled:opacity-60"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -460,6 +555,8 @@ function PostFormDrawerContent({
 export default function PostFormDrawer({
   open,
   initialPost,
+  isSaving = false,
+  serverError = null,
   onClose,
   onSave,
 }: PostFormDrawerProps) {
@@ -468,6 +565,8 @@ export default function PostFormDrawer({
     <PostFormDrawerContent
       key={initialPost?.id ?? "new"}
       initialPost={initialPost}
+      isSaving={isSaving}
+      serverError={serverError}
       onClose={onClose}
       onSave={onSave}
     />

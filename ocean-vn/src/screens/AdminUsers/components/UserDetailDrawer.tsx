@@ -2,65 +2,245 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Loader2, ShieldCheck } from "lucide-react";
 import { formatDateTimeVi } from "@/src/lib/format";
+import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
 import {
   AccountStatusBadge,
   RoleBadge,
 } from "@/src/screens/Admin/components/AdminStatusBadge";
 import type { AccountStatus, AdminUser, UserRole, UserSex } from "@/src/types";
+import {
+  ADMIN_USERS_QUERY_KEYS,
+  fetchAdminUserDetail,
+  updateAdminUserProfile,
+  updateAdminUserRole,
+  updateAdminUserStatus,
+} from "../service";
 
 interface UserDetailDrawerProps {
   open: boolean;
-  user: AdminUser | null;
+  initialUser: AdminUser | null;
+  currentUserId: string | null;
+  isSuperadmin: boolean;
+  canReadDetail: boolean;
+  canUpdateProfile: boolean;
+  canUpdateStatus: boolean;
   onClose: () => void;
-  onSaveProfile: (userId: string, patch: Partial<AdminUser>) => void;
-  onChangeStatus: (userId: string, status: AccountStatus) => void;
-  onChangeRole: (userId: string, role: UserRole) => void;
+  onUpdated: (next: AdminUser) => void;
+}
+
+function UserProfileFields({
+  user,
+  canEdit,
+  isSaving,
+  onSave,
+}: {
+  user: AdminUser;
+  canEdit: boolean;
+  isSaving: boolean;
+  onSave: (payload: {
+    name?: string;
+    phone?: string | null;
+    address?: string | null;
+    sex?: UserSex | null;
+  }) => void;
+}) {
+  const [name, setName] = useState(user.name);
+  const [phone, setPhone] = useState(user.phone ?? "");
+  const [address, setAddress] = useState(user.address ?? "");
+  const [sex, setSex] = useState<UserSex | "">(user.sex ?? "");
+
+  return (
+    <form
+      id="admin-user-profile-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!canEdit || isSaving) return;
+        const trimmedName = name.trim();
+        if (!trimmedName) {
+          toast.error("Họ và tên không được để trống.");
+          return;
+        }
+        onSave({
+          name: trimmedName,
+          phone: phone.trim() || null,
+          address: address.trim() || null,
+          sex: sex || null,
+        });
+      }}
+      className="space-y-3"
+    >
+      <h3 className="text-sm font-semibold text-foreground">Thông tin cá nhân</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <label className="block text-xs font-medium text-foreground-muted">
+            Họ và tên
+          </label>
+          <input
+            type="text"
+            disabled={!canEdit || isSaving}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm disabled:opacity-60"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="block text-xs font-medium text-foreground-muted">
+            Số điện thoại
+          </label>
+          <input
+            type="text"
+            disabled={!canEdit || isSaving}
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className="h-9 w-full rounded-md border border-border-strong bg-background px-3 font-mono text-sm disabled:opacity-60"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="block text-xs font-medium text-foreground-muted">
+            Giới tính
+          </label>
+          <select
+            disabled={!canEdit || isSaving}
+            value={sex}
+            onChange={(e) => setSex(e.target.value as UserSex | "")}
+            className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm disabled:opacity-60"
+          >
+            <option value="">Chưa xác định</option>
+            <option value="male">Nam</option>
+            <option value="female">Nữ</option>
+            <option value="other">Khác</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="block text-xs font-medium text-foreground-muted">
+            Địa chỉ
+          </label>
+          <input
+            type="text"
+            disabled={!canEdit || isSaving}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm disabled:opacity-60"
+          />
+        </div>
+      </div>
+    </form>
+  );
 }
 
 function UserDetailDrawerContent({
-  user,
+  initialUser,
+  currentUserId,
+  isSuperadmin,
+  canReadDetail,
+  canUpdateProfile,
+  canUpdateStatus,
   onClose,
-  onSaveProfile,
-  onChangeStatus,
-  onChangeRole,
-}: Omit<UserDetailDrawerProps, "open"> & { user: AdminUser }) {
-  const [name, setName] = useState(() => user.name);
-  const [phone, setPhone] = useState(() => user.phone ?? "");
-  const [address, setAddress] = useState(() => user.address ?? "");
-  const [sex, setSex] = useState<UserSex | "">(() => user.sex ?? "");
+  onUpdated,
+}: Omit<UserDetailDrawerProps, "open"> & { initialUser: AdminUser }) {
+  const queryClient = useQueryClient();
+
+  const detailQuery = useQuery({
+    queryKey: ADMIN_USERS_QUERY_KEYS.detail(initialUser.id),
+    queryFn: () => fetchAdminUserDetail(initialUser.id),
+    enabled: canReadDetail,
+    initialData: initialUser,
+  });
+
+  const user = detailQuery.data ?? initialUser;
+  const isSelf = currentUserId !== null && user.id === currentUserId;
+  const blockedBySuperadminGuard =
+    user.role === "superadmin" && !isSuperadmin;
+  const canEditProfile = canUpdateProfile && !blockedBySuperadminGuard;
+  const canEditStatus = canUpdateStatus && !isSelf && !blockedBySuperadminGuard;
+  const canEditRole = isSuperadmin && !isSelf;
+
+  async function syncCaches(updatedUser: AdminUser) {
+    queryClient.setQueryData(
+      ADMIN_USERS_QUERY_KEYS.detail(updatedUser.id),
+      updatedUser
+    );
+    await queryClient.invalidateQueries({ queryKey: ADMIN_USERS_QUERY_KEYS.all });
+    onUpdated(updatedUser);
+  }
+
+  const profileMutation = useMutation({
+    mutationFn: (payload: {
+      name?: string;
+      phone?: string | null;
+      address?: string | null;
+      sex?: UserSex | null;
+    }) => updateAdminUserProfile(user.id, payload),
+    onSuccess: async (res) => {
+      await syncCaches(res.user);
+      toast.success("Đã cập nhật thông tin người dùng.");
+    },
+    onError: (err) => toast.error(formatAdminErrorMessage(err)),
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: (status: AccountStatus) => updateAdminUserStatus(user.id, status),
+    onSuccess: async (res, status) => {
+      await syncCaches(res.user);
+      toast.success(
+        status === "blocked"
+          ? "Đã khóa tài khoản và thu hồi các phiên đăng nhập."
+          : "Đã kích hoạt tài khoản."
+      );
+    },
+    onError: (err) => toast.error(formatAdminErrorMessage(err)),
+  });
+
+  const roleMutation = useMutation({
+    mutationFn: (role: UserRole) => updateAdminUserRole(user.id, role),
+    onSuccess: async (res, nextRole) => {
+      await syncCaches(res.user);
+      toast.success(`Đã chuyển vai trò tài khoản sang ${nextRole}.`);
+    },
+    onError: (err) => toast.error(formatAdminErrorMessage(err)),
+  });
+
+  const isBusy =
+    profileMutation.isPending ||
+    statusMutation.isPending ||
+    roleMutation.isPending;
 
   return (
     <AdminDrawer
       open
-      onClose={onClose}
+      onClose={isBusy ? () => {} : onClose}
       title={user.name}
       subtitle={user.email ?? user.id}
       footer={
         <>
           <button
             type="button"
+            disabled={isBusy}
             onClick={onClose}
-            className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted"
+            className="h-9 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground-secondary hover:bg-surface-muted disabled:opacity-60"
           >
             Đóng
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              onSaveProfile(user.id, {
-                name: name.trim() || user.name,
-                phone: phone.trim() || null,
-                address: address.trim() || null,
-                sex: sex || null,
-              })
-            }
-            className="h-9 rounded-md bg-foreground px-4 text-xs font-semibold text-background hover:bg-foreground-secondary"
-          >
-            Lưu thông tin
-          </button>
+          {canEditProfile && (
+            <button
+              type="submit"
+              form="admin-user-profile-form"
+              disabled={isBusy}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-4 text-xs font-semibold text-background hover:bg-foreground-secondary disabled:opacity-60"
+            >
+              {profileMutation.isPending && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              )}
+              <span>
+                {profileMutation.isPending ? "Đang lưu..." : "Lưu thông tin"}
+              </span>
+            </button>
+          )}
         </>
       }
     >
@@ -78,61 +258,13 @@ function UserDetailDrawerContent({
           </p>
         </div>
 
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-foreground">
-            Thông tin cá nhân
-          </h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label className="block text-xs font-medium text-foreground-muted">
-                Họ và tên
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-medium text-foreground-muted">
-                Số điện thoại
-              </label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 font-mono text-sm"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-medium text-foreground-muted">
-                Giới tính
-              </label>
-              <select
-                value={sex}
-                onChange={(e) => setSex(e.target.value as UserSex | "")}
-                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm"
-              >
-                <option value="">Chưa xác định</option>
-                <option value="male">Nam</option>
-                <option value="female">Nữ</option>
-                <option value="other">Khác</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-medium text-foreground-muted">
-                Địa chỉ
-              </label>
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="h-9 w-full rounded-md border border-border-strong bg-background px-3 text-sm"
-              />
-            </div>
-          </div>
-        </section>
+        <UserProfileFields
+          key={`${user.id}:${user.updated_at}`}
+          user={user}
+          canEdit={canEditProfile}
+          isSaving={profileMutation.isPending}
+          onSave={(payload) => profileMutation.mutate(payload)}
+        />
 
         <section className="space-y-3 border-t border-border pt-5">
           <h3 className="text-sm font-semibold text-foreground">
@@ -141,15 +273,17 @@ function UserDetailDrawerContent({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => onChangeStatus(user.id, "active")}
-              className="h-9 rounded-md border border-status-safe/30 bg-status-safe-soft px-3.5 text-xs font-medium text-status-safe hover:bg-status-safe hover:text-white"
+              disabled={!canEditStatus || isBusy}
+              onClick={() => statusMutation.mutate("active")}
+              className="h-9 rounded-md border border-status-safe/30 bg-status-safe-soft px-3.5 text-xs font-medium text-status-safe hover:bg-status-safe hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               Kích hoạt / Mở khóa
             </button>
             <button
               type="button"
-              onClick={() => onChangeStatus(user.id, "blocked")}
-              className="h-9 rounded-md border border-status-danger/30 bg-status-danger-soft px-3.5 text-xs font-medium text-status-danger hover:bg-brand-coral hover:text-white"
+              disabled={!canEditStatus || isBusy}
+              onClick={() => statusMutation.mutate("blocked")}
+              className="h-9 rounded-md border border-status-danger/30 bg-status-danger-soft px-3.5 text-xs font-medium text-status-danger hover:bg-brand-coral hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               Khóa tài khoản
             </button>
@@ -173,11 +307,12 @@ function UserDetailDrawerContent({
               <button
                 key={roleOption}
                 type="button"
-                onClick={() => onChangeRole(user.id, roleOption)}
+                disabled={!canEditRole || isBusy}
+                onClick={() => roleMutation.mutate(roleOption)}
                 className={
                   user.role === roleOption
-                    ? "h-9 rounded-md border border-foreground bg-foreground text-xs font-semibold text-background"
-                    : "h-9 rounded-md border border-border bg-background text-xs font-medium text-foreground-secondary hover:bg-surface-muted"
+                    ? "h-9 rounded-md border border-foreground bg-foreground text-xs font-semibold text-background disabled:opacity-60"
+                    : "h-9 rounded-md border border-border bg-background text-xs font-medium text-foreground-secondary hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                 }
               >
                 {roleOption}
@@ -191,13 +326,15 @@ function UserDetailDrawerContent({
             <h3 className="text-sm font-semibold text-foreground">
               Nhóm quyền & Quyền bổ sung
             </h3>
-            <Link
-              href="/admin/permissions/assign"
-              className="inline-flex items-center gap-1 text-xs font-medium text-brand-steel hover:text-foreground hover:underline"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Điều chỉnh quyền</span>
-            </Link>
+            {isSuperadmin && (
+              <Link
+                href="/admin/permissions/assign"
+                className="inline-flex items-center gap-1 text-xs font-medium text-brand-steel hover:text-foreground hover:underline"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Điều chỉnh quyền</span>
+              </Link>
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {!user.permission_group_name &&
@@ -231,21 +368,15 @@ function UserDetailDrawerContent({
 
 export default function UserDetailDrawer({
   open,
-  user,
-  onClose,
-  onSaveProfile,
-  onChangeStatus,
-  onChangeRole,
+  initialUser,
+  ...rest
 }: UserDetailDrawerProps) {
-  if (!open || !user) return null;
+  if (!open || !initialUser) return null;
   return (
     <UserDetailDrawerContent
-      key={user.id}
-      user={user}
-      onClose={onClose}
-      onSaveProfile={onSaveProfile}
-      onChangeStatus={onChangeStatus}
-      onChangeRole={onChangeRole}
+      key={initialUser.id}
+      initialUser={initialUser}
+      {...rest}
     />
   );
 }

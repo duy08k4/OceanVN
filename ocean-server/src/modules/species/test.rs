@@ -18,12 +18,15 @@ mod tests {
                 dto::{
                     CommonNameInput, CoordinateInput, ReferenceInput, SpeciesBulkCreateRequest,
                     SpeciesBulkDeleteRequest, SpeciesBulkUpdateItem, SpeciesBulkUpdateRequest,
-                    SpeciesCreateInput, SpeciesUpdateInput, ThumbnailInput,
+                    SpeciesCreateInput, SpeciesUpdateInput, ThreatenedLevelUpsertRequest,
+                    ThumbnailInput,
                 },
                 service::{
-                    bulk_create_species, bulk_delete_species, bulk_update_species, create_species,
-                    delete_species, get_species_detail, update_species, validate_common_names,
-                    validate_coordinates, validate_create_input, validate_references,
+                    ThumbnailRow, bulk_create_species, bulk_delete_species, bulk_update_species,
+                    collect_removed_thumbnail_public_ids, create_species, create_threatened_level,
+                    delete_species, delete_threatened_level, get_species_detail, update_species,
+                    update_threatened_level, validate_common_names, validate_coordinates,
+                    validate_create_input, validate_references, validate_threatened_level_input,
                     validate_thumbnails,
                 },
             },
@@ -165,6 +168,18 @@ mod tests {
             (Method::POST, "/admin/species/bulk".to_string()),
             (Method::PUT, "/admin/species/bulk".to_string()),
             (Method::DELETE, "/admin/species/bulk".to_string()),
+            (
+                Method::POST,
+                "/admin/species/threatened-levels".to_string(),
+            ),
+            (
+                Method::PUT,
+                format!("/admin/species/threatened-levels/{sample_id}"),
+            ),
+            (
+                Method::DELETE,
+                format!("/admin/species/threatened-levels/{sample_id}"),
+            ),
             (Method::PUT, format!("/admin/species/{sample_id}")),
             (Method::DELETE, format!("/admin/species/{sample_id}")),
         ];
@@ -362,6 +377,146 @@ mod tests {
             .unwrap_err()
             .0,
             StatusCode::BAD_REQUEST
+        );
+    }
+
+    #[test]
+    fn collects_removed_cloudinary_public_ids_on_thumbnail_diff() {
+        let make_thumb = |pid: Option<&str>| ThumbnailRow {
+            id: "id".into(),
+            species_id: "sp".into(),
+            description: None,
+            thumbnail: Some("https://res.cloudinary.com/demo/image/upload/x.jpg".into()),
+            is_primary: false,
+            cloudinary_public_id: pid.map(str::to_string),
+        };
+
+        let before = vec![
+            make_thumb(Some("svbvn_web/species/keep")),
+            make_thumb(Some("svbvn_web/species/old-1")),
+            make_thumb(Some("svbvn_web/species/old-1")),
+            make_thumb(Some("   ")),
+            make_thumb(None),
+        ];
+        let after = vec![
+            make_thumb(Some("svbvn_web/species/keep")),
+            make_thumb(Some("svbvn_web/species/new-2")),
+        ];
+
+        assert_eq!(
+            collect_removed_thumbnail_public_ids(&before, &after),
+            vec!["svbvn_web/species/old-1"]
+        );
+    }
+
+    #[tokio::test]
+    async fn threatened_level_validation_and_empty_ids_work_before_db() {
+        let valid = validate_threatened_level_input(ThreatenedLevelUpsertRequest {
+            level: 4,
+            hex_color: " #f9e814 ".into(),
+            threatened_code: " vu ".into(),
+            label: "  Sắp nguy cấp  ".into(),
+        })
+        .unwrap();
+        assert_eq!(valid.level, 4);
+        assert_eq!(valid.hex_color, "#F9E814");
+        assert_eq!(valid.threatened_code, "VU");
+        assert_eq!(valid.label, "Sắp nguy cấp");
+
+        let expanded = validate_threatened_level_input(ThreatenedLevelUpsertRequest {
+            level: 0,
+            hex_color: "#fff".into(),
+            threatened_code: "ne".into(),
+            label: "Chưa đánh giá".into(),
+        })
+        .unwrap();
+        assert_eq!(expanded.hex_color, "#FFFFFF");
+
+        assert_eq!(
+            validate_threatened_level_input(ThreatenedLevelUpsertRequest {
+                level: -1,
+                hex_color: "#FFFFFF".into(),
+                threatened_code: "NE".into(),
+                label: "Test".into(),
+            })
+            .err()
+            .unwrap()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(
+            validate_threatened_level_input(ThreatenedLevelUpsertRequest {
+                level: 1,
+                hex_color: "FFFFFF".into(),
+                threatened_code: "DD".into(),
+                label: "Test".into(),
+            })
+            .err()
+            .unwrap()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(
+            validate_threatened_level_input(ThreatenedLevelUpsertRequest {
+                level: 1,
+                hex_color: "#FFFFFF".into(),
+                threatened_code: "TOO_LONG".into(),
+                label: "Test".into(),
+            })
+            .err()
+            .unwrap()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        let state = lazy_state();
+        assert_eq!(
+            create_threatened_level(
+                State(state.clone()),
+                AuditContext::default(),
+                Json(ThreatenedLevelUpsertRequest {
+                    level: 1,
+                    hex_color: "bad-hex".into(),
+                    threatened_code: "DD".into(),
+                    label: "Label".into(),
+                }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(
+            update_threatened_level(
+                State(state.clone()),
+                AuditContext::default(),
+                Path("   ".into()),
+                Json(ThreatenedLevelUpsertRequest {
+                    level: 1,
+                    hex_color: "#D1D1C6".into(),
+                    threatened_code: "DD".into(),
+                    label: "Thiếu dữ liệu".into(),
+                }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::NOT_FOUND
+        );
+
+        assert_eq!(
+            delete_threatened_level(
+                State(state),
+                AuditContext::default(),
+                Path("   ".into()),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::NOT_FOUND
         );
     }
 }
