@@ -35,6 +35,10 @@ const nextConfig: NextConfig = {
         source: "/api/public/revalidate",
         headers: NO_STORE_HEADERS,
       },
+      {
+        source: "/api/internal/:path*",
+        headers: NO_STORE_HEADERS,
+      },
     ];
   },
 };

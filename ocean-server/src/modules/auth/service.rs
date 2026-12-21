@@ -31,7 +31,7 @@ use crate::{
             middleware::{AuthUser, resolve_effective_permissions},
         },
     },
-    utils::password_validation::validate_password,
+    utils::{mail, password_validation::validate_password},
 };
 
 const MAX_FAILED_LOGIN_ATTEMPTS: i32 = 5;
@@ -514,9 +514,9 @@ async fn verify_and_consume_otp_in_tx(
 }
 
 /// Dispatches an OTP verification code.
-/// Logs to stderr only in debug builds or when `AUTH_LOG_VERIFICATION_CODE=true`
-/// until an external mail provider (Resend/SMTP) is connected.
-fn deliver_verification_code(recipient: &str, purpose: AuthTokenPurpose, otp: &str) {
+/// Logs to stderr in debug builds or when `AUTH_LOG_VERIFICATION_CODE=true`,
+/// and sends the email via `MAIL_RELAY_URL` (`ocean-vn` WorkerMailer relay) when configured.
+async fn deliver_verification_code(recipient: &str, purpose: AuthTokenPurpose, otp: &str) {
     let should_log = cfg!(debug_assertions)
         || std::env::var("AUTH_LOG_VERIFICATION_CODE")
             .is_ok_and(|v| v.eq_ignore_ascii_case("true"));
@@ -527,6 +527,30 @@ fn deliver_verification_code(recipient: &str, purpose: AuthTokenPurpose, otp: &s
             recipient,
             otp
         );
+    }
+
+    match mail::MailRelayConfig::from_env() {
+        Ok(Some(config)) => {
+            if let Err(err) = mail::send_verification_otp(&config, recipient, purpose, otp).await {
+                eprintln!(
+                    "[MAIL ERROR] Failed to deliver {} OTP to {}: {}",
+                    purpose_str(purpose),
+                    recipient,
+                    err
+                );
+            }
+        }
+        Ok(None) => {
+            if !should_log {
+                eprintln!(
+                    "[MAIL WARN] Mail relay is not configured (set MAIL_RELAY_URL and MAIL_RELAY_SECRET) for {} OTP delivery",
+                    purpose_str(purpose)
+                );
+            }
+        }
+        Err(err) => {
+            eprintln!("[MAIL CONFIG ERROR] {err}");
+        }
     }
 }
 
@@ -1144,7 +1168,7 @@ pub async fn admin_register(
         internal_server_error()
     })?;
 
-    deliver_verification_code(&email, AuthTokenPurpose::EmailVerification, &otp);
+    deliver_verification_code(&email, AuthTokenPurpose::EmailVerification, &otp).await;
 
     Ok((
         StatusCode::CREATED,
@@ -1360,7 +1384,7 @@ pub async fn resend_verification(
         internal_server_error()
     })?;
 
-    deliver_verification_code(&recipient, AuthTokenPurpose::EmailVerification, &otp);
+    deliver_verification_code(&recipient, AuthTokenPurpose::EmailVerification, &otp).await;
 
     Ok(generic_ok())
 }
@@ -1437,7 +1461,7 @@ pub async fn forgot_password(
         internal_server_error()
     })?;
 
-    deliver_verification_code(&recipient, AuthTokenPurpose::PasswordReset, &otp);
+    deliver_verification_code(&recipient, AuthTokenPurpose::PasswordReset, &otp).await;
 
     Ok(generic_ok())
 }
