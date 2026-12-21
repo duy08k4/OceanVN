@@ -8,6 +8,7 @@ import type {
   ActivityTimeRange,
   ActivityTypeFilter,
   Post,
+  PostListItem,
 } from "@/src/types";
 
 export interface PublicPostListParams {
@@ -20,7 +21,7 @@ export interface PublicPostListParams {
 }
 
 export interface PaginatedPublicPostsResponse {
-  items: Post[];
+  items: PostListItem[];
   total: number;
   page: number;
   limit: number;

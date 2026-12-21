@@ -3,7 +3,7 @@ import { getPostTypeMeta, getPrimaryAsset } from "@/src/screens/Activities/postH
 import { fetchPublicPosts } from "@/src/screens/Activities/service";
 import { fetchPublicDocuments } from "@/src/screens/Document/service";
 import { fetchPublicSpeciesSummary } from "@/src/screens/Species/service";
-import type { EditorialItem, Post } from "@/src/types";
+import type { EditorialItem, Post, PostListItem } from "@/src/types";
 
 export interface HomeSummaryStatsData {
   speciesTotal: number;
@@ -32,18 +32,22 @@ export async function fetchHomeSummaryStats(): Promise<HomeSummaryStatsData> {
   };
 }
 
-export async function fetchHomeEditorialPosts(): Promise<Post[]> {
+export async function fetchHomeEditorialPosts(): Promise<PostListItem[]> {
   const res = await fetchPublicPosts({ page: 1, limit: 8, sort: "desc" });
   return res.items;
 }
 
 export function mapPostToEditorialItem(
-  post: Post,
+  post: Post | PostListItem,
   kind: "news" | "article"
 ): EditorialItem {
   const cover = getPrimaryAsset(post);
   const typeMeta = getPostTypeMeta(post.post_type);
-  const rawSummary = post.description?.trim() || post.content?.trim() || "";
+  const rawSummary =
+    post.description?.trim() ||
+    ("content_excerpt" in post ? post.content_excerpt?.trim() : undefined) ||
+    ("content" in post ? post.content?.trim() : undefined) ||
+    "";
   const summary =
     rawSummary.length > 220
       ? `${rawSummary.slice(0, 217).trimEnd()}...`

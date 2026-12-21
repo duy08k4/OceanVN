@@ -13,7 +13,7 @@ import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
 import { AuditActionBadge } from "@/src/screens/Admin/components/AdminStatusBadge";
 import { fetchCurrentSession } from "@/src/screens/AdminLogin/service";
-import type { AuditLogEntry } from "@/src/types";
+import type { AuditLogListItem } from "@/src/types";
 import AuditDetailDrawer from "./components/AuditDetailDrawer";
 import {
   ADMIN_AUDIT_QUERY_KEYS,
@@ -44,7 +44,7 @@ export default function AdminAuditLogsPage() {
   const [toDate, setToDate] = useState("");
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
   const [page, setPage] = useState(1);
-  const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(
+  const [selectedEntry, setSelectedEntry] = useState<AuditLogListItem | null>(
     null
   );
 

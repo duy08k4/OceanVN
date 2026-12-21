@@ -1,16 +1,19 @@
 "use client";
 
 import React, { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Image as ImageIcon,
   Loader2,
   MapPin,
   Plus,
+  RefreshCw,
   Star,
   Trash2,
 } from "lucide-react";
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
+import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
 import AdminImageUploadField, {
   type AdminImageFieldValue,
@@ -18,14 +21,19 @@ import AdminImageUploadField, {
 import ScientificName from "@/src/screens/Species/components/ScientificName";
 import type {
   Species,
+  SpeciesListItem,
   ThreatenedSpeciesLevel,
   ThreatenedSymbol,
 } from "@/src/types";
-import type { SpeciesFormSubmitPayload } from "../service";
+import {
+  ADMIN_SPECIES_QUERY_KEYS,
+  type SpeciesFormSubmitPayload,
+  fetchSpeciesDetail,
+} from "../service";
 
 interface SpeciesFormDrawerProps {
   open: boolean;
-  initialSpecies: Species | null;
+  initialSpecies: SpeciesListItem | Species | null;
   threatenedLevels?: ThreatenedSpeciesLevel[];
   isSaving?: boolean;
   serverError?: string | null;
@@ -61,7 +69,9 @@ function SpeciesFormDrawerContent({
   serverError = null,
   onClose,
   onSave,
-}: Omit<SpeciesFormDrawerProps, "open">) {
+}: Omit<SpeciesFormDrawerProps, "open" | "initialSpecies"> & {
+  initialSpecies: Species | null;
+}) {
   const activeLevels =
     threatenedLevels.length > 0 ? threatenedLevels : THREATENED_SPECIES_LEVELS;
   const [tab, setTab] = useState<FormTab>("taxonomy");
@@ -914,6 +924,76 @@ function SpeciesFormDrawerContent({
   );
 }
 
+function SpeciesFormDrawerDetailLoader({
+  speciesSummary,
+  threatenedLevels,
+  isSaving = false,
+  serverError = null,
+  onClose,
+  onSave,
+}: Omit<SpeciesFormDrawerProps, "open" | "initialSpecies"> & {
+  speciesSummary: SpeciesListItem | Species;
+}) {
+  const detailQuery = useQuery({
+    queryKey: ADMIN_SPECIES_QUERY_KEYS.detail(speciesSummary.id),
+    queryFn: () => fetchSpeciesDetail(speciesSummary.id),
+    retry: 1,
+  });
+
+  if (detailQuery.isPending) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title="Đang tải hồ sơ loài"
+        subtitle={speciesSummary.species ?? speciesSummary.id}
+        maxWidthClassName="max-w-3xl"
+      >
+        <div className="flex items-center gap-2 py-8 text-xs text-foreground-muted">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Đang tải đầy đủ phân loại học, tọa độ và ảnh tư liệu...</span>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  if (detailQuery.isError || !detailQuery.data) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title="Không tải được hồ sơ loài"
+        subtitle={speciesSummary.species ?? speciesSummary.id}
+        maxWidthClassName="max-w-3xl"
+      >
+        <div className="space-y-3 rounded-md border border-status-danger/30 bg-status-danger-soft p-4 text-xs text-status-danger">
+          <p>{formatAdminErrorMessage(detailQuery.error)}</p>
+          <button
+            type="button"
+            onClick={() => void detailQuery.refetch()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-status-danger/30 bg-background px-3 font-medium text-foreground hover:bg-surface"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  return (
+    <SpeciesFormDrawerContent
+      key={`${detailQuery.data.id}:${detailQuery.data.updated_at ?? ""}`}
+      initialSpecies={detailQuery.data}
+      threatenedLevels={threatenedLevels}
+      isSaving={isSaving}
+      serverError={serverError}
+      onClose={onClose}
+      onSave={onSave}
+    />
+  );
+}
+
 export default function SpeciesFormDrawer({
   open,
   initialSpecies,
@@ -924,10 +1004,24 @@ export default function SpeciesFormDrawer({
   onSave,
 }: SpeciesFormDrawerProps) {
   if (!open) return null;
+  if (!initialSpecies) {
+    return (
+      <SpeciesFormDrawerContent
+        key="new"
+        initialSpecies={null}
+        threatenedLevels={threatenedLevels}
+        isSaving={isSaving}
+        serverError={serverError}
+        onClose={onClose}
+        onSave={onSave}
+      />
+    );
+  }
+
   return (
-    <SpeciesFormDrawerContent
-      key={initialSpecies?.id ?? "new"}
-      initialSpecies={initialSpecies}
+    <SpeciesFormDrawerDetailLoader
+      key={initialSpecies.id}
+      speciesSummary={initialSpecies}
       threatenedLevels={threatenedLevels}
       isSaving={isSaving}
       serverError={serverError}

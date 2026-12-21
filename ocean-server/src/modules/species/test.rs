@@ -17,14 +17,15 @@ mod tests {
                 controller,
                 dto::{
                     CommonNameInput, CoordinateInput, ReferenceInput, SpeciesBulkCreateRequest,
-                    SpeciesBulkDeleteRequest, SpeciesBulkUpdateItem, SpeciesBulkUpdateRequest,
-                    SpeciesCreateInput, SpeciesUpdateInput, ThreatenedLevelUpsertRequest,
-                    ThumbnailInput,
+                    SpeciesBulkDeleteRequest, SpeciesBulkPatchItem, SpeciesBulkPatchRequest,
+                    SpeciesBulkUpdateItem, SpeciesBulkUpdateRequest, SpeciesCreateInput,
+                    SpeciesUpdateInput, ThreatenedLevelUpsertRequest, ThumbnailInput,
                 },
                 service::{
-                    CommonNameRow, SpeciesMapBaseRow, SpeciesMapCoordinateRow,
-                    SpeciesMapThumbnailRow, ThumbnailRow, assemble_species_map_items,
-                    bulk_create_species, bulk_delete_species, bulk_update_species,
+                    CommonNameRow, SpeciesListBaseRow, SpeciesListCountsRow, SpeciesMapBaseRow,
+                    SpeciesMapCoordinateRow, SpeciesMapThumbnailRow, ThumbnailRow,
+                    assemble_species_list_items, assemble_species_map_items, bulk_create_species,
+                    bulk_delete_species, bulk_patch_species, bulk_update_species,
                     collect_removed_thumbnail_public_ids, create_species, create_threatened_level,
                     delete_species, delete_threatened_level, get_species_detail, update_species,
                     update_threatened_level, validate_common_names, validate_coordinates,
@@ -169,6 +170,7 @@ mod tests {
             (Method::POST, "/admin/species".to_string()),
             (Method::POST, "/admin/species/bulk".to_string()),
             (Method::PUT, "/admin/species/bulk".to_string()),
+            (Method::PATCH, "/admin/species/bulk".to_string()),
             (Method::DELETE, "/admin/species/bulk".to_string()),
             (
                 Method::POST,
@@ -585,5 +587,148 @@ mod tests {
         assert!(serialized[0].get("description").is_none());
         assert!(serialized[0].get("references").is_none());
         assert_eq!(serialized[1]["coordinates"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn assembles_slim_species_list_items_for_public_and_admin_views() {
+        let bases = || {
+            vec![
+                SpeciesListBaseRow {
+                    id: "sp-1".into(),
+                    group: Some("San hô".into()),
+                    family: Some("Acroporidae".into()),
+                    genus: Some("Acropora".into()),
+                    species: "Acropora millepora (Ehrenberg, 1834)".into(),
+                    threatened_symbol: Some("VU".into()),
+                },
+                SpeciesListBaseRow {
+                    id: "sp-2".into(),
+                    group: None,
+                    family: None,
+                    genus: None,
+                    species: "Porites lutea".into(),
+                    threatened_symbol: None,
+                },
+            ]
+        };
+
+        let names = || {
+            vec![
+                CommonNameRow {
+                    id: "cn-1".into(),
+                    species_id: "sp-1".into(),
+                    name: Some("San hô sừng".into()),
+                },
+                CommonNameRow {
+                    id: "cn-2".into(),
+                    species_id: "sp-1".into(),
+                    name: Some("Tên phụ 2".into()),
+                },
+            ]
+        };
+
+        let thumbs = || {
+            vec![
+                SpeciesMapThumbnailRow {
+                    id: "t-1".into(),
+                    species_id: "sp-1".into(),
+                    description: Some("Phụ".into()),
+                    thumbnail: Some("https://example.com/1.jpg".into()),
+                    is_primary: false,
+                },
+                SpeciesMapThumbnailRow {
+                    id: "t-2".into(),
+                    species_id: "sp-1".into(),
+                    description: Some("Chính".into()),
+                    thumbnail: Some("https://example.com/2.jpg".into()),
+                    is_primary: true,
+                },
+            ]
+        };
+
+        let public_items =
+            assemble_species_list_items(bases(), names(), thumbs(), false, Vec::new());
+        let public_json = serde_json::to_value(&public_items).unwrap();
+        assert_eq!(public_json[0]["common_names"].as_array().unwrap().len(), 1);
+        assert_eq!(public_json[0]["thumbnails"].as_array().unwrap().len(), 1);
+        assert_eq!(public_json[0]["thumbnails"][0]["id"], "t-2");
+        assert!(public_json[0].get("counts").is_none());
+        assert!(public_json[0].get("description").is_none());
+        assert!(public_json[0].get("phylum").is_none());
+        assert!(public_json[0].get("coordinates").is_none());
+
+        let admin_items = assemble_species_list_items(
+            bases(),
+            names(),
+            thumbs(),
+            true,
+            vec![SpeciesListCountsRow {
+                species_id: "sp-1".into(),
+                common_names: 2,
+                coordinates: 4,
+                references: 3,
+                thumbnails: 5,
+            }],
+        );
+        let admin_json = serde_json::to_value(&admin_items).unwrap();
+        assert_eq!(admin_json[0]["counts"]["common_names"], 2);
+        assert_eq!(admin_json[0]["counts"]["coordinates"], 4);
+        assert_eq!(admin_json[0]["counts"]["references"], 3);
+        assert_eq!(admin_json[0]["counts"]["thumbnails"], 5);
+        assert_eq!(admin_json[1]["counts"]["coordinates"], 0);
+    }
+
+    #[tokio::test]
+    async fn bulk_patch_species_validates_empty_oversized_and_item_inputs_before_db() {
+        let state = lazy_state();
+
+        assert_eq!(
+            bulk_patch_species(
+                State(state.clone()),
+                AuditContext::default(),
+                Json(SpeciesBulkPatchRequest { items: vec![] }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        let too_many: Vec<SpeciesBulkPatchItem> = (0..101)
+            .map(|i| SpeciesBulkPatchItem {
+                id: format!("id-{i}"),
+                species: format!("Acropora sp {i}"),
+                group: None,
+                threatened_symbol: None,
+            })
+            .collect();
+        assert_eq!(
+            bulk_patch_species(
+                State(state.clone()),
+                AuditContext::default(),
+                Json(SpeciesBulkPatchRequest { items: too_many }),
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+
+        let blank_name = bulk_patch_species(
+            State(state.clone()),
+            AuditContext::default(),
+            Json(SpeciesBulkPatchRequest {
+                items: vec![SpeciesBulkPatchItem {
+                    id: "550e8400-e29b-41d4-a716-446655440000".into(),
+                    species: "   ".into(),
+                    group: Some("San hô".into()),
+                    threatened_symbol: Some("vu".into()),
+                }],
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(blank_name.0, StatusCode::BAD_REQUEST);
+        assert!(blank_name.1.0["message"].as_str().unwrap().contains("Item #1"));
     }
 }

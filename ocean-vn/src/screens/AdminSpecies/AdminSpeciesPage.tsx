@@ -36,7 +36,7 @@ import {
   getThreatenedLevel,
 } from "@/src/screens/Species/speciesHelpers";
 import type {
-  Species,
+  SpeciesListItem,
   SpeciesThreatenedFilter,
   ThreatenedSymbol,
 } from "@/src/types";
@@ -44,8 +44,8 @@ import SpeciesFormDrawer from "./components/SpeciesFormDrawer";
 import {
   ADMIN_SPECIES_QUERY_KEYS,
   bulkDeleteSpeciesWithCleanup,
-  bulkUpdateSpecies,
-  type SpeciesBulkUpdateItemPayload,
+  bulkPatchSpecies,
+  type SpeciesBulkPatchItemPayload,
   type SpeciesFormSubmitPayload,
   deleteSpeciesWithCleanup,
   fetchSpeciesGroups,
@@ -56,7 +56,7 @@ import {
 const PAGE_SIZE = 10;
 
 interface BulkDraftRow {
-  original: Species;
+  original: SpeciesListItem;
   species: string;
   group: string;
   threatened_symbol: ThreatenedSymbol;
@@ -104,11 +104,16 @@ export default function AdminSpeciesPage() {
     useState<SpeciesThreatenedFilter>("all");
   const [page, setPage] = useState(1);
 
-  const [selectedById, setSelectedById] = useState<Record<string, Species>>({});
-  const [editingSpecies, setEditingSpecies] = useState<Species | null>(null);
+  const [selectedById, setSelectedById] = useState<
+    Record<string, SpeciesListItem>
+  >({});
+  const [editingSpecies, setEditingSpecies] = useState<SpeciesListItem | null>(
+    null
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
-  const [deletingSpecies, setDeletingSpecies] = useState<Species | null>(null);
+  const [deletingSpecies, setDeletingSpecies] =
+    useState<SpeciesListItem | null>(null);
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
 
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
@@ -183,7 +188,7 @@ export default function AdminSpeciesPage() {
   });
 
   const deleteOneMutation = useMutation({
-    mutationFn: (item: Species) => deleteSpeciesWithCleanup(item.id),
+    mutationFn: (item: SpeciesListItem) => deleteSpeciesWithCleanup(item.id),
     onSuccess: async (res, item) => {
       setDeletingSpecies(null);
       setSelectedById((prev) => {
@@ -211,8 +216,7 @@ export default function AdminSpeciesPage() {
   });
 
   const bulkUpdateMutation = useMutation({
-    mutationFn: (items: SpeciesBulkUpdateItemPayload[]) =>
-      bulkUpdateSpecies(items),
+    mutationFn: (items: SpeciesBulkPatchItemPayload[]) => bulkPatchSpecies(items),
     onSuccess: async (res) => {
       setBulkModalOpen(false);
       setBulkError(null);
@@ -284,7 +288,7 @@ export default function AdminSpeciesPage() {
     }
   }
 
-  function toggleSelectOne(item: Species) {
+  function toggleSelectOne(item: SpeciesListItem) {
     setSelectedById((prev) => {
       const next = { ...prev };
       if (next[item.id]) {
@@ -335,18 +339,7 @@ export default function AdminSpeciesPage() {
         id: row.original.id,
         species: row.species.trim(),
         group: row.group.trim() || null,
-        phylum: row.original.phylum,
-        class: row.original.class,
-        order: row.original.order,
-        family: row.original.family,
-        genus: row.original.genus,
         threatened_symbol: row.threatened_symbol,
-        impact: row.original.impact,
-        description: row.original.description,
-        characteristic: row.original.characteristic,
-        habitat: row.original.habitat ?? null,
-        vietnam_distribution: row.original.vietnam_distribution ?? null,
-        global_distribution: row.original.global_distribution ?? null,
       }))
     );
   }
@@ -625,14 +618,18 @@ export default function AdminSpeciesPage() {
                               className="h-3.5 w-3.5 text-foreground-subtle"
                               aria-hidden="true"
                             />
-                            {item.coordinates.length}
+                            {item.counts?.coordinates ?? 0}
                           </span>
                           <span className="mx-2 text-border-strong">•</span>
-                          <span>{item.thumbnails.length} ảnh</span>
+                          <span>
+                            {item.counts?.thumbnails ?? item.thumbnails.length}{" "}
+                            ảnh
+                          </span>
                         </td>
                         <td className="px-3 py-3 font-mono text-xs text-foreground-subtle">
-                          {item.common_names.length} tên •{" "}
-                          {item.references.length} nguồn
+                          {item.counts?.common_names ??
+                            item.common_names.length}{" "}
+                          tên • {item.counts?.references ?? 0} nguồn
                         </td>
                         {(canUpdate || canDelete) && (
                           <td className="px-4 py-3 text-right">

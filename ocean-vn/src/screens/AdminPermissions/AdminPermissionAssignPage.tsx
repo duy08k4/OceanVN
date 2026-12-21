@@ -29,6 +29,7 @@ import {
 } from "@/src/screens/AdminUsers/service";
 import type {
   AdminUser,
+  AdminUserListItem,
   PermissionDefinition,
   PermissionGroup,
 } from "@/src/types";
@@ -42,7 +43,7 @@ import {
 } from "./service";
 
 interface UserAssignEditorProps {
-  user: AdminUser;
+  user: AdminUser | AdminUserListItem;
   userPerm: UserPermissionsDetail;
   groups: PermissionGroup[];
   catalog: PermissionDefinition[];

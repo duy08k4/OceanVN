@@ -1,19 +1,25 @@
 "use client";
 
 import React, { useState } from "react";
-import { Image as ImageIcon, Loader2, Plus, Star, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Image as ImageIcon, Loader2, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
 import { PUBLIC_POST_TYPE_OPTIONS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
+import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
 import AdminImageUploadField, {
   type AdminImageFieldValue,
 } from "@/src/screens/Admin/components/AdminImageUploadField";
-import type { Post, PostType } from "@/src/types";
-import type { AdminPostFormSubmitPayload } from "../service";
+import type { AdminPostListItem, Post, PostType } from "@/src/types";
+import {
+  ADMIN_POSTS_QUERY_KEYS,
+  type AdminPostFormSubmitPayload,
+  fetchAdminPostDetail,
+} from "../service";
 
 interface PostFormDrawerProps {
   open: boolean;
-  initialPost: Post | null;
+  initialPost: AdminPostListItem | Post | null;
   isSaving?: boolean;
   serverError?: string | null;
   onClose: () => void;
@@ -54,7 +60,9 @@ function PostFormDrawerContent({
   serverError = null,
   onClose,
   onSave,
-}: Omit<PostFormDrawerProps, "open">) {
+}: Omit<PostFormDrawerProps, "open" | "initialPost"> & {
+  initialPost: Post | null;
+}) {
   const [title, setTitle] = useState(initialPost?.title ?? "");
   const [description, setDescription] = useState(
     initialPost?.description ?? ""
@@ -552,6 +560,74 @@ function PostFormDrawerContent({
   );
 }
 
+function PostFormDrawerDetailLoader({
+  postSummary,
+  isSaving = false,
+  serverError = null,
+  onClose,
+  onSave,
+}: Omit<PostFormDrawerProps, "open" | "initialPost"> & {
+  postSummary: AdminPostListItem | Post;
+}) {
+  const detailQuery = useQuery({
+    queryKey: ADMIN_POSTS_QUERY_KEYS.detail(postSummary.id),
+    queryFn: () => fetchAdminPostDetail(postSummary.id),
+    retry: 1,
+  });
+
+  if (detailQuery.isPending) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title="Đang tải nội dung bài viết"
+        subtitle={postSummary.title}
+        maxWidthClassName="max-w-3xl"
+      >
+        <div className="flex items-center gap-2 py-8 text-xs text-foreground-muted">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Đang tải đầy đủ nội dung và thư viện ảnh...</span>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  if (detailQuery.isError || !detailQuery.data) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title="Không tải được chi tiết bài viết"
+        subtitle={postSummary.title}
+        maxWidthClassName="max-w-3xl"
+      >
+        <div className="space-y-3 rounded-md border border-status-danger/30 bg-status-danger-soft p-4 text-xs text-status-danger">
+          <p>{formatAdminErrorMessage(detailQuery.error)}</p>
+          <button
+            type="button"
+            onClick={() => void detailQuery.refetch()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-status-danger/30 bg-background px-3 font-medium text-foreground hover:bg-surface"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  return (
+    <PostFormDrawerContent
+      key={`${detailQuery.data.id}:${detailQuery.data.updated_at}`}
+      initialPost={detailQuery.data}
+      isSaving={isSaving}
+      serverError={serverError}
+      onClose={onClose}
+      onSave={onSave}
+    />
+  );
+}
+
 export default function PostFormDrawer({
   open,
   initialPost,
@@ -561,10 +637,23 @@ export default function PostFormDrawer({
   onSave,
 }: PostFormDrawerProps) {
   if (!open) return null;
+  if (!initialPost) {
+    return (
+      <PostFormDrawerContent
+        key="new"
+        initialPost={null}
+        isSaving={isSaving}
+        serverError={serverError}
+        onClose={onClose}
+        onSave={onSave}
+      />
+    );
+  }
+
   return (
-    <PostFormDrawerContent
-      key={initialPost?.id ?? "new"}
-      initialPost={initialPost}
+    <PostFormDrawerDetailLoader
+      key={initialPost.id}
+      postSummary={initialPost}
       isSaving={isSaving}
       serverError={serverError}
       onClose={onClose}

@@ -80,6 +80,18 @@ pub struct AuditEntry<'a> {
 }
 
 #[derive(Serialize, FromRow)]
+struct AuditLogSummaryRow {
+    id: String,
+    actor_name: Option<String>,
+    actor_email: Option<String>,
+    action: String,
+    target_table: String,
+    target_id: String,
+    ip_address: Option<String>,
+    created_at: String,
+}
+
+#[derive(Serialize, FromRow)]
 struct AuditLogRow {
     id: String,
     account_id: Option<String>,
@@ -334,20 +346,15 @@ pub async fn list_audit_logs(
     let items = if total == 0 {
         Vec::new()
     } else {
-        sqlx::query_as::<_, AuditLogRow>(
+        sqlx::query_as::<_, AuditLogSummaryRow>(
             "SELECT
                 sal.id::text AS id,
-                sal.account_id::text AS account_id,
-                sal.user_id::text AS user_id,
                 u.name AS actor_name,
                 COALESCE(a.email, u.email) AS actor_email,
                 sal.action,
                 sal.target_table,
                 sal.target_id,
-                sal.before_state,
-                sal.after_state,
                 host(sal.ip_address) AS ip_address,
-                sal.user_agent,
                 to_char(sal.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
              FROM system_audit_logs sal
              LEFT JOIN users u ON u.id = sal.user_id

@@ -7,6 +7,7 @@ import {
 } from "@/src/lib/apiClient";
 import { buildQueryString } from "@/src/screens/Admin/adminConfig";
 import type {
+  DocumentAdminListItem,
   DocumentItem,
   DocumentSortOption,
   DocumentYearPeriod,
@@ -22,7 +23,7 @@ export interface DocumentListParams {
 }
 
 export interface PaginatedDocumentsResponse {
-  items: DocumentItem[];
+  items: DocumentAdminListItem[];
   total: number;
   page: number;
   limit: number;
@@ -42,6 +43,7 @@ export const ADMIN_DOCUMENTS_QUERY_KEYS = {
   all: ["admin", "documents"] as const,
   list: (params: DocumentListParams) =>
     ["admin", "documents", "list", params] as const,
+  detail: (id: string) => ["admin", "documents", "detail", id] as const,
   localities: ["admin", "documents", "localities"] as const,
 };
 
@@ -51,12 +53,22 @@ export function fetchAdminDocuments(
   const qs = buildQueryString({
     page: params.page,
     limit: params.limit,
+    view: "admin",
     search: params.search,
     locality: params.locality && params.locality !== "all" ? params.locality : undefined,
     year_period: params.year_period,
     sort: params.sort,
   });
   return apiGet<PaginatedDocumentsResponse>(`/documents${qs}`);
+}
+
+export async function fetchAdminDocumentDetail(
+  id: string
+): Promise<DocumentItem> {
+  const res = await apiGet<{ document: DocumentItem }>(
+    `/documents/${encodeURIComponent(id)}`
+  );
+  return res.document;
 }
 
 export async function fetchDocumentLocalities(): Promise<string[]> {

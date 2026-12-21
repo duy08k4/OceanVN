@@ -65,6 +65,225 @@ pub struct PostAssetRow {
     pub updated_at: String,
 }
 
+#[derive(Clone, Serialize, FromRow)]
+pub(super) struct PostCoverAssetRow {
+    pub(super) id: String,
+    pub(super) post_id: String,
+    pub(super) is_primary: bool,
+    pub(super) url: String,
+    pub(super) description: Option<String>,
+}
+
+#[derive(Clone, FromRow)]
+pub(super) struct PostAssetCountRow {
+    pub(super) post_id: String,
+    pub(super) count: i64,
+}
+
+#[derive(FromRow)]
+pub(super) struct PublicPostListBaseRow {
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) description: Option<String>,
+    pub(super) content_excerpt: Option<String>,
+    pub(super) post_type: PostType,
+    pub(super) is_external: bool,
+    pub(super) published_at: Option<String>,
+    pub(super) source_published_at: Option<String>,
+    pub(super) source_url: Option<String>,
+    pub(super) source_author: Option<String>,
+    pub(super) created_at: String,
+    pub(super) updated_at: String,
+}
+
+#[derive(Clone, Serialize)]
+pub(super) struct PublicPostListItem {
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) description: Option<String>,
+    pub(super) content_excerpt: Option<String>,
+    pub(super) post_type: PostType,
+    pub(super) is_external: bool,
+    pub(super) published_at: Option<String>,
+    pub(super) source_published_at: Option<String>,
+    pub(super) source_url: Option<String>,
+    pub(super) source_author: Option<String>,
+    pub(super) created_at: String,
+    pub(super) updated_at: String,
+    pub(super) assets: Vec<PostCoverAssetRow>,
+    pub(super) assets_count: i64,
+}
+
+#[derive(FromRow)]
+pub(super) struct AdminPostListBaseRow {
+    pub(super) id: String,
+    pub(super) author_id: Option<String>,
+    pub(super) author_name: Option<String>,
+    pub(super) title: String,
+    pub(super) post_type: PostType,
+    pub(super) is_external: bool,
+    pub(super) published_at: Option<String>,
+    pub(super) source_published_at: Option<String>,
+    pub(super) source_url: Option<String>,
+    pub(super) source_author: Option<String>,
+    pub(super) created_at: String,
+    pub(super) updated_at: String,
+}
+
+#[derive(Clone, Serialize)]
+pub(super) struct AdminPostListItem {
+    pub(super) id: String,
+    pub(super) author_id: Option<String>,
+    pub(super) author_name: Option<String>,
+    pub(super) title: String,
+    pub(super) post_type: PostType,
+    pub(super) is_external: bool,
+    pub(super) published_at: Option<String>,
+    pub(super) source_published_at: Option<String>,
+    pub(super) source_url: Option<String>,
+    pub(super) source_author: Option<String>,
+    pub(super) created_at: String,
+    pub(super) updated_at: String,
+    pub(super) assets: Vec<PostCoverAssetRow>,
+    pub(super) assets_count: i64,
+}
+
+async fn load_post_list_media(
+    pool: &PgPool,
+    ids: &[String],
+) -> Result<(Vec<PostCoverAssetRow>, Vec<PostAssetCountRow>), (StatusCode, Json<Value>)> {
+    if ids.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+
+    let mut conn = pool.acquire().await.map_err(|e| {
+        eprintln!("Failed to acquire DB connection for post list media: {e:?}");
+        internal_server_error()
+    })?;
+
+    let covers = sqlx::query_as::<_, PostCoverAssetRow>(
+        "SELECT DISTINCT ON (post_id)
+                id::text AS id, post_id::text AS post_id, is_primary, url, description
+         FROM post_assets
+         WHERE post_id = ANY($1::text[]::uuid[])
+         ORDER BY post_id, is_primary DESC, created_at ASC, id ASC",
+    )
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to load post cover assets: {e:?}");
+        internal_server_error()
+    })?;
+
+    let counts = sqlx::query_as::<_, PostAssetCountRow>(
+        "SELECT post_id::text AS post_id, COUNT(*)::bigint AS count
+         FROM post_assets
+         WHERE post_id = ANY($1::text[]::uuid[])
+         GROUP BY post_id",
+    )
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to count post assets: {e:?}");
+        internal_server_error()
+    })?;
+
+    Ok((covers, counts))
+}
+
+fn index_cover_assets_and_counts(
+    covers: Vec<PostCoverAssetRow>,
+    counts: Vec<PostAssetCountRow>,
+) -> (HashMap<String, PostCoverAssetRow>, HashMap<String, i64>) {
+    let mut cover_map: HashMap<String, PostCoverAssetRow> = HashMap::new();
+    for cover in covers {
+        if let Some(existing) = cover_map.get_mut(&cover.post_id) {
+            if !existing.is_primary && cover.is_primary {
+                *existing = cover;
+            }
+        } else {
+            cover_map.insert(cover.post_id.clone(), cover);
+        }
+    }
+
+    let mut count_map: HashMap<String, i64> = HashMap::new();
+    for row in counts {
+        count_map.insert(row.post_id, row.count);
+    }
+
+    (cover_map, count_map)
+}
+
+pub(super) fn assemble_public_post_list(
+    bases: Vec<PublicPostListBaseRow>,
+    covers: Vec<PostCoverAssetRow>,
+    counts: Vec<PostAssetCountRow>,
+) -> Vec<PublicPostListItem> {
+    let (mut cover_map, count_map) = index_cover_assets_and_counts(covers, counts);
+    bases
+        .into_iter()
+        .map(|base| {
+            let assets: Vec<PostCoverAssetRow> = cover_map.remove(&base.id).into_iter().collect();
+            let assets_count = count_map
+                .get(&base.id)
+                .copied()
+                .unwrap_or(assets.len() as i64);
+            PublicPostListItem {
+                id: base.id,
+                title: base.title,
+                description: base.description,
+                content_excerpt: base.content_excerpt,
+                post_type: base.post_type,
+                is_external: base.is_external,
+                published_at: base.published_at,
+                source_published_at: base.source_published_at,
+                source_url: base.source_url,
+                source_author: base.source_author,
+                created_at: base.created_at,
+                updated_at: base.updated_at,
+                assets,
+                assets_count,
+            }
+        })
+        .collect()
+}
+
+pub(super) fn assemble_admin_post_list(
+    bases: Vec<AdminPostListBaseRow>,
+    covers: Vec<PostCoverAssetRow>,
+    counts: Vec<PostAssetCountRow>,
+) -> Vec<AdminPostListItem> {
+    let (mut cover_map, count_map) = index_cover_assets_and_counts(covers, counts);
+    bases
+        .into_iter()
+        .map(|base| {
+            let assets: Vec<PostCoverAssetRow> = cover_map.remove(&base.id).into_iter().collect();
+            let assets_count = count_map
+                .get(&base.id)
+                .copied()
+                .unwrap_or(assets.len() as i64);
+            AdminPostListItem {
+                id: base.id,
+                author_id: base.author_id,
+                author_name: base.author_name,
+                title: base.title,
+                post_type: base.post_type,
+                is_external: base.is_external,
+                published_at: base.published_at,
+                source_published_at: base.source_published_at,
+                source_url: base.source_url,
+                source_author: base.source_author,
+                created_at: base.created_at,
+                updated_at: base.updated_at,
+                assets,
+                assets_count,
+            }
+        })
+        .collect()
+}
+
 #[derive(FromRow)]
 struct PostBaseRow {
     id: String,
@@ -397,20 +616,6 @@ async fn hydrate_posts_with_conn(
         .collect())
 }
 
-async fn hydrate_posts_from_pool(
-    db: &PgPool,
-    bases: Vec<PostBaseRow>,
-) -> Result<Vec<AdminPostResponse>, (StatusCode, Json<Value>)> {
-    if bases.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut conn = db.acquire().await.map_err(|e| {
-        eprintln!("Failed to acquire DB connection: {e:?}");
-        internal_server_error()
-    })?;
-    hydrate_posts_with_conn(&mut conn, bases).await
-}
-
 async fn fetch_admin_post_by_id_with_conn(
     conn: &mut PgConnection,
     id: &str,
@@ -530,11 +735,31 @@ pub async fn list_posts(
         (total as u64).div_ceil(u64::from(limit))
     };
 
-    let items: Vec<PostResponse> = if total == 0 {
+    let items: Vec<PublicPostListItem> = if total == 0 {
         Vec::new()
     } else {
-        let bases = sqlx::query_as::<_, PostBaseRow>(post_select_sql!(
-            "WHERE p.post_type <> 'draft'
+        let bases = sqlx::query_as::<_, PublicPostListBaseRow>(
+            "SELECT
+                p.id::text AS id,
+                p.title,
+                p.description,
+                CASE
+                    WHEN COALESCE(NULLIF(btrim(p.description), ''), '') = ''
+                         AND p.content IS NOT NULL
+                         AND btrim(p.content) <> ''
+                    THEN LEFT(btrim(p.content), 260)
+                    ELSE NULL
+                END AS content_excerpt,
+                p.post_type,
+                p.is_external,
+                to_char(p.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS published_at,
+                to_char(p.source_published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS source_published_at,
+                p.source_url,
+                p.source_author,
+                to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+                to_char(p.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
+             FROM posts p
+             WHERE p.post_type <> 'draft'
                AND p.published_at IS NOT NULL
                AND p.published_at <= NOW()
                AND (
@@ -557,8 +782,8 @@ pub async fn list_posts(
                CASE WHEN $4 = 'desc' THEN p.published_at END DESC,
                CASE WHEN $4 = 'asc' THEN p.created_at END ASC,
                p.created_at DESC
-             LIMIT $5 OFFSET $6"
-        ))
+             LIMIT $5 OFFSET $6",
+        )
         .bind(time_range)
         .bind(&search)
         .bind(post_type_str)
@@ -566,17 +791,15 @@ pub async fn list_posts(
         .bind(i64::from(limit))
         .bind(offset)
         .fetch_all(&state.db)
-            .await
-            .map_err(|e| {
-                eprintln!("Failed to list public posts: {e:?}");
-                internal_server_error()
-            })?;
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to list public posts: {e:?}");
+            internal_server_error()
+        })?;
 
-        hydrate_posts_from_pool(&state.db, bases)
-            .await?
-            .into_iter()
-            .map(|row| row.post)
-            .collect()
+        let ids: Vec<String> = bases.iter().map(|b| b.id.clone()).collect();
+        let (covers, counts) = load_post_list_media(&state.db, &ids).await?;
+        assemble_public_post_list(bases, covers, counts)
     };
 
     Ok((
@@ -751,11 +974,26 @@ pub async fn list_admin_posts(
         (total as u64).div_ceil(u64::from(limit))
     };
 
-    let items = if total == 0 {
+    let items: Vec<AdminPostListItem> = if total == 0 {
         Vec::new()
     } else {
-        let bases = sqlx::query_as::<_, PostBaseRow>(post_select_sql!(
-            "WHERE ($1::text IS NULL OR p.post_type::text = $1)
+        let bases = sqlx::query_as::<_, AdminPostListBaseRow>(
+            "SELECT
+                p.id::text AS id,
+                p.author_id::text AS author_id,
+                u.name AS author_name,
+                p.title,
+                p.post_type,
+                p.is_external,
+                to_char(p.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS published_at,
+                to_char(p.source_published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS source_published_at,
+                p.source_url,
+                p.source_author,
+                to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+                to_char(p.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
+             FROM posts p
+             LEFT JOIN users u ON u.id = p.author_id
+             WHERE ($1::text IS NULL OR p.post_type::text = $1)
                AND ($2::bool IS NULL OR p.is_external = $2)
                AND (
                  $3::text = 'all'
@@ -774,8 +1012,8 @@ pub async fn list_admin_posts(
                CASE WHEN $5 = 'asc' THEN COALESCE(p.published_at, p.created_at) END ASC,
                CASE WHEN $5 = 'desc' THEN COALESCE(p.published_at, p.created_at) END DESC,
                p.created_at DESC
-             LIMIT $6 OFFSET $7"
-        ))
+             LIMIT $6 OFFSET $7",
+        )
         .bind(post_type)
         .bind(is_external)
         .bind(published_status)
@@ -784,13 +1022,15 @@ pub async fn list_admin_posts(
         .bind(i64::from(limit))
         .bind(offset)
         .fetch_all(&state.db)
-            .await
-            .map_err(|e| {
-                eprintln!("Failed to list admin posts: {e:?}");
-                internal_server_error()
-            })?;
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to list admin posts: {e:?}");
+            internal_server_error()
+        })?;
 
-        hydrate_posts_from_pool(&state.db, bases).await?
+        let ids: Vec<String> = bases.iter().map(|b| b.id.clone()).collect();
+        let (covers, counts) = load_post_list_media(&state.db, &ids).await?;
+        assemble_admin_post_list(bases, covers, counts)
     };
 
     Ok((

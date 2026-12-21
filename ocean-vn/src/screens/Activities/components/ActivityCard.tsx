@@ -3,16 +3,17 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Globe, Images } from "lucide-react";
 import { formatDateVi, getExternalDomain } from "@/src/lib/format";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
-import type { Post } from "@/src/types";
-import { getPrimaryAsset } from "../postHelpers";
+import type { Post, PostListItem } from "@/src/types";
+import { getPostAssetsCount, getPrimaryAsset } from "../postHelpers";
 import PostTypeBadge from "./PostTypeBadge";
 
 interface ActivityCardProps {
-  post: Post;
+  post: Post | PostListItem;
 }
 
 export default function ActivityCard({ post }: ActivityCardProps) {
   const primaryAsset = getPrimaryAsset(post);
+  const assetsCount = getPostAssetsCount(post);
   const publishedDate = formatDateVi(post.published_at);
   const sourceDate = formatDateVi(post.source_published_at);
   const externalDomain = getExternalDomain(post.source_url);
@@ -110,13 +111,13 @@ export default function ActivityCard({ post }: ActivityCardProps) {
                 aria-hidden="true"
               />
             </span>
-            {post.assets.length > 1 && (
+            {assetsCount > 1 && (
               <span className="inline-flex items-center gap-1 font-mono text-foreground-muted">
                 <Images
                   className="h-3.5 w-3.5 text-brand-steel"
                   aria-hidden="true"
                 />
-                <span>{post.assets.length} ảnh</span>
+                <span>{assetsCount} ảnh</span>
               </span>
             )}
           </div>

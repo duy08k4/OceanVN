@@ -59,6 +59,18 @@ macro_rules! user_select_sql {
 }
 
 #[derive(Serialize, FromRow)]
+struct AdminUserListRow {
+    id: String,
+    name: String,
+    email: Option<String>,
+    role: Option<UserRole>,
+    account_status: Option<AccountStatus>,
+    permission_group_name: Option<String>,
+    last_login_at: Option<String>,
+    created_at: String,
+}
+
+#[derive(Serialize, FromRow)]
 struct AdminUserDetailRow {
     id: String,
     account_id: Option<String>,
@@ -256,8 +268,21 @@ pub async fn list_admin_users(
     let items = if total == 0 {
         Vec::new()
     } else {
-        sqlx::query_as::<_, AdminUserDetailRow>(user_select_sql!(
-            "WHERE ($1::text IS NULL OR u.role::text = $1)
+        sqlx::query_as::<_, AdminUserListRow>(
+            "SELECT
+                u.id::text AS id,
+                u.name,
+                COALESCE(u.email, a.email) AS email,
+                u.role,
+                a.status AS account_status,
+                pg.group_name AS permission_group_name,
+                to_char(a.last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS last_login_at,
+                to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
+             FROM users u
+             LEFT JOIN accounts a ON a.id = u.account_id
+             LEFT JOIN user_permissions up ON up.user_id = u.id
+             LEFT JOIN permission_groups pg ON pg.id = up.group_id
+             WHERE ($1::text IS NULL OR u.role::text = $1)
                AND ($2::text IS NULL OR a.status::text = $2)
                AND (
                  $3::text IS NULL
@@ -270,8 +295,8 @@ pub async fn list_admin_users(
                CASE WHEN $4 = 'oldest' THEN u.created_at END ASC,
                CASE WHEN $4 = 'newest' THEN u.created_at END DESC,
                u.created_at DESC
-             LIMIT $5 OFFSET $6"
-        ))
+             LIMIT $5 OFFSET $6",
+        )
         .bind(role)
         .bind(status)
         .bind(&search)

@@ -19,7 +19,7 @@ import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
 import { fetchCurrentSession } from "@/src/screens/AdminLogin/service";
 import type {
-  DocumentItem,
+  DocumentAdminListItem,
   DocumentSortOption,
   DocumentYearPeriod,
 } from "@/src/types";
@@ -63,9 +63,9 @@ export default function AdminDocumentsPage() {
   const [sort, setSort] = useState<DocumentSortOption>("year-desc");
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editingDoc, setEditingDoc] = useState<DocumentItem | null>(null);
+  const [editingDoc, setEditingDoc] = useState<DocumentAdminListItem | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
-  const [deletingDoc, setDeletingDoc] = useState<DocumentItem | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState<DocumentAdminListItem | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -126,7 +126,7 @@ export default function AdminDocumentsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (doc: DocumentItem) => deleteDocument(doc.id),
+    mutationFn: (doc: DocumentAdminListItem) => deleteDocument(doc.id),
     onSuccess: async (_res, doc) => {
       setDeletingDoc(null);
       if (documents.length === 1 && page > 1) {

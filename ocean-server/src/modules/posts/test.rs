@@ -21,6 +21,8 @@ mod tests {
                     PostTimeRange, PostTypeFilter, PostUpsertRequest,
                 },
                 service::{
+                    AdminPostListBaseRow, PostAssetCountRow, PostCoverAssetRow,
+                    PublicPostListBaseRow, assemble_admin_post_list, assemble_public_post_list,
                     create_post, delete_post, get_admin_post_detail, get_post_detail,
                     normalize_optional, update_post, validate_optional_http_url,
                     validate_post_assets, validate_post_input,
@@ -432,5 +434,79 @@ mod tests {
                 .0,
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[test]
+    fn assembles_slim_public_and_admin_post_lists_with_cover_and_counts() {
+        let covers = vec![
+            PostCoverAssetRow {
+                id: "a-1".into(),
+                post_id: "p-1".into(),
+                is_primary: false,
+                url: "https://example.com/1.jpg".into(),
+                description: None,
+            },
+            PostCoverAssetRow {
+                id: "a-2".into(),
+                post_id: "p-1".into(),
+                is_primary: true,
+                url: "https://example.com/cover.jpg".into(),
+                description: Some("Bìa".into()),
+            },
+        ];
+        let counts = vec![PostAssetCountRow {
+            post_id: "p-1".into(),
+            count: 4,
+        }];
+
+        let public_items = assemble_public_post_list(
+            vec![PublicPostListBaseRow {
+                id: "p-1".into(),
+                title: "Bản tin san hô".into(),
+                description: None,
+                content_excerpt: Some("Đoạn trích".into()),
+                post_type: PostType::News,
+                is_external: false,
+                published_at: Some("2026-12-20T00:00:00Z".into()),
+                source_published_at: None,
+                source_url: None,
+                source_author: None,
+                created_at: "2026-12-20T00:00:00Z".into(),
+                updated_at: "2026-12-20T00:00:00Z".into(),
+            }],
+            covers.clone(),
+            counts.clone(),
+        );
+        let public_json = serde_json::to_value(&public_items).unwrap();
+        assert_eq!(public_json[0]["assets"].as_array().unwrap().len(), 1);
+        assert_eq!(public_json[0]["assets"][0]["id"], "a-2");
+        assert_eq!(public_json[0]["assets_count"], 4);
+        assert_eq!(public_json[0]["content_excerpt"], "Đoạn trích");
+        assert!(public_json[0].get("content").is_none());
+        assert!(public_json[0]["assets"][0].get("cloudinary_public_id").is_none());
+
+        let admin_items = assemble_admin_post_list(
+            vec![AdminPostListBaseRow {
+                id: "p-1".into(),
+                author_id: Some("u-1".into()),
+                author_name: Some("Admin".into()),
+                title: "Bản tin san hô".into(),
+                post_type: PostType::News,
+                is_external: false,
+                published_at: Some("2026-12-20T00:00:00Z".into()),
+                source_published_at: None,
+                source_url: None,
+                source_author: None,
+                created_at: "2026-12-20T00:00:00Z".into(),
+                updated_at: "2026-12-20T00:00:00Z".into(),
+            }],
+            covers,
+            counts,
+        );
+        let admin_json = serde_json::to_value(&admin_items).unwrap();
+        assert_eq!(admin_json[0]["assets"].as_array().unwrap().len(), 1);
+        assert_eq!(admin_json[0]["assets_count"], 4);
+        assert!(admin_json[0].get("description").is_none());
+        assert!(admin_json[0].get("content").is_none());
     }
 }

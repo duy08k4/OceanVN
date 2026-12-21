@@ -1,6 +1,6 @@
 import { apiGet } from "@/src/lib/apiClient";
 import { buildQueryString } from "@/src/screens/Admin/adminConfig";
-import type { AuditLogEntry } from "@/src/types";
+import type { AuditLogEntry, AuditLogListItem } from "@/src/types";
 
 export interface AuditLogListParams {
   page?: number;
@@ -17,7 +17,7 @@ export interface AuditLogListParams {
 }
 
 export interface PaginatedAuditLogsResponse {
-  items: AuditLogEntry[];
+  items: AuditLogListItem[];
   total: number;
   page: number;
   limit: number;

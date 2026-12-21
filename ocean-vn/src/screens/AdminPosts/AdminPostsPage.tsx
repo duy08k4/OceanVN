@@ -17,17 +17,20 @@ import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
 import { formatDateTimeVi } from "@/src/lib/format";
 import { hasAnyPermission } from "@/src/lib/permissions";
-import { getPostTypeMeta, getPrimaryAsset } from "@/src/screens/Activities/postHelpers";
+import {
+  getPostAssetsCount,
+  getPostTypeMeta,
+  getPrimaryAsset,
+} from "@/src/screens/Activities/postHelpers";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
 import { fetchCurrentSession } from "@/src/screens/AdminLogin/service";
-import type { Post } from "@/src/types";
+import type { AdminPostListItem, Post } from "@/src/types";
 import PostFormDrawer from "./components/PostFormDrawer";
 import {
   ADMIN_POSTS_QUERY_KEYS,
-  type AdminPost,
   type AdminPostExternalFilter,
   type AdminPostFormSubmitPayload,
   type AdminPostPublishFilter,
@@ -39,7 +42,10 @@ import {
 
 const PAGE_SIZE = 10;
 
-function getPublishBadge(post: Post, referenceNowMs: number) {
+function getPublishBadge(
+  post: Pick<Post | AdminPostListItem, "post_type" | "published_at">,
+  referenceNowMs: number
+) {
   if (post.post_type === "draft" || !post.published_at) {
     return {
       label: "Chưa xuất bản",
@@ -93,9 +99,9 @@ export default function AdminPostsPage() {
   const [page, setPage] = useState(1);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editingPost, setEditingPost] = useState<AdminPost | null>(null);
+  const [editingPost, setEditingPost] = useState<AdminPostListItem | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
-  const [deletingPost, setDeletingPost] = useState<AdminPost | null>(null);
+  const [deletingPost, setDeletingPost] = useState<AdminPostListItem | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -152,7 +158,7 @@ export default function AdminPostsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (post: AdminPost) => deleteAdminPostWithCleanup(post.id),
+    mutationFn: (post: AdminPostListItem) => deleteAdminPostWithCleanup(post.id),
     onSuccess: async (res, post) => {
       setDeletingPost(null);
       if (posts.length === 1 && page > 1) {
@@ -407,7 +413,7 @@ export default function AdminPostsPage() {
                             : "—"}
                         </td>
                         <td className="px-3 py-3 font-mono text-xs text-foreground-muted">
-                          {post.assets.length}
+                          {getPostAssetsCount(post)}
                         </td>
                         {(canUpdate || canDelete) && (
                           <td className="px-4 py-3 text-right">

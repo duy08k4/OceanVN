@@ -13,6 +13,13 @@ export interface DocumentItem {
   updated_at: string;
 }
 
+/**
+ * Bản ghi danh sách tài liệu rút gọn trong Admin (`GET /documents?view=admin`).
+ */
+export type DocumentAdminListItem = Omit<DocumentItem, "abstract"> & {
+  abstract?: string | null;
+};
+
 export type DocumentYearPeriod =
   | "all"
   | "2020-now"

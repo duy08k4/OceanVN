@@ -4,6 +4,17 @@ export type AccountStatus = "pending_verification" | "active" | "blocked";
 
 export type UserSex = "male" | "female" | "other";
 
+export interface AdminUserListItem {
+  id: string;
+  name: string;
+  email: string | null;
+  role: UserRole | null;
+  account_status: AccountStatus | null;
+  permission_group_name: string | null;
+  last_login_at: string | null;
+  created_at: string;
+}
+
 export interface AdminUser {
   id: string;
   account_id: string | null;
@@ -47,6 +58,17 @@ export interface PermissionGroup {
   group_name: string;
   description: string | null;
   permissions: string[];
+}
+
+export interface AuditLogListItem {
+  id: string;
+  actor_name: string | null;
+  actor_email: string | null;
+  action: string;
+  target_table: string;
+  target_id: string;
+  ip_address: string | null;
+  created_at: string;
 }
 
 export interface AuditLogEntry {

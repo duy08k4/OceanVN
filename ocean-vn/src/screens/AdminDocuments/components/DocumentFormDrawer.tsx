@@ -1,14 +1,20 @@
 "use client";
 
 import React, { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Loader2, RefreshCw } from "lucide-react";
+import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
-import type { DocumentItem } from "@/src/types";
-import type { DocumentUpsertPayload } from "../service";
+import type { DocumentAdminListItem, DocumentItem } from "@/src/types";
+import {
+  ADMIN_DOCUMENTS_QUERY_KEYS,
+  type DocumentUpsertPayload,
+  fetchAdminDocumentDetail,
+} from "../service";
 
 interface DocumentFormDrawerProps {
   open: boolean;
-  initialDoc: DocumentItem | null;
+  initialDoc: DocumentAdminListItem | DocumentItem | null;
   isSaving?: boolean;
   serverError?: string | null;
   onClose: () => void;
@@ -21,7 +27,9 @@ function DocumentFormDrawerContent({
   serverError = null,
   onClose,
   onSave,
-}: Omit<DocumentFormDrawerProps, "open">) {
+}: Omit<DocumentFormDrawerProps, "open" | "initialDoc"> & {
+  initialDoc: DocumentItem | null;
+}) {
   const [name, setName] = useState(initialDoc?.name ?? "");
   const [path, setPath] = useState(initialDoc?.path ?? "");
   const [releaseYear, setReleaseYear] = useState(
@@ -196,6 +204,72 @@ function DocumentFormDrawerContent({
   );
 }
 
+function DocumentFormDrawerDetailLoader({
+  docSummary,
+  isSaving = false,
+  serverError = null,
+  onClose,
+  onSave,
+}: Omit<DocumentFormDrawerProps, "open" | "initialDoc"> & {
+  docSummary: DocumentAdminListItem | DocumentItem;
+}) {
+  const detailQuery = useQuery({
+    queryKey: ADMIN_DOCUMENTS_QUERY_KEYS.detail(docSummary.id),
+    queryFn: () => fetchAdminDocumentDetail(docSummary.id),
+    retry: 1,
+  });
+
+  if (detailQuery.isPending) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title="Đang tải tài liệu"
+        subtitle={docSummary.name}
+      >
+        <div className="flex items-center gap-2 py-8 text-xs text-foreground-muted">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Đang tải phần tóm tắt và chi tiết tài liệu...</span>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  if (detailQuery.isError || !detailQuery.data) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title="Không tải được chi tiết tài liệu"
+        subtitle={docSummary.name}
+      >
+        <div className="space-y-3 rounded-md border border-status-danger/30 bg-status-danger-soft p-4 text-xs text-status-danger">
+          <p>{formatAdminErrorMessage(detailQuery.error)}</p>
+          <button
+            type="button"
+            onClick={() => void detailQuery.refetch()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-status-danger/30 bg-background px-3 font-medium text-foreground hover:bg-surface"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  return (
+    <DocumentFormDrawerContent
+      key={`${detailQuery.data.id}:${detailQuery.data.updated_at}`}
+      initialDoc={detailQuery.data}
+      isSaving={isSaving}
+      serverError={serverError}
+      onClose={onClose}
+      onSave={onSave}
+    />
+  );
+}
+
 export default function DocumentFormDrawer({
   open,
   initialDoc,
@@ -205,10 +279,23 @@ export default function DocumentFormDrawer({
   onSave,
 }: DocumentFormDrawerProps) {
   if (!open) return null;
+  if (!initialDoc) {
+    return (
+      <DocumentFormDrawerContent
+        key="new"
+        initialDoc={null}
+        isSaving={isSaving}
+        serverError={serverError}
+        onClose={onClose}
+        onSave={onSave}
+      />
+    );
+  }
+
   return (
-    <DocumentFormDrawerContent
-      key={initialDoc?.id ?? "new"}
-      initialDoc={initialDoc}
+    <DocumentFormDrawerDetailLoader
+      key={initialDoc.id}
+      docSummary={initialDoc}
       isSaving={isSaving}
       serverError={serverError}
       onClose={onClose}

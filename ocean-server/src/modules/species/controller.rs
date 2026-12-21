@@ -31,6 +31,10 @@ pub fn router() -> OpenApiRouter<AppState> {
                 .layer(require_permissions(&["species::record::bulk_update"])),
         )
         .routes(
+            routes!(service::bulk_patch_species)
+                .layer(require_permissions(&["species::record::bulk_update"])),
+        )
+        .routes(
             routes!(service::bulk_delete_species)
                 .layer(require_permissions(&["species::record::bulk_delete"])),
         )

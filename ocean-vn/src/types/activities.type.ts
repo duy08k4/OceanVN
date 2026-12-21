@@ -21,17 +21,63 @@ export interface PostTypeMeta {
 }
 
 /**
- * Bản ghi tài nguyên đính kèm bài viết (`post_assets`).
+ * Bản ghi ảnh bìa thu gọn trong danh sách bài viết (`GET /posts`, `GET /admin/posts`).
  */
-export interface PostAsset {
+export interface PostCoverAsset {
   id: string;
   post_id: string;
   url: string;
   is_primary: boolean;
   description: string | null;
+}
+
+/**
+ * Bản ghi tài nguyên đầy đủ đính kèm bài viết (`post_assets`).
+ */
+export interface PostAsset extends PostCoverAsset {
   cloudinary_public_id?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * Bản ghi bài viết công khai dạng danh sách rút gọn từ `GET /posts`.
+ */
+export interface PostListItem {
+  id: string;
+  title: string;
+  description: string | null;
+  content_excerpt?: string | null;
+  post_type: PostType;
+  is_external: boolean;
+  published_at: string | null;
+  source_published_at: string | null;
+  source_url: string | null;
+  source_author: string | null;
+  created_at: string;
+  updated_at: string;
+  assets: PostCoverAsset[];
+  assets_count: number;
+}
+
+/**
+ * Bản ghi bài viết quản trị dạng danh sách rút gọn từ `GET /admin/posts`.
+ */
+export interface AdminPostListItem {
+  id: string;
+  author_id?: string | null;
+  author_name?: string | null;
+  title: string;
+  post_type: PostType;
+  is_external: boolean;
+  published_at: string | null;
+  source_published_at: string | null;
+  source_url: string | null;
+  source_author: string | null;
+  created_at: string;
+  updated_at: string;
+  assets: PostCoverAsset[];
+  assets_count: number;
 }
 
 /**

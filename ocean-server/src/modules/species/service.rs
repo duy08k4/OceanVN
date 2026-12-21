@@ -15,9 +15,9 @@ use crate::{
         audit::service::{AuditContext, AuditEntry, record_audit_log_in_tx},
         species::dto::{
             CommonNameInput, CoordinateInput, ReferenceInput, SpeciesBulkCreateRequest,
-            SpeciesBulkDeleteRequest, SpeciesBulkUpdateRequest, SpeciesCreateInput,
-            SpeciesListQuery, SpeciesMapQuery, SpeciesUpdateInput, ThreatenedLevelUpsertRequest,
-            ThumbnailInput,
+            SpeciesBulkDeleteRequest, SpeciesBulkPatchRequest, SpeciesBulkUpdateRequest,
+            SpeciesCreateInput, SpeciesListQuery, SpeciesMapQuery, SpeciesUpdateInput,
+            ThreatenedLevelUpsertRequest, ThumbnailInput,
         },
     },
 };
@@ -170,6 +170,115 @@ struct SpeciesDetailResponse {
     thumbnails: Vec<ThumbnailRow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     taxonomy_counts: Option<TaxonomyCountsResponse>,
+}
+
+#[derive(Serialize, FromRow)]
+pub(super) struct SpeciesListBaseRow {
+    pub(super) id: String,
+    pub(super) group: Option<String>,
+    pub(super) family: Option<String>,
+    pub(super) genus: Option<String>,
+    pub(super) species: String,
+    pub(super) threatened_symbol: Option<String>,
+}
+
+#[derive(FromRow)]
+pub(super) struct SpeciesListCountsRow {
+    pub(super) species_id: String,
+    pub(super) common_names: i64,
+    pub(super) coordinates: i64,
+    pub(super) references: i64,
+    pub(super) thumbnails: i64,
+}
+
+#[derive(Serialize)]
+pub(super) struct SpeciesListCounts {
+    pub(super) common_names: i64,
+    pub(super) coordinates: i64,
+    pub(super) references: i64,
+    pub(super) thumbnails: i64,
+}
+
+#[derive(Serialize)]
+pub(super) struct SpeciesListItemResponse {
+    pub(super) id: String,
+    pub(super) group: Option<String>,
+    pub(super) family: Option<String>,
+    pub(super) genus: Option<String>,
+    pub(super) species: String,
+    pub(super) threatened_symbol: Option<String>,
+    pub(super) common_names: Vec<CommonNameRow>,
+    pub(super) thumbnails: Vec<SpeciesMapThumbnailRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) counts: Option<SpeciesListCounts>,
+}
+
+pub(super) fn assemble_species_list_items(
+    bases: Vec<SpeciesListBaseRow>,
+    common_names: Vec<CommonNameRow>,
+    thumbnails: Vec<SpeciesMapThumbnailRow>,
+    include_counts: bool,
+    counts: Vec<SpeciesListCountsRow>,
+) -> Vec<SpeciesListItemResponse> {
+    let mut names_map: HashMap<String, CommonNameRow> = HashMap::new();
+    for item in common_names {
+        names_map.entry(item.species_id.clone()).or_insert(item);
+    }
+
+    let mut thumbs_map: HashMap<String, SpeciesMapThumbnailRow> = HashMap::new();
+    for item in thumbnails {
+        if let Some(existing) = thumbs_map.get_mut(&item.species_id) {
+            if !existing.is_primary && item.is_primary {
+                *existing = item;
+            }
+        } else {
+            thumbs_map.insert(item.species_id.clone(), item);
+        }
+    }
+
+    let mut counts_map: HashMap<String, SpeciesListCounts> = HashMap::new();
+    if include_counts {
+        for row in counts {
+            counts_map.insert(
+                row.species_id,
+                SpeciesListCounts {
+                    common_names: row.common_names,
+                    coordinates: row.coordinates,
+                    references: row.references,
+                    thumbnails: row.thumbnails,
+                },
+            );
+        }
+    }
+
+    bases
+        .into_iter()
+        .map(|base| {
+            let id = base.id.clone();
+            let row_counts = if include_counts {
+                Some(counts_map.remove(&id).unwrap_or(SpeciesListCounts {
+                    common_names: 0,
+                    coordinates: 0,
+                    references: 0,
+                    thumbnails: 0,
+                }))
+            } else {
+                None
+            };
+
+            SpeciesListItemResponse {
+                id: base.id,
+                group: base.group,
+                family: base.family,
+                genus: base.genus,
+                species: base.species,
+                threatened_symbol: base.threatened_symbol,
+                common_names: names_map.remove(&id).into_iter().collect(),
+                thumbnails: thumbs_map.remove(&id).into_iter().collect(),
+                counts: row_counts,
+            }
+        })
+        .collect()
 }
 
 #[derive(Serialize, FromRow)]
@@ -1142,6 +1251,10 @@ pub async fn list_species(
         .unwrap_or(DEFAULT_PAGE_LIMIT)
         .clamp(1, MAX_PAGE_LIMIT);
     let offset = i64::from(page - 1) * i64::from(limit);
+    let is_admin = query
+        .view
+        .as_deref()
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("admin"));
 
     let group = normalize_optional(query.group).filter(|g| !g.eq_ignore_ascii_case("all"));
     let threatened = normalize_optional(query.threatened_symbol)
@@ -1173,33 +1286,117 @@ pub async fn list_species(
         internal_server_error()
     })?;
 
-    let bases = sqlx::query_as::<_, SpeciesBaseRow>(concat!(
-        "SELECT s.id::text, s.\"group\", s.phylum, s.class, s.\"order\", s.family, s.genus, s.species,
-                s.threatened_symbol, s.impact, s.description, s.characteristic,
-                s.habitat, s.vietnam_distribution, s.global_distribution
+    let bases = sqlx::query_as::<_, SpeciesListBaseRow>(concat!(
+        "SELECT s.id::text, s.\"group\", s.family, s.genus, s.species, s.threatened_symbol
          FROM species s ",
         species_list_where_sql!(),
         " ORDER BY s.created_at DESC, s.species ASC
           LIMIT $9 OFFSET $10"
     ))
     .bind(&group)
-        .bind(&threatened)
-        .bind(&phylum)
-        .bind(&class)
-        .bind(&order)
-        .bind(&family)
-        .bind(&genus)
-        .bind(&search)
-        .bind(i64::from(limit))
-        .bind(offset)
-        .fetch_all(&state.db)
-        .await
-        .map_err(|e| {
-            eprintln!("Failed to list species: {e:?}");
+    .bind(&threatened)
+    .bind(&phylum)
+    .bind(&class)
+    .bind(&order)
+    .bind(&family)
+    .bind(&genus)
+    .bind(&search)
+    .bind(i64::from(limit))
+    .bind(offset)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to list species: {e:?}");
+        internal_server_error()
+    })?;
+
+    let items = if bases.is_empty() {
+        Vec::new()
+    } else {
+        let ids: Vec<String> = bases.iter().map(|b| b.id.clone()).collect();
+        let mut conn = state.db.acquire().await.map_err(|e| {
+            eprintln!("Failed to acquire DB connection for list_species: {e:?}");
             internal_server_error()
         })?;
 
-    let items = hydrate_species_from_pool(&state.db, bases).await?;
+        let common_names = sqlx::query_as::<_, CommonNameRow>(
+            "SELECT DISTINCT ON (species_id)
+                    id::text, species_id::text, name
+             FROM common_names
+             WHERE species_id = ANY($1::text[]::uuid[])
+             ORDER BY species_id, created_at ASC, id ASC",
+        )
+        .bind(&ids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to load species list common_names: {e:?}");
+            internal_server_error()
+        })?;
+
+        let thumbnails = sqlx::query_as::<_, SpeciesMapThumbnailRow>(
+            "SELECT DISTINCT ON (species_id)
+                    id::text, species_id::text, description, thumbnail, is_primary
+             FROM species_thumbnails
+             WHERE species_id = ANY($1::text[]::uuid[])
+             ORDER BY species_id, is_primary DESC, created_at ASC, id ASC",
+        )
+        .bind(&ids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to load species list thumbnails: {e:?}");
+            internal_server_error()
+        })?;
+
+        let counts = if is_admin {
+            sqlx::query_as::<_, SpeciesListCountsRow>(
+                "SELECT
+                    ids.id::text AS species_id,
+                    COALESCE(cn.cnt, 0)::bigint AS common_names,
+                    COALESCE(sc.cnt, 0)::bigint AS coordinates,
+                    COALESCE(rf.cnt, 0)::bigint AS references,
+                    COALESCE(st.cnt, 0)::bigint AS thumbnails
+                 FROM UNNEST($1::text[]::uuid[]) AS ids(id)
+                 LEFT JOIN (
+                    SELECT species_id, COUNT(*)::bigint AS cnt
+                    FROM common_names
+                    WHERE species_id = ANY($1::text[]::uuid[])
+                    GROUP BY species_id
+                 ) cn ON cn.species_id = ids.id
+                 LEFT JOIN (
+                    SELECT species_id, COUNT(*)::bigint AS cnt
+                    FROM species_coordinates
+                    WHERE species_id = ANY($1::text[]::uuid[])
+                    GROUP BY species_id
+                 ) sc ON sc.species_id = ids.id
+                 LEFT JOIN (
+                    SELECT species_id, COUNT(*)::bigint AS cnt
+                    FROM \"references\"
+                    WHERE species_id = ANY($1::text[]::uuid[])
+                    GROUP BY species_id
+                 ) rf ON rf.species_id = ids.id
+                 LEFT JOIN (
+                    SELECT species_id, COUNT(*)::bigint AS cnt
+                    FROM species_thumbnails
+                    WHERE species_id = ANY($1::text[]::uuid[])
+                    GROUP BY species_id
+                 ) st ON st.species_id = ids.id",
+            )
+            .bind(&ids)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(|e| {
+                eprintln!("Failed to load species list counts: {e:?}");
+                internal_server_error()
+            })?
+        } else {
+            Vec::new()
+        };
+
+        assemble_species_list_items(bases, common_names, thumbnails, is_admin, counts)
+    };
+
     let total_pages = if total == 0 {
         1
     } else {
@@ -1214,6 +1411,153 @@ pub async fn list_species(
             "page": page,
             "limit": limit,
             "total_pages": total_pages,
+        })),
+    ))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/admin/species/bulk",
+    tag = "Species",
+    summary = "Patch core metadata (species, group, threatened_symbol) for multiple species (Admin/Operator)",
+    security(("bearer_auth" = [])),
+    request_body = SpeciesBulkPatchRequest,
+    responses(
+        (status = 200, description = "Species patched successfully", content_type = "application/json"),
+        (status = 400, description = "Invalid input", content_type = "application/json"),
+        (status = 404, description = "One or more species IDs were not found", content_type = "application/json"),
+        (status = 500, description = "Internal server error", content_type = "application/json"),
+    )
+)]
+#[axum::debug_handler]
+pub async fn bulk_patch_species(
+    State(state): State<AppState>,
+    audit: AuditContext,
+    Json(body): Json<SpeciesBulkPatchRequest>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    if body.items.is_empty() {
+        return Err(bad_request("Provide at least one species to update"));
+    }
+    if body.items.len() > MAX_BULK_ITEMS {
+        return Err(bad_request(
+            "Batch size must be at most 100 species per request",
+        ));
+    }
+
+    struct ValidatedPatchItem {
+        id: String,
+        species: String,
+        group: Option<String>,
+        threatened_symbol: Option<String>,
+    }
+
+    let mut validated = Vec::with_capacity(body.items.len());
+    for (idx, item) in body.items.into_iter().enumerate() {
+        let id = item.id.trim().to_string();
+        if id.is_empty() {
+            return Err(not_found(&format!("Item #{}: species not found", idx + 1)));
+        }
+
+        let map_err = |(status, Json(val)): (StatusCode, Json<Value>)| {
+            let msg = val["message"].as_str().unwrap_or("Invalid input");
+            (status, Json(json!({ "message": format!("Item #{}: {msg}", idx + 1) })))
+        };
+
+        let species =
+            validate_required_max(item.species, "Species scientific name", MAX_SPECIES_NAME_CHARS)
+                .map_err(map_err)?;
+        let group =
+            validate_optional_max(item.group, "Group", MAX_TAXONOMY_CHARS).map_err(map_err)?;
+        let threatened_symbol = validate_optional_max(
+            item.threatened_symbol,
+            "Threatened symbol",
+            MAX_THREATENED_SYMBOL_CHARS,
+        )
+        .map_err(map_err)?
+        .map(|s| s.to_uppercase());
+
+        validated.push(ValidatedPatchItem {
+            id,
+            species,
+            group,
+            threatened_symbol,
+        });
+    }
+
+    let mut tx = state.db.begin().await.map_err(|e| {
+        eprintln!("Failed to start bulk patch transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    let mut updated_items = Vec::with_capacity(validated.len());
+    for (idx, item) in validated.into_iter().enumerate() {
+        let before = sqlx::query_as::<_, SpeciesListBaseRow>(
+            "SELECT id::text, \"group\", family, genus, species, threatened_symbol
+             FROM species
+             WHERE id = $1::uuid
+             FOR UPDATE",
+        )
+        .bind(&item.id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| {
+            if is_pg_code(&e, "22P02") {
+                return not_found(&format!("Item #{}: species not found", idx + 1));
+            }
+            eprintln!("Failed to lock species for bulk patch: {e:?}");
+            internal_server_error()
+        })?;
+
+        let Some(before) = before else {
+            return Err(not_found(&format!("Item #{}: species not found", idx + 1)));
+        };
+
+        let updated = sqlx::query_as::<_, SpeciesListBaseRow>(
+            "UPDATE species
+             SET species = $2,
+                 \"group\" = $3,
+                 threatened_symbol = $4,
+                 updated_at = NOW()
+             WHERE id = $1::uuid
+             RETURNING id::text, \"group\", family, genus, species, threatened_symbol",
+        )
+        .bind(&item.id)
+        .bind(&item.species)
+        .bind(&item.group)
+        .bind(&item.threatened_symbol)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| {
+            map_species_write_error(e, &format!("Failed to patch species #{}", idx + 1))
+        })?;
+
+        record_audit_log_in_tx(
+            &mut tx,
+            &audit,
+            AuditEntry {
+                action: "species.bulk_patch",
+                target_table: "species",
+                target_id: &updated.id,
+                before_state: serde_json::to_value(&before).ok(),
+                after_state: serde_json::to_value(&updated).ok(),
+            },
+        )
+        .await?;
+
+        updated_items.push(updated);
+    }
+
+    tx.commit().await.map_err(|e| {
+        eprintln!("Failed to commit bulk patch transaction: {e:?}");
+        internal_server_error()
+    })?;
+
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "message": format!("Updated {} species successfully", updated_items.len()),
+            "count": updated_items.len(),
+            "items": updated_items,
         })),
     ))
 }

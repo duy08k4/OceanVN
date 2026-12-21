@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cn } from "@/src/lib/cn";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
 import type {
-  Species,
+  SpeciesListItem,
   SpeciesMobileColumns,
   ThreatenedSpeciesLevel,
 } from "@/src/types";
@@ -16,7 +16,7 @@ import ScientificName from "./ScientificName";
 import ThreatenedLevelBar from "./ThreatenedLevelBar";
 
 interface SpeciesCardProps {
-  item: Species;
+  item: SpeciesListItem;
   mobileColumns?: SpeciesMobileColumns;
   threatenedLevels?: ThreatenedSpeciesLevel[];
 }

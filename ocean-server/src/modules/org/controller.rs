@@ -21,9 +21,11 @@ pub fn router() -> OpenApiRouter<AppState> {
 
     let admin_routes = OpenApiRouter::new()
         .routes(routes!(service::upsert_organization).layer(require_permissions(&["org::info::update"])))
+        .routes(routes!(service::list_admin_members))
         .routes(routes!(service::create_member).layer(require_permissions(&["org::member::create"])))
         .routes(routes!(service::update_member).layer(require_permissions(&["org::member::update"])))
         .routes(routes!(service::delete_member).layer(require_permissions(&["org::member::delete"])))
+        .routes(routes!(service::list_admin_contributors))
         .routes(
             routes!(service::create_contributor)
                 .layer(require_permissions(&["org::contributor::create"])),
@@ -36,6 +38,7 @@ pub fn router() -> OpenApiRouter<AppState> {
             routes!(service::delete_contributor)
                 .layer(require_permissions(&["org::contributor::delete"])),
         )
+        .routes(routes!(service::list_admin_partners))
         .routes(routes!(service::create_partner).layer(require_permissions(&["org::partner::create"])))
         .routes(routes!(service::update_partner).layer(require_permissions(&["org::partner::update"])))
         .routes(routes!(service::delete_partner).layer(require_permissions(&["org::partner::delete"])))

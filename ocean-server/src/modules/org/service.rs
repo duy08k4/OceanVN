@@ -45,6 +45,21 @@ impl PersonTable {
         }
     }
 
+    fn public_list_sql(self) -> &'static str {
+        match self {
+            Self::Members => {
+                "SELECT id::text, thumbnail, name, affiliation, description
+                 FROM members
+                 ORDER BY created_at ASC, name ASC"
+            }
+            Self::Contributors => {
+                "SELECT id::text, thumbnail, name, affiliation, description
+                 FROM contributors
+                 ORDER BY created_at ASC, name ASC"
+            }
+        }
+    }
+
     fn create_sql(self) -> &'static str {
         match self {
             Self::Members => {
@@ -232,11 +247,28 @@ struct PersonRow {
 }
 
 #[derive(Serialize, FromRow)]
+struct PublicPersonRow {
+    id: String,
+    thumbnail: Option<String>,
+    name: String,
+    affiliation: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Serialize, FromRow)]
 struct PartnerRow {
     id: String,
     name: String,
     logo_url: String,
     cloudinary_public_id: Option<String>,
+    website_url: String,
+}
+
+#[derive(Serialize, FromRow)]
+struct PublicPartnerRow {
+    id: String,
+    name: String,
+    logo_url: String,
     website_url: String,
 }
 
@@ -256,6 +288,18 @@ struct ContributionQrRow {
 }
 
 #[derive(Serialize, FromRow)]
+struct PublicContributionQrRow {
+    id: String,
+    group_name: String,
+    representative: String,
+    account_number: String,
+    bank_name: String,
+    qr_url: String,
+    note: Option<String>,
+    is_active: bool,
+}
+
+#[derive(Serialize, FromRow)]
 struct ContributionFormRow {
     id: String,
     kind: String,
@@ -264,6 +308,15 @@ struct ContributionFormRow {
     is_active: bool,
     created_at: String,
     updated_at: String,
+}
+
+#[derive(Serialize, FromRow)]
+struct PublicContributionFormRow {
+    id: String,
+    kind: String,
+    title: String,
+    form_url: String,
+    is_active: bool,
 }
 
 fn internal_server_error() -> (StatusCode, Json<Value>) {
@@ -354,6 +407,19 @@ async fn list_people_rows(
         .await
         .map_err(|e| {
             eprintln!("Failed to list {}s: {e:?}", table.label());
+            internal_server_error()
+        })
+}
+
+async fn list_public_people_rows(
+    db: &PgPool,
+    table: PersonTable,
+) -> Result<Vec<PublicPersonRow>, (StatusCode, Json<Value>)> {
+    sqlx::query_as::<_, PublicPersonRow>(table.public_list_sql())
+        .fetch_all(db)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to list public {}s: {e:?}", table.label());
             internal_server_error()
         })
 }
@@ -750,6 +816,27 @@ pub async fn upsert_organization(
 pub async fn list_members(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let members = list_public_people_rows(&state.db, PersonTable::Members).await?;
+    Ok((StatusCode::OK, Json(json!({ "members": members }))))
+}
+
+#[utoipa::path(
+    get,
+    path = "/admin/org/members",
+    tag = "Organization",
+    summary = "List team members including Cloudinary IDs (Admin/Operator)",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Members list for admin management", content_type = "application/json"),
+        (status = 401, description = "Unauthorized", content_type = "application/json"),
+        (status = 403, description = "Forbidden", content_type = "application/json"),
+        (status = 500, description = "Internal server error", content_type = "application/json"),
+    )
+)]
+#[axum::debug_handler]
+pub async fn list_admin_members(
+    State(state): State<AppState>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let members = list_people_rows(&state.db, PersonTable::Members).await?;
     Ok((StatusCode::OK, Json(json!({ "members": members }))))
 }
@@ -839,6 +926,30 @@ pub async fn delete_member(
 )]
 #[axum::debug_handler]
 pub async fn list_contributors(
+    State(state): State<AppState>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let contributors = list_public_people_rows(&state.db, PersonTable::Contributors).await?;
+    Ok((
+        StatusCode::OK,
+        Json(json!({ "contributors": contributors })),
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/admin/org/contributors",
+    tag = "Organization",
+    summary = "List contributors including Cloudinary IDs (Admin/Operator)",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Contributors list for admin management", content_type = "application/json"),
+        (status = 401, description = "Unauthorized", content_type = "application/json"),
+        (status = 403, description = "Forbidden", content_type = "application/json"),
+        (status = 500, description = "Internal server error", content_type = "application/json"),
+    )
+)]
+#[axum::debug_handler]
+pub async fn list_admin_contributors(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let contributors = list_people_rows(&state.db, PersonTable::Contributors).await?;
@@ -933,6 +1044,38 @@ pub async fn delete_contributor(
 pub async fn list_partners(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let partners = sqlx::query_as::<_, PublicPartnerRow>(
+        "SELECT id::text, name, logo_url, website_url
+         FROM organization_contributors
+         ORDER BY created_at ASC, name ASC",
+    )
+    .fetch_all(&state.db)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to list partners: {e:?}");
+        internal_server_error()
+    })?;
+
+    Ok((StatusCode::OK, Json(json!({ "partners": partners }))))
+}
+
+#[utoipa::path(
+    get,
+    path = "/admin/org/partners",
+    tag = "Organization",
+    summary = "List partners including Cloudinary IDs (Admin/Operator)",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Partners list for admin management", content_type = "application/json"),
+        (status = 401, description = "Unauthorized", content_type = "application/json"),
+        (status = 403, description = "Forbidden", content_type = "application/json"),
+        (status = 500, description = "Internal server error", content_type = "application/json"),
+    )
+)]
+#[axum::debug_handler]
+pub async fn list_admin_partners(
+    State(state): State<AppState>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let partners = sqlx::query_as::<_, PartnerRow>(
         "SELECT id::text, name, logo_url, cloudinary_public_id, website_url
          FROM organization_contributors
@@ -941,7 +1084,7 @@ pub async fn list_partners(
     .fetch_all(&state.db)
     .await
     .map_err(|e| {
-        eprintln!("Failed to list partners: {e:?}");
+        eprintln!("Failed to list admin partners: {e:?}");
         internal_server_error()
     })?;
 
@@ -1219,6 +1362,52 @@ async fn fetch_contributions(
     Ok((qrs, forms))
 }
 
+async fn fetch_public_contributions(
+    db: &PgPool,
+) -> Result<(Vec<PublicContributionQrRow>, Vec<PublicContributionFormRow>), (StatusCode, Json<Value>)>
+{
+    let qrs = sqlx::query_as::<_, PublicContributionQrRow>(
+        "SELECT
+            id::text,
+            group_name,
+            representative,
+            account_number,
+            bank_name,
+            qr_url,
+            note,
+            is_active
+         FROM contribution_qrs
+         WHERE is_active = true
+         ORDER BY created_at ASC",
+    )
+    .fetch_all(db)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to query public contribution QRs: {e:?}");
+        internal_server_error()
+    })?;
+
+    let forms = sqlx::query_as::<_, PublicContributionFormRow>(
+        "SELECT
+            id::text,
+            kind,
+            title,
+            form_url,
+            is_active
+         FROM contribution_forms
+         WHERE is_active = true
+         ORDER BY created_at ASC",
+    )
+    .fetch_all(db)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to query public contribution forms: {e:?}");
+        internal_server_error()
+    })?;
+
+    Ok((qrs, forms))
+}
+
 #[utoipa::path(
     get,
     path = "/org/contributions",
@@ -1233,7 +1422,7 @@ async fn fetch_contributions(
 pub async fn get_public_contributions(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    let (qrs, forms) = fetch_contributions(&state.db, true).await?;
+    let (qrs, forms) = fetch_public_contributions(&state.db).await?;
     Ok((StatusCode::OK, Json(json!({ "qrs": qrs, "forms": forms }))))
 }
 

@@ -6,7 +6,7 @@ import {
   fetchAdminPosts,
   type PaginatedAdminPostsResponse,
 } from "@/src/screens/AdminPosts/service";
-import { fetchSpeciesList } from "@/src/screens/AdminSpecies/service";
+import { fetchPublicSpeciesSummary } from "@/src/screens/Species/service";
 import { fetchAdminUsers } from "@/src/screens/AdminUsers/service";
 
 export const ADMIN_DASHBOARD_QUERY_KEYS = {
@@ -20,8 +20,8 @@ export const ADMIN_DASHBOARD_QUERY_KEYS = {
 };
 
 export async function fetchDashboardSpeciesCount(): Promise<number> {
-  const res = await fetchSpeciesList({ page: 1, limit: 1 });
-  return res.total;
+  const res = await fetchPublicSpeciesSummary({ auth: true });
+  return res.species_total;
 }
 
 export async function fetchDashboardDocumentsCount(): Promise<number> {

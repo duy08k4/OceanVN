@@ -3,6 +3,7 @@ import { buildQueryString } from "@/src/screens/Admin/adminConfig";
 import type {
   AccountStatus,
   AdminUser,
+  AdminUserListItem,
   UserRole,
   UserSex,
 } from "@/src/types";
@@ -17,7 +18,7 @@ export interface AdminUserListParams {
 }
 
 export interface PaginatedAdminUsersResponse {
-  items: AdminUser[];
+  items: AdminUserListItem[];
   total: number;
   page: number;
   limit: number;

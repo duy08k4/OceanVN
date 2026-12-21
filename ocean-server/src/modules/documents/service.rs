@@ -36,6 +36,18 @@ struct DocumentRow {
     updated_at: String,
 }
 
+#[derive(Serialize, FromRow)]
+struct DocumentAdminListRow {
+    id: String,
+    name: String,
+    path: String,
+    release_year: Option<String>,
+    author: Option<String>,
+    locality: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+
 #[derive(Debug)]
 pub(super) struct ValidatedDocumentInput {
     pub(super) name: String,
@@ -131,6 +143,10 @@ pub async fn list_documents(
     let search = normalize_optional(query.search);
     let year_period = query.year_period.unwrap_or(DocumentYearPeriod::All).as_str();
     let sort = query.sort.unwrap_or(DocumentSortOption::YearDesc).as_str();
+    let is_admin_view = query
+        .view
+        .as_deref()
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("admin"));
 
     let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)
@@ -161,45 +177,89 @@ pub async fn list_documents(
         internal_server_error()
     })?;
 
-    let items = sqlx::query_as::<_, DocumentRow>(
-        "SELECT id::text, name, path, release_year, author, locality, abstract,
-                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
-                to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
-         FROM documents
-         WHERE ($1::text IS NULL OR btrim(COALESCE(locality, '')) = $1)
-           AND (
-             $2::text = 'all'
-             OR ($2 = '2020-now' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int >= 2020)
-             OR ($2 = '2010-2019' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int BETWEEN 2010 AND 2019)
-             OR ($2 = 'before-2010' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int < 2010)
-           )
-           AND (
-             $3::text IS NULL
-             OR name ILIKE '%' || $3 || '%'
-             OR COALESCE(author, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(locality, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(abstract, '') ILIKE '%' || $3 || '%'
-             OR COALESCE(release_year, '') ILIKE '%' || $3 || '%'
-           )
-         ORDER BY
-           CASE WHEN $4 = 'name-asc' THEN name END ASC,
-           CASE WHEN $4 = 'year-asc' THEN COALESCE(substring(COALESCE(release_year, '') from '.*(\\d{4})')::int, -1) END ASC,
-           CASE WHEN $4 = 'year-desc' THEN COALESCE(substring(COALESCE(release_year, '') from '.*(\\d{4})')::int, -1) END DESC,
-           name ASC
-         LIMIT $5 OFFSET $6",
-    )
-    .bind(&locality)
-    .bind(year_period)
-    .bind(&search)
-    .bind(sort)
-    .bind(i64::from(limit))
-    .bind(offset)
-    .fetch_all(&state.db)
-    .await
-    .map_err(|e| {
-        eprintln!("Failed to list documents: {e:?}");
-        internal_server_error()
-    })?;
+    let items: Value = if is_admin_view {
+        let rows = sqlx::query_as::<_, DocumentAdminListRow>(
+            "SELECT id::text, name, path, release_year, author, locality,
+                    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+                    to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
+             FROM documents
+             WHERE ($1::text IS NULL OR btrim(COALESCE(locality, '')) = $1)
+               AND (
+                 $2::text = 'all'
+                 OR ($2 = '2020-now' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int >= 2020)
+                 OR ($2 = '2010-2019' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int BETWEEN 2010 AND 2019)
+                 OR ($2 = 'before-2010' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int < 2010)
+               )
+               AND (
+                 $3::text IS NULL
+                 OR name ILIKE '%' || $3 || '%'
+                 OR COALESCE(author, '') ILIKE '%' || $3 || '%'
+                 OR COALESCE(locality, '') ILIKE '%' || $3 || '%'
+                 OR COALESCE(abstract, '') ILIKE '%' || $3 || '%'
+                 OR COALESCE(release_year, '') ILIKE '%' || $3 || '%'
+               )
+             ORDER BY
+               CASE WHEN $4 = 'name-asc' THEN name END ASC,
+               CASE WHEN $4 = 'year-asc' THEN COALESCE(substring(COALESCE(release_year, '') from '.*(\\d{4})')::int, -1) END ASC,
+               CASE WHEN $4 = 'year-desc' THEN COALESCE(substring(COALESCE(release_year, '') from '.*(\\d{4})')::int, -1) END DESC,
+               name ASC
+             LIMIT $5 OFFSET $6",
+        )
+        .bind(&locality)
+        .bind(year_period)
+        .bind(&search)
+        .bind(sort)
+        .bind(i64::from(limit))
+        .bind(offset)
+        .fetch_all(&state.db)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to list admin documents: {e:?}");
+            internal_server_error()
+        })?;
+        json!(rows)
+    } else {
+        let rows = sqlx::query_as::<_, DocumentRow>(
+            "SELECT id::text, name, path, release_year, author, locality, abstract,
+                    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+                    to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
+             FROM documents
+             WHERE ($1::text IS NULL OR btrim(COALESCE(locality, '')) = $1)
+               AND (
+                 $2::text = 'all'
+                 OR ($2 = '2020-now' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int >= 2020)
+                 OR ($2 = '2010-2019' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int BETWEEN 2010 AND 2019)
+                 OR ($2 = 'before-2010' AND substring(COALESCE(release_year, '') from '.*(\\d{4})')::int < 2010)
+               )
+               AND (
+                 $3::text IS NULL
+                 OR name ILIKE '%' || $3 || '%'
+                 OR COALESCE(author, '') ILIKE '%' || $3 || '%'
+                 OR COALESCE(locality, '') ILIKE '%' || $3 || '%'
+                 OR COALESCE(abstract, '') ILIKE '%' || $3 || '%'
+                 OR COALESCE(release_year, '') ILIKE '%' || $3 || '%'
+               )
+             ORDER BY
+               CASE WHEN $4 = 'name-asc' THEN name END ASC,
+               CASE WHEN $4 = 'year-asc' THEN COALESCE(substring(COALESCE(release_year, '') from '.*(\\d{4})')::int, -1) END ASC,
+               CASE WHEN $4 = 'year-desc' THEN COALESCE(substring(COALESCE(release_year, '') from '.*(\\d{4})')::int, -1) END DESC,
+               name ASC
+             LIMIT $5 OFFSET $6",
+        )
+        .bind(&locality)
+        .bind(year_period)
+        .bind(&search)
+        .bind(sort)
+        .bind(i64::from(limit))
+        .bind(offset)
+        .fetch_all(&state.db)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to list documents: {e:?}");
+            internal_server_error()
+        })?;
+        json!(rows)
+    };
 
     let total_pages = if total == 0 {
         1

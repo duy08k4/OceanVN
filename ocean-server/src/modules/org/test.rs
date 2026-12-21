@@ -87,15 +87,18 @@ mod tests {
         let sample_id = "550e8400-e29b-41d4-a716-446655440000";
         let admin_routes = [
             (Method::PUT, "/admin/org".to_string()),
+            (Method::GET, "/admin/org/members".to_string()),
             (Method::POST, "/admin/org/members".to_string()),
             (Method::PUT, format!("/admin/org/members/{sample_id}")),
             (Method::DELETE, format!("/admin/org/members/{sample_id}")),
+            (Method::GET, "/admin/org/contributors".to_string()),
             (Method::POST, "/admin/org/contributors".to_string()),
             (Method::PUT, format!("/admin/org/contributors/{sample_id}")),
             (
                 Method::DELETE,
                 format!("/admin/org/contributors/{sample_id}"),
             ),
+            (Method::GET, "/admin/org/partners".to_string()),
             (Method::POST, "/admin/org/partners".to_string()),
             (Method::PUT, format!("/admin/org/partners/{sample_id}")),
             (Method::DELETE, format!("/admin/org/partners/{sample_id}")),

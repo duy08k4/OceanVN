@@ -118,6 +118,21 @@ pub struct SpeciesBulkUpdateRequest {
 }
 
 #[derive(Deserialize, ToSchema)]
+pub struct SpeciesBulkPatchItem {
+    #[schema(example = "550e8400-e29b-41d4-a716-446655440000")]
+    pub id: String,
+    #[schema(example = "Isopora palifera (Lamarck, 1816)")]
+    pub species: String,
+    pub group: Option<String>,
+    pub threatened_symbol: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SpeciesBulkPatchRequest {
+    pub items: Vec<SpeciesBulkPatchItem>,
+}
+
+#[derive(Deserialize, ToSchema)]
 pub struct SpeciesBulkDeleteRequest {
     pub ids: Vec<String>,
 }
@@ -126,6 +141,7 @@ pub struct SpeciesBulkDeleteRequest {
 pub struct SpeciesListQuery {
     pub page: Option<u32>,
     pub limit: Option<u32>,
+    pub view: Option<String>,
     pub search: Option<String>,
     pub group: Option<String>,
     pub threatened_symbol: Option<String>,

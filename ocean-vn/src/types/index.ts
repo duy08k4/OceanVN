@@ -13,7 +13,9 @@ export type {
 export type {
   AccountStatus,
   AdminUser,
+  AdminUserListItem,
   AuditLogEntry,
+  AuditLogListItem,
   OrganizationInfo,
   OrgPartnerItem,
   OrgPersonItem,
@@ -35,8 +37,11 @@ export type {
   ActivitySortOrder,
   ActivityTimeRange,
   ActivityTypeFilter,
+  AdminPostListItem,
   Post,
   PostAsset,
+  PostCoverAsset,
+  PostListItem,
   PostType,
   PostTypeMeta,
   PublicPostType,
@@ -54,6 +59,7 @@ export type {
   ContributionQr,
 } from "./contribution.type";
 export type {
+  DocumentAdminListItem,
   DocumentItem,
   DocumentSortOption,
   DocumentYearPeriod,
@@ -74,6 +80,8 @@ export type {
   SpeciesCommonName,
   SpeciesCoordinate,
   SpeciesFilterOption,
+  SpeciesListCounts,
+  SpeciesListItem,
   SpeciesMapItem,
   SpeciesMobileColumns,
   SpeciesMobileLayoutOption,

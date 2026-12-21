@@ -48,6 +48,7 @@ impl DocumentSortOption {
 pub struct DocumentListQuery {
     pub page: Option<u32>,
     pub limit: Option<u32>,
+    pub view: Option<String>,
     pub search: Option<String>,
     pub locality: Option<String>,
     pub year_period: Option<DocumentYearPeriod>,

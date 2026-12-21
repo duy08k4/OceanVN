@@ -97,18 +97,21 @@ export async function fetchOrganizationInfo(options?: {
 export async function fetchOrgMembers(options?: {
   auth?: boolean;
 }): Promise<OrgPersonItem[]> {
-  const res = await apiGet<{ members: OrgPersonItem[] }>("/org/members", {
-    auth: options?.auth ?? false,
-  });
+  const isAuth = options?.auth ?? false;
+  const res = await apiGet<{ members: OrgPersonItem[] }>(
+    isAuth ? "/admin/org/members" : "/org/members",
+    { auth: isAuth }
+  );
   return res.members;
 }
 
 export async function fetchOrgContributors(options?: {
   auth?: boolean;
 }): Promise<OrgPersonItem[]> {
+  const isAuth = options?.auth ?? false;
   const res = await apiGet<{ contributors: OrgPersonItem[] }>(
-    "/org/contributors",
-    { auth: options?.auth ?? false }
+    isAuth ? "/admin/org/contributors" : "/org/contributors",
+    { auth: isAuth }
   );
   return res.contributors;
 }
@@ -116,9 +119,11 @@ export async function fetchOrgContributors(options?: {
 export async function fetchOrgPartners(options?: {
   auth?: boolean;
 }): Promise<OrgPartnerItem[]> {
-  const res = await apiGet<{ partners: OrgPartnerItem[] }>("/org/partners", {
-    auth: options?.auth ?? false,
-  });
+  const isAuth = options?.auth ?? false;
+  const res = await apiGet<{ partners: OrgPartnerItem[] }>(
+    isAuth ? "/admin/org/partners" : "/org/partners",
+    { auth: isAuth }
+  );
   return res.partners;
 }
 

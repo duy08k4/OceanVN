@@ -2,6 +2,7 @@ import {
   ApiError,
   apiDelete,
   apiGet,
+  apiPatch,
   apiPost,
   apiPut,
   purgePublicCache,
@@ -23,6 +24,7 @@ import { fetchRawThreatenedLevels } from "@/src/screens/Species/service";
 import type {
   Species,
   SpeciesImportPreviewItem,
+  SpeciesListItem,
   SpeciesThreatenedFilter,
   ThreatenedLevelRecord,
 } from "@/src/types";
@@ -503,7 +505,7 @@ export interface SpeciesListParams {
 }
 
 export interface PaginatedSpeciesResponse {
-  items: Species[];
+  items: SpeciesListItem[];
   total: number;
   page: number;
   limit: number;
@@ -543,31 +545,12 @@ export interface SpeciesFormSubmitPayload {
   thumbnails: SpeciesThumbnailDraftPayload[];
 }
 
-export interface SpeciesBulkUpdateItemPayload {
+export interface SpeciesBulkPatchItemPayload {
   id: string;
   species: string;
   group: string | null;
-  phylum: string | null;
-  class: string | null;
-  order: string | null;
-  family: string | null;
-  genus: string | null;
   threatened_symbol: string | null;
-  impact: string | null;
-  description: string | null;
-  characteristic: string | null;
-  habitat: string | null;
-  vietnam_distribution: string | null;
-  global_distribution: string | null;
 }
-
-export const ADMIN_SPECIES_QUERY_KEYS = {
-  all: ["admin", "species"] as const,
-  list: (params: SpeciesListParams) =>
-    ["admin", "species", "list", params] as const,
-  groups: ["admin", "species", "groups"] as const,
-  detail: (id: string) => ["admin", "species", "detail", id] as const,
-};
 
 export function fetchSpeciesList(
   params: SpeciesListParams
@@ -575,6 +558,7 @@ export function fetchSpeciesList(
   const qs = buildQueryString({
     page: params.page,
     limit: params.limit,
+    view: "admin",
     search: params.search,
     group: params.group && params.group !== "all" ? params.group : undefined,
     threatened_symbol:
@@ -584,6 +568,14 @@ export function fetchSpeciesList(
   });
   return apiGet<PaginatedSpeciesResponse>(`/species${qs}`);
 }
+
+export const ADMIN_SPECIES_QUERY_KEYS = {
+  all: ["admin", "species"] as const,
+  list: (params: SpeciesListParams) =>
+    ["admin", "species", "list", params] as const,
+  groups: ["admin", "species", "groups"] as const,
+  detail: (id: string) => ["admin", "species", "detail", id] as const,
+};
 
 export async function fetchSpeciesGroups(): Promise<string[]> {
   const res = await apiGet<{ groups: string[] }>("/species/groups");
@@ -674,33 +666,46 @@ export async function deleteSpeciesWithCleanup(id: string): Promise<{
   return { ...res, cleanupFailedCount: cleanup.failedCount };
 }
 
-export async function bulkUpdateSpecies(
-  items: SpeciesBulkUpdateItemPayload[]
+export async function bulkPatchSpecies(
+  items: SpeciesBulkPatchItemPayload[]
 ): Promise<{
   message: string;
   count: number;
-  items: Species[];
-  cleanupFailedCount: number;
+  items: Array<{
+    id: string;
+    group: string | null;
+    family: string | null;
+    genus: string | null;
+    species: string;
+    threatened_symbol: string | null;
+  }>;
 }> {
-  const updatedItems: Species[] = [];
-  const removedPublicIds: string[] = [];
+  const updatedItems: Array<{
+    id: string;
+    group: string | null;
+    family: string | null;
+    genus: string | null;
+    species: string;
+    threatened_symbol: string | null;
+  }> = [];
 
   for (let i = 0; i < items.length; i += CLOUDINARY_DELETE_CHUNK_SIZE) {
     const chunk = items.slice(i, i + CLOUDINARY_DELETE_CHUNK_SIZE);
-    const res = await apiPut<{
+    const res = await apiPatch<{
       message: string;
       count: number;
-      items: Species[];
-      removed_cloudinary_public_ids?: string[];
+      items: Array<{
+        id: string;
+        group: string | null;
+        family: string | null;
+        genus: string | null;
+        species: string;
+        threatened_symbol: string | null;
+      }>;
     }>("/admin/species/bulk", { items: chunk });
     updatedItems.push(...res.items);
-    if (res.removed_cloudinary_public_ids?.length) {
-      removedPublicIds.push(...res.removed_cloudinary_public_ids);
-    }
   }
 
-  const cleanup =
-    await cleanupReplacedOrDeletedCloudinaryAssets(removedPublicIds);
   if (updatedItems.length > 0) {
     await purgePublicCache(["species"]);
   }
@@ -708,7 +713,6 @@ export async function bulkUpdateSpecies(
     message: `Updated ${updatedItems.length} species`,
     count: updatedItems.length,
     items: updatedItems,
-    cleanupFailedCount: cleanup.failedCount,
   };
 }
 

@@ -5,6 +5,7 @@ import {
 } from "@/src/lib/apiClient";
 import type {
   Species,
+  SpeciesListItem,
   SpeciesSummary,
   SpeciesThreatenedFilter,
   ThreatenedLevelRecord,
@@ -26,7 +27,7 @@ export interface PublicSpeciesListParams {
 }
 
 export interface PaginatedPublicSpeciesResponse {
-  items: Species[];
+  items: SpeciesListItem[];
   total: number;
   page: number;
   limit: number;
@@ -56,6 +57,7 @@ export function fetchPublicSpeciesList(
   const qs = buildQueryString({
     page: params.page,
     limit: params.limit,
+    view: "card",
     search: params.search,
     group: params.group && params.group !== "all" ? params.group : undefined,
     threatened_symbol:

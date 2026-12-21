@@ -10,7 +10,7 @@ import {
   saveWithCloudinaryMediaList,
 } from "@/src/lib/cloudinary";
 import { buildQueryString } from "@/src/screens/Admin/adminConfig";
-import type { Post, PostType } from "@/src/types";
+import type { AdminPostListItem, Post, PostType } from "@/src/types";
 
 export interface AdminPost extends Post {
   author_id?: string | null;
@@ -36,7 +36,7 @@ export interface AdminPostListParams {
 }
 
 export interface PaginatedAdminPostsResponse {
-  items: AdminPost[];
+  items: AdminPostListItem[];
   total: number;
   page: number;
   limit: number;

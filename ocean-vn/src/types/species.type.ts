@@ -75,6 +75,28 @@ export interface SpeciesThumbnail {
   updated_at?: string;
 }
 
+export interface SpeciesListCounts {
+  common_names: number;
+  coordinates: number;
+  references: number;
+  thumbnails: number;
+}
+
+/**
+ * Dữ liệu danh sách rút gọn từ `GET /species` (public `view=card` hoặc admin `view=admin`).
+ */
+export interface SpeciesListItem {
+  id: string;
+  group: string | null;
+  family: string | null;
+  genus: string | null;
+  species: string | null;
+  threatened_symbol: ThreatenedSymbol | null;
+  common_names: SpeciesCommonName[];
+  thumbnails: SpeciesThumbnail[];
+  counts?: SpeciesListCounts;
+}
+
 export type SpeciesTaxonomyRank =
   | "phylum"
   | "class"

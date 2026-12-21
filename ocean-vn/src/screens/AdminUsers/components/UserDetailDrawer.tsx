@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { formatDateTimeVi } from "@/src/lib/format";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
@@ -12,7 +12,13 @@ import {
   AccountStatusBadge,
   RoleBadge,
 } from "@/src/screens/Admin/components/AdminStatusBadge";
-import type { AccountStatus, AdminUser, UserRole, UserSex } from "@/src/types";
+import type {
+  AccountStatus,
+  AdminUser,
+  AdminUserListItem,
+  UserRole,
+  UserSex,
+} from "@/src/types";
 import {
   ADMIN_USERS_QUERY_KEYS,
   fetchAdminUserDetail,
@@ -23,7 +29,7 @@ import {
 
 interface UserDetailDrawerProps {
   open: boolean;
-  initialUser: AdminUser | null;
+  initialUser: AdminUserListItem | AdminUser | null;
   currentUserId: string | null;
   isSuperadmin: boolean;
   canReadDetail: boolean;
@@ -142,23 +148,20 @@ function UserDetailDrawerContent({
   canUpdateStatus,
   onClose,
   onUpdated,
-}: Omit<UserDetailDrawerProps, "open"> & { initialUser: AdminUser }) {
+}: Omit<UserDetailDrawerProps, "open"> & {
+  initialUser: AdminUserListItem | AdminUser;
+}) {
   const queryClient = useQueryClient();
+  const hasFullProfile = "updated_at" in initialUser;
 
   const detailQuery = useQuery({
     queryKey: ADMIN_USERS_QUERY_KEYS.detail(initialUser.id),
     queryFn: () => fetchAdminUserDetail(initialUser.id),
     enabled: canReadDetail,
-    initialData: initialUser,
+    initialData: hasFullProfile ? (initialUser as AdminUser) : undefined,
   });
 
-  const user = detailQuery.data ?? initialUser;
-  const isSelf = currentUserId !== null && user.id === currentUserId;
-  const blockedBySuperadminGuard =
-    user.role === "superadmin" && !isSuperadmin;
-  const canEditProfile = canUpdateProfile && !blockedBySuperadminGuard;
-  const canEditStatus = canUpdateStatus && !isSelf && !blockedBySuperadminGuard;
-  const canEditRole = isSuperadmin && !isSelf;
+  const user = detailQuery.data ?? (hasFullProfile ? (initialUser as AdminUser) : null);
 
   async function syncCaches(updatedUser: AdminUser) {
     queryClient.setQueryData(
@@ -175,7 +178,7 @@ function UserDetailDrawerContent({
       phone?: string | null;
       address?: string | null;
       sex?: UserSex | null;
-    }) => updateAdminUserProfile(user.id, payload),
+    }) => updateAdminUserProfile(initialUser.id, payload),
     onSuccess: async (res) => {
       await syncCaches(res.user);
       toast.success("Đã cập nhật thông tin người dùng.");
@@ -184,7 +187,8 @@ function UserDetailDrawerContent({
   });
 
   const statusMutation = useMutation({
-    mutationFn: (status: AccountStatus) => updateAdminUserStatus(user.id, status),
+    mutationFn: (status: AccountStatus) =>
+      updateAdminUserStatus(initialUser.id, status),
     onSuccess: async (res, status) => {
       await syncCaches(res.user);
       toast.success(
@@ -197,13 +201,89 @@ function UserDetailDrawerContent({
   });
 
   const roleMutation = useMutation({
-    mutationFn: (role: UserRole) => updateAdminUserRole(user.id, role),
+    mutationFn: (role: UserRole) => updateAdminUserRole(initialUser.id, role),
     onSuccess: async (res, nextRole) => {
       await syncCaches(res.user);
       toast.success(`Đã chuyển vai trò tài khoản sang ${nextRole}.`);
     },
     onError: (err) => toast.error(formatAdminErrorMessage(err)),
   });
+
+  if (!user && canReadDetail && detailQuery.isPending) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title={initialUser.name}
+        subtitle={initialUser.email ?? initialUser.id}
+      >
+        <div className="flex items-center gap-2 py-8 text-xs text-foreground-muted">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Đang tải hồ sơ chi tiết tài khoản...</span>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  if (!user && canReadDetail && detailQuery.isError) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title={initialUser.name}
+        subtitle={initialUser.email ?? initialUser.id}
+      >
+        <div className="space-y-3 rounded-md border border-status-danger/30 bg-status-danger-soft p-4 text-xs text-status-danger">
+          <p>{formatAdminErrorMessage(detailQuery.error)}</p>
+          <button
+            type="button"
+            onClick={() => void detailQuery.refetch()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-status-danger/30 bg-background px-3 font-medium text-foreground hover:bg-surface"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AdminDrawer
+        open
+        onClose={onClose}
+        title={initialUser.name}
+        subtitle={initialUser.email ?? initialUser.id}
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface px-4 py-3">
+            <div className="flex items-center gap-4">
+              <RoleBadge role={initialUser.role} />
+              <AccountStatusBadge status={initialUser.account_status} />
+            </div>
+            <p className="font-mono text-[11px] text-foreground-muted">
+              Đăng nhập gần nhất:{" "}
+              {initialUser.last_login_at
+                ? formatDateTimeVi(initialUser.last_login_at)
+                : "Chưa đăng nhập"}
+            </p>
+          </div>
+          <p className="rounded-md border border-border bg-surface px-4 py-3 text-xs text-foreground-muted">
+            Cần quyền <code className="font-mono">users::account::read</code> để
+            xem hồ sơ chi tiết và thao tác chỉnh sửa tài khoản.
+          </p>
+        </div>
+      </AdminDrawer>
+    );
+  }
+
+  const isSelf = currentUserId !== null && user.id === currentUserId;
+  const blockedBySuperadminGuard =
+    user.role === "superadmin" && !isSuperadmin;
+  const canEditProfile = canUpdateProfile && !blockedBySuperadminGuard;
+  const canEditStatus = canUpdateStatus && !isSelf && !blockedBySuperadminGuard;
+  const canEditRole = isSuperadmin && !isSelf;
 
   const isBusy =
     profileMutation.isPending ||

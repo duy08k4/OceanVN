@@ -13,7 +13,12 @@ import {
   RoleBadge,
 } from "@/src/screens/Admin/components/AdminStatusBadge";
 import { fetchCurrentSession } from "@/src/screens/AdminLogin/service";
-import type { AccountStatus, AdminUser, UserRole } from "@/src/types";
+import type {
+  AccountStatus,
+  AdminUser,
+  AdminUserListItem,
+  UserRole,
+} from "@/src/types";
 import CreateAccountModal from "./components/CreateAccountModal";
 import UserDetailDrawer from "./components/UserDetailDrawer";
 import { ADMIN_USERS_QUERY_KEYS, fetchAdminUsers } from "./service";
@@ -51,7 +56,9 @@ export default function AdminUsersPage() {
   );
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
+  const [selectedUser, setSelectedUser] = useState<
+    AdminUserListItem | AdminUser | null
+  >(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

@@ -3,18 +3,19 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Globe, Images } from "lucide-react";
 import { formatDateVi, getExternalDomain } from "@/src/lib/format";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
-import type { Post } from "@/src/types";
-import { getPrimaryAsset } from "../postHelpers";
+import type { Post, PostListItem } from "@/src/types";
+import { getPostAssetsCount, getPrimaryAsset } from "../postHelpers";
 import PostTypeBadge from "./PostTypeBadge";
 
 interface FeaturedActivityCardProps {
-  post: Post;
+  post: Post | PostListItem;
 }
 
 export default function FeaturedActivityCard({
   post,
 }: FeaturedActivityCardProps) {
   const primaryAsset = getPrimaryAsset(post);
+  const assetsCount = getPostAssetsCount(post);
   const publishedDate = formatDateVi(post.published_at);
   const sourceDate = formatDateVi(post.source_published_at);
   const externalDomain = getExternalDomain(post.source_url);
@@ -115,10 +116,10 @@ export default function FeaturedActivityCard({
               />
             </span>
 
-            {post.assets.length > 1 && (
+            {assetsCount > 1 && (
               <span className="inline-flex items-center gap-1.5 font-mono text-xs text-foreground-muted">
                 <Images className="h-3.5 w-3.5 text-brand-steel" aria-hidden="true" />
-                <span>{post.assets.length} ảnh tư liệu</span>
+                <span>{assetsCount} ảnh tư liệu</span>
               </span>
             )}
           </div>

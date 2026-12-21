@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import ScrollReveal from "@/src/components/ScrollReveal";
 import { formatDateVi } from "@/src/lib/format";
-import type { Species, ThreatenedSpeciesLevel } from "@/src/types";
+import type { Species, SpeciesListItem, ThreatenedSpeciesLevel } from "@/src/types";
 import {
   buildTaxonomicTrail,
   getPrimaryThumbnail,
@@ -26,7 +26,7 @@ import ThreatenedLevelBar from "./components/ThreatenedLevelBar";
 
 interface SpeciesDetailPageProps {
   species: Species;
-  relatedSpecies: Species[];
+  relatedSpecies: Array<Species | SpeciesListItem>;
   threatenedLevels?: ThreatenedSpeciesLevel[];
 }
 
