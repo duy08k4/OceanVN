@@ -255,7 +255,7 @@ export default function SpeciesMapDetailPanel({
       {/* DESKTOP (>= sm): Panel độc lập bên tay phải */}
       <aside
         aria-label={`Thông tin chi tiết loài ${scientificName}`}
-        className="pointer-events-auto absolute top-4 right-4 bottom-9 z-30 hidden w-[380px] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-elevated sm:flex"
+        className="pointer-events-auto absolute top-4 right-4 bottom-9 z-30 hidden w-[380px] flex-col overflow-hidden rounded-xl border border-border bg-background shadow-elevated sm:flex"
       >
         <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2.5">
           <span className="text-xs font-semibold text-brand-steel-dark">

@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HeartHandshake, Menu, X } from "lucide-react";
+import ThemeToggle from "@/src/components/ThemeToggle";
 import { cn } from "@/src/lib/cn";
 
 export interface NavItem {
@@ -108,21 +109,25 @@ export default function PublicHeader() {
           })}
         </nav>
 
-        {/* Nút mở menu trên Mobile / Tablet */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((prev) => !prev)}
-          aria-expanded={mobileMenuOpen}
-          aria-controls="public-mobile-nav"
-          aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu"}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-surface-muted lg:hidden"
-        >
-          {mobileMenuOpen ? (
-            <X className="h-5 w-5" aria-hidden="true" />
-          ) : (
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          )}
-        </button>
+        {/* Chuyển giao diện Sáng/Tối + Nút mở menu trên Mobile / Tablet */}
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle className="h-9 w-9 sm:h-10 sm:w-10" />
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="public-mobile-nav"
+            aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu"}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-surface-muted lg:hidden"
+          >
+            {mobileMenuOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Menu Mobile / Tablet */}

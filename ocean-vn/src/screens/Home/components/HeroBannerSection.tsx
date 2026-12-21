@@ -167,7 +167,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
               type="button"
               onClick={handlePrevSlide}
               aria-label="Ảnh banner trước"
-              className="absolute top-1/2 left-4 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/80 bg-white/75 text-foreground shadow-sm transition-colors hover:bg-white md:inline-flex lg:left-6"
+              className="absolute top-1/2 left-4 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border/80 bg-background/80 text-foreground shadow-sm transition-colors hover:bg-background md:inline-flex lg:left-6"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -176,7 +176,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
               type="button"
               onClick={handleNextSlide}
               aria-label="Ảnh banner tiếp theo"
-              className="absolute top-1/2 right-4 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/80 bg-white/75 text-foreground shadow-sm transition-colors hover:bg-white md:inline-flex lg:right-6"
+              className="absolute top-1/2 right-4 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border/80 bg-background/80 text-foreground shadow-sm transition-colors hover:bg-background md:inline-flex lg:right-6"
             >
               <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -186,8 +186,8 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
         {/* Nội dung đặt thấp ở phần dưới để chừa thoáng vùng giữa ảnh, nền sáng trong suốt không làm nhòe */}
         <div className="pointer-events-none relative z-10 mx-auto w-full max-w-7xl px-4 pt-28 pb-8 sm:px-6 sm:pb-10 lg:px-8 lg:pb-12">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            {/* Box giới thiệu tổ chức nền sáng trong suốt (không blur) */}
-            <div className="pointer-events-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-white/80 bg-white/65 shadow-[0_20px_50px_rgba(0,0,0,0.18)]">
+            {/* Box giới thiệu tổ chức nền trong suốt (không blur) thích ứng Sáng/Tối */}
+            <div className="pointer-events-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-white/80 bg-white/65 shadow-[0_20px_50px_rgba(0,0,0,0.18)] dark:border-border/85 dark:bg-background/80">
               <div
                 aria-hidden="true"
                 className="h-1 w-full bg-[linear-gradient(90deg,var(--brand-sky)_0%,var(--brand-steel)_90%,var(--brand-coral)_100%)]"
@@ -211,17 +211,17 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
 
                   <Link
                     href="/about"
-                    className="rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-brand-steel-dark transition-colors hover:bg-white hover:text-brand-sky-dark"
+                    className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-brand-steel-dark transition-colors hover:bg-background hover:text-brand-sky-dark"
                   >
                     Tìm hiểu về chúng tôi →
                   </Link>
                 </div>
 
-                <h1 className="mt-3 text-2xl font-bold tracking-tight text-foreground [text-shadow:0_1px_10px_rgba(255,255,255,0.8)] sm:text-3xl">
+                <h1 className="mt-3 text-2xl font-bold tracking-tight text-foreground [text-shadow:0_1px_10px_rgba(255,255,255,0.8)] dark:[text-shadow:0_1px_10px_rgba(0,0,0,0.85)] sm:text-3xl">
                   {banner.title}
                 </h1>
 
-                <p className="mt-2 text-justify text-sm font-medium leading-relaxed text-foreground [text-shadow:0_1px_8px_rgba(255,255,255,0.85)] sm:text-base">
+                <p className="mt-2 text-justify text-sm font-medium leading-relaxed text-foreground [text-shadow:0_1px_8px_rgba(255,255,255,0.85)] dark:[text-shadow:0_1px_8px_rgba(0,0,0,0.85)] sm:text-base">
                   {banner.subtitle}
                 </p>
 
@@ -245,7 +245,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
                       onFocus={() => setIsSearchFocused(true)}
                       onBlur={() => setIsSearchFocused(false)}
                       placeholder={banner.searchPlaceholder}
-                      className="h-11 w-full rounded-md border border-border-strong bg-white/95 pr-3.5 pl-10 text-sm text-foreground placeholder:text-foreground-muted transition-colors focus:border-brand-sky focus:bg-white focus:outline-none"
+                      className="h-11 w-full rounded-md border border-border-strong bg-background/95 pr-3.5 pl-10 text-sm text-foreground placeholder:text-foreground-muted transition-colors focus:border-brand-sky focus:bg-background focus:outline-none"
                     />
                   </div>
 
@@ -255,7 +255,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
                         ? `/species?q=${encodeURIComponent(query.trim())}`
                         : banner.ctaHref
                     }
-                    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-brand-sky px-5 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-brand-sky-dark hover:text-white"
+                    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-brand-sky px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-sky-dark"
                   >
                     <span>{banner.ctaLabel}</span>
                     <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -272,7 +272,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
                     type="button"
                     onClick={() => setIsLightboxOpen(true)}
                     title="Bấm để xem ảnh toàn màn hình"
-                    className="inline-flex cursor-zoom-in items-center gap-1.5 rounded-full border border-white/80 bg-white/75 px-3 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-white"
+                    className="inline-flex cursor-zoom-in items-center gap-1.5 rounded-full border border-border/80 bg-background/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-background"
                   >
                     <Camera className="h-3.5 w-3.5 shrink-0 text-brand-steel" aria-hidden="true" />
                     <span>{currentSlide.photoCredit}</span>
@@ -281,7 +281,7 @@ export default function HeroBannerSection({ banner }: HeroBannerSectionProps) {
                 )}
 
                 {slideCount > 1 && (
-                  <div className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/75 px-3 py-1.5 shadow-sm">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/80 px-3 py-1.5 shadow-sm">
                     <button
                       type="button"
                       onClick={handlePrevSlide}

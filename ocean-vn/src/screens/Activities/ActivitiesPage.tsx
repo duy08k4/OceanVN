@@ -224,7 +224,7 @@ export default function ActivitiesPage() {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-brand-sky-dark hover:text-white"
+                className="mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
               >
                 Đặt lại bộ lọc
               </button>

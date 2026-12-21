@@ -108,7 +108,7 @@ export default function ContactChannelsSection({
                     href={channel.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-md bg-brand-sky px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-brand-sky-dark hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-brand-sky px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
                   >
                     <span>{channel.ctaLabel}</span>
                     <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />

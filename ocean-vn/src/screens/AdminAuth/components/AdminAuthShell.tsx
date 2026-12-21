@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import ThemeToggle from "@/src/components/ThemeToggle";
 
 interface AdminAuthShellProps {
   title: string;
@@ -50,9 +51,12 @@ export default function AdminAuthShell({
             <span>{backLabel}</span>
           </Link>
 
-          <span className="font-mono text-[11px] text-foreground-subtle">
-            SVBVN Admin
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-[11px] text-foreground-subtle">
+              SVBVN Admin
+            </span>
+            <ThemeToggle className="h-8 w-8" />
+          </div>
         </div>
 
         <div className="mx-auto my-auto w-full max-w-[400px] py-10">

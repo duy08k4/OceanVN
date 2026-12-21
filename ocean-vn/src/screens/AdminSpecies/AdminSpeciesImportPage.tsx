@@ -8,8 +8,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   FolderOpen,
+  HelpCircle,
   ImageOff,
   Loader2,
   MapPin,
@@ -20,11 +22,16 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
 import ScientificName from "@/src/screens/Species/components/ScientificName";
+import SpeciesImportGuideModal, {
+  STRUCTURE_TEMPLATE_URL,
+  type SpeciesImportGuideTab,
+} from "./components/SpeciesImportGuideModal";
 import type {
   SpeciesImportMatchGroup,
   SpeciesImportParseResult,
@@ -364,6 +371,7 @@ export default function AdminSpeciesImportPage() {
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
   const [progressModalOpen, setProgressModalOpen] = useState(false);
+  const [guideTab, setGuideTab] = useState<SpeciesImportGuideTab | null>(null);
   const [confirmCountdown, setConfirmCountdown] = useState(0);
   const [importState, setImportState] = useState<ImportFlowState>("idle");
   const [importModeLabel, setImportModeLabel] = useState<string>("");
@@ -972,6 +980,10 @@ export default function AdminSpeciesImportPage() {
   }, [importState, progress]);
 
   const isBusy = importMutation.isPending || rollbackMutation.isPending;
+  const activeThreatenedLevels =
+    threatenedLevelsQuery.data && threatenedLevelsQuery.data.length > 0
+      ? threatenedLevelsQuery.data
+      : THREATENED_SPECIES_LEVELS;
 
   useEffect(() => {
     if (!isBusy) return;
@@ -987,7 +999,7 @@ export default function AdminSpeciesImportPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Thêm nhiều loài"
-        description="Chọn bảng dữ liệu Excel và thư mục ảnh để đối khớp theo tên khoa học trước khi tải lên từng cụm 30 loài."
+        description="Đối khớp bảng Excel và thư mục ảnh theo tên khoa học trước khi tải lên."
         actions={
           <>
             <Link
@@ -1011,109 +1023,181 @@ export default function AdminSpeciesImportPage() {
       />
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="flex flex-col justify-between rounded-lg border border-dashed border-border-strong bg-background p-4 transition-colors hover:border-foreground">
-          <label className="flex flex-1 cursor-pointer flex-col justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-foreground">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground">
                 {excelParsing ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 ) : (
                   <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
                 )}
               </div>
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  1. File Excel dữ liệu loài (.xlsx, .csv)
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-semibold text-foreground">
+                  1. File dữ liệu loài
                 </h2>
-                <p className="mt-1 text-justify text-xs leading-relaxed text-foreground-muted">
-                  Hỗ trợ file nhiều sheet: hệ thống lấy danh sách sheet để bạn tự chọn. Ô không có dữ liệu hãy để trống; dòng cùng Tên khoa học được tự động gộp.
+                <p className="text-[11px] text-foreground-muted">
+                  Định dạng .xlsx hoặc .csv
                 </p>
               </div>
             </div>
-            <div className="mt-4 flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
-              <span className="truncate font-mono text-foreground-secondary">
-                {excelFileName ?? "Chưa chọn file dữ liệu (.xlsx, .csv)"}
-              </span>
-              <span className="shrink-0 font-medium text-foreground">
-                {excelParsing ? "Đang đọc..." : "Chọn file"}
-              </span>
-            </div>
-            <input
-              ref={excelInputRef}
-              type="file"
-              accept=".xlsx,.csv"
-              disabled={isBusy}
-              onChange={handleSelectExcel}
-              className="sr-only"
-            />
-          </label>
 
-          {availableSheets.length > 0 && (
-            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
-              <span className="shrink-0 font-medium text-foreground-muted">
-                Sheet dữ liệu ({availableSheets.length}):
-              </span>
-              <select
-                aria-label="Chọn sheet dữ liệu Excel"
-                disabled={isBusy || excelParsing}
-                value={selectedSheetName ?? ""}
-                onChange={(e) => handleSelectSheet(e.target.value)}
-                className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs font-medium text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
+            <div className="flex shrink-0 items-center gap-1.5">
+              <a
+                href={STRUCTURE_TEMPLATE_URL}
+                download="Structure.xlsx"
+                title="Tải file Excel cấu trúc mẫu"
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground hover:bg-surface-muted"
               >
-                {availableSheets.map((sheetInfo) => (
-                  <option key={sheetInfo.name} value={sheetInfo.name}>
-                    {sheetInfo.parseResult
-                      ? `${sheetInfo.name} (${sheetInfo.parseResult.items.length} loài)`
-                      : `${sheetInfo.name} (chưa đúng cấu trúc bảng loài)`}
-                  </option>
-                ))}
-              </select>
-              {availableSheets.length > 1 && (
-                <button
-                  type="button"
-                  disabled={isBusy || excelParsing}
-                  onClick={() => setSheetModalOpen(true)}
-                  className="shrink-0 rounded border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-foreground hover:bg-surface-muted disabled:opacity-50"
-                >
-                  Chọn sheet
-                </button>
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>File mẫu</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setGuideTab("excel")}
+                aria-label="Xem hướng dẫn chuẩn bị file Excel và tải file mẫu"
+                title="Hướng dẫn cấu trúc Excel"
+                className="inline-flex h-8 items-center gap-1 rounded-md bg-brand-sky px-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-brand-sky-dark"
+              >
+                <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Hướng dẫn</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+            <p className="text-xs leading-relaxed text-foreground-muted">
+              Hỗ trợ file nhiều sheet; tự động gộp các dòng cùng Tên khoa học. Ô chưa có dữ liệu hãy để trống.
+            </p>
+
+            <div className="space-y-2.5">
+              <label className="group block cursor-pointer rounded-lg border border-dashed border-border-strong bg-surface/60 p-3 transition-colors hover:border-brand-sky hover:bg-brand-sky-soft/25">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="min-w-0 truncate font-mono text-foreground-secondary">
+                    {excelFileName ?? "Chọn hoặc thả file dữ liệu (.xlsx, .csv)"}
+                  </span>
+                  <span className="shrink-0 rounded border border-border bg-background px-2.5 py-1 font-medium text-foreground transition-colors group-hover:border-brand-sky group-hover:text-brand-sky-dark">
+                    {excelParsing
+                      ? "Đang đọc..."
+                      : excelFileName
+                        ? "Đổi file"
+                        : "Chọn file"}
+                  </span>
+                </div>
+                <input
+                  ref={excelInputRef}
+                  type="file"
+                  accept=".xlsx,.csv"
+                  disabled={isBusy}
+                  onChange={handleSelectExcel}
+                  className="sr-only"
+                />
+              </label>
+
+              {availableSheets.length > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+                  <span className="shrink-0 font-medium text-foreground-muted">
+                    Sheet ({availableSheets.length}):
+                  </span>
+                  <select
+                    aria-label="Chọn sheet dữ liệu Excel"
+                    disabled={isBusy || excelParsing}
+                    value={selectedSheetName ?? ""}
+                    onChange={(e) => handleSelectSheet(e.target.value)}
+                    className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs font-medium text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
+                  >
+                    {availableSheets.map((sheetInfo) => (
+                      <option key={sheetInfo.name} value={sheetInfo.name}>
+                        {sheetInfo.parseResult
+                          ? `${sheetInfo.name} (${sheetInfo.parseResult.items.length} loài)`
+                          : `${sheetInfo.name} (chưa đúng cấu trúc bảng loài)`}
+                      </option>
+                    ))}
+                  </select>
+                  {availableSheets.length > 1 && (
+                    <button
+                      type="button"
+                      disabled={isBusy || excelParsing}
+                      onClick={() => setSheetModalOpen(true)}
+                      className="shrink-0 rounded border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-foreground hover:bg-surface-muted disabled:opacity-50"
+                    >
+                      Chọn sheet
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          )}
+          </div>
         </div>
 
-        <label className="flex cursor-pointer flex-col justify-between rounded-lg border border-dashed border-border-strong bg-background p-4 transition-colors hover:border-foreground">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-foreground">
-              <FolderOpen className="h-4 w-4" aria-hidden="true" />
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground">
+                <FolderOpen className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-semibold text-foreground">
+                  2. Thư mục ảnh loài
+                </h2>
+                <p className="text-[11px] text-foreground-muted">
+                  Tùy chọn · Tự khớp theo tên file hoặc thư mục
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">
-                2. Thư mục ảnh loài (tùy chọn)
-              </h2>
-              <p className="mt-1 text-justify text-xs leading-relaxed text-foreground-muted">
-                Chỉ cần tên ảnh (hoặc tên thư mục chứa ảnh) có chứa cụm Tên khoa học (không phụ thuộc ký tự đầu/cuối như số thứ tự, dấu `.`, `_`, `-` hay phần mở rộng). Ảnh khớp đầu tiên được chọn làm ảnh đại diện.
-              </p>
+
+            <button
+              type="button"
+              onClick={() => setGuideTab("images")}
+              aria-label="Xem hướng dẫn đặt tên thư mục và ảnh loài"
+              title="Hướng dẫn thư mục ảnh"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-brand-sky px-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-brand-sky-dark"
+            >
+              <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Hướng dẫn</span>
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+            <p className="text-xs leading-relaxed text-foreground-muted">
+              Tên file ảnh hoặc thư mục chứa ảnh chỉ cần có cụm Tên khoa học; ảnh khớp đầu tiên được chọn làm ảnh chính.
+            </p>
+
+            <div className="space-y-2.5">
+              <label className="group block cursor-pointer rounded-lg border border-dashed border-border-strong bg-surface/60 p-3 transition-colors hover:border-brand-sky hover:bg-brand-sky-soft/25">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="min-w-0 truncate font-mono text-foreground-secondary">
+                    {folderSummary ?? "Chọn thư mục chứa ảnh loài từ máy"}
+                  </span>
+                  <span className="shrink-0 rounded border border-border bg-background px-2.5 py-1 font-medium text-foreground transition-colors group-hover:border-brand-sky group-hover:text-brand-sky-dark">
+                    {folderSummary ? "Đổi thư mục" : "Chọn thư mục"}
+                  </span>
+                </div>
+                <input
+                  ref={folderInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  disabled={isBusy}
+                  onChange={handleSelectFolder}
+                  className="sr-only"
+                />
+              </label>
+
+              {selectedImages.length > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground-muted">
+                  <span>Trạng thái đối khớp:</span>
+                  <span className="font-mono font-medium text-foreground">
+                    {parseResult
+                      ? `${totalMatchedImages} ảnh khớp • ${extraImages.length} ảnh dư`
+                      : `${selectedImages.length} ảnh sẵn sàng đối khớp`}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
-          <div className="mt-4 flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
-            <span className="truncate font-mono text-foreground-secondary">
-              {folderSummary ?? "Chưa chọn thư mục ảnh từ máy"}
-            </span>
-            <span className="shrink-0 font-medium text-foreground">
-              Chọn thư mục
-            </span>
-          </div>
-          <input
-            ref={folderInputRef}
-            type="file"
-            multiple
-            accept="image/*"
-            disabled={isBusy}
-            onChange={handleSelectFolder}
-            className="sr-only"
-          />
-        </label>
+        </div>
       </section>
 
       {excelError && (
@@ -1955,6 +2039,13 @@ export default function AdminSpeciesImportPage() {
           )}
         </div>
       </AdminModal>
+
+      <SpeciesImportGuideModal
+        activeTab={guideTab}
+        onTabChange={setGuideTab}
+        onClose={() => setGuideTab(null)}
+        threatenedLevels={activeThreatenedLevels}
+      />
     </div>
   );
 }

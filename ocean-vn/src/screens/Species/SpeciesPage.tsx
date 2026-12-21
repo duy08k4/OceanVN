@@ -335,7 +335,7 @@ export default function SpeciesPage({
                   className={cn(
                     "rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors",
                     isActive
-                      ? "bg-brand-sky text-foreground shadow-2xs"
+                      ? "bg-brand-sky text-white shadow-2xs"
                       : "text-foreground-muted hover:text-foreground"
                   )}
                 >
@@ -395,7 +395,7 @@ export default function SpeciesPage({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-brand-sky-dark hover:text-white"
+                className="mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
               >
                 Đặt lại bộ lọc
               </button>

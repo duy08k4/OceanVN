@@ -339,7 +339,7 @@ export default function SpeciesDetailPage({
                 href="/species/map"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md border border-brand-sky/40 bg-brand-sky-soft px-4 py-2 text-xs font-semibold text-brand-sky-dark transition-colors hover:bg-brand-sky hover:text-foreground sm:text-sm"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md border border-brand-sky/40 bg-brand-sky-soft px-4 py-2 text-xs font-semibold text-brand-sky-dark transition-colors hover:bg-brand-sky hover:text-white sm:text-sm"
               >
                 <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Xem trên bản đồ phân bố</span>

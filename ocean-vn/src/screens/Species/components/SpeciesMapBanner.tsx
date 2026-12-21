@@ -83,7 +83,7 @@ export default function SpeciesMapBanner({
         </div>
 
         <div className="shrink-0">
-          <span className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-sky px-5 py-2.5 text-sm font-semibold text-foreground shadow-xs transition-colors group-hover:bg-brand-sky-dark group-hover:text-white sm:w-auto">
+          <span className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-sky px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors group-hover:bg-brand-sky-dark sm:w-auto">
             <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Mở bản đồ phân bố</span>
             <ArrowRight

@@ -86,7 +86,7 @@ export default function ActivitiesToolbar({
 
           <button
             type="submit"
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-md bg-brand-sky px-4 text-sm font-semibold text-foreground transition-colors hover:bg-brand-sky-dark hover:text-white"
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-md bg-brand-sky px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
           >
             Tìm kiếm
           </button>

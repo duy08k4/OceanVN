@@ -437,7 +437,7 @@ export default function SpeciesMapCanvas({
         const titleEl = document.createElement("div");
         titleEl.style.fontSize = "12px";
         titleEl.style.fontWeight = "700";
-        titleEl.style.color = "#000000";
+        titleEl.style.color = "var(--foreground)";
         for (const seg of getScientificNameSegments(matched)) {
           const span = document.createElement("span");
           span.textContent = seg.text;
@@ -451,7 +451,7 @@ export default function SpeciesMapCanvas({
         metaEl.style.marginTop = "2px";
         metaEl.style.fontSize = "11px";
         metaEl.style.fontFamily = "var(--font-jetbrains-mono), monospace";
-        metaEl.style.color = "#52525b";
+        metaEl.style.color = "var(--foreground-muted)";
         popupNode.appendChild(metaEl);
 
         popupRef.current = new Popup({

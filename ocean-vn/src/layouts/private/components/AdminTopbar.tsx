@@ -11,6 +11,7 @@ import {
   Menu,
   UserCircle2,
 } from "lucide-react";
+import ThemeToggle from "@/src/components/ThemeToggle";
 import type { UserRole } from "@/src/types";
 import { getAdminBreadcrumbs } from "./adminNav";
 
@@ -85,6 +86,8 @@ export default function AdminTopbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle showLabel />
+
           <Link
             href="/"
             target="_blank"

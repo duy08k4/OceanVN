@@ -70,7 +70,7 @@ export default function SpeciesPagination({
                 className={cn(
                   "inline-flex h-9 min-w-9 items-center justify-center rounded-md border px-2.5 font-mono text-sm font-medium transition-colors",
                   item === page
-                    ? "border-brand-sky bg-brand-sky font-semibold text-foreground"
+                    ? "border-brand-sky bg-brand-sky font-semibold text-white"
                     : "border-border bg-background text-foreground-secondary hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
                 )}
               >

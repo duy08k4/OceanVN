@@ -281,7 +281,7 @@ export default function MobileBottomSheet({
         willChange: "transform",
       }}
       className={cn(
-        "fixed inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-2xl border-t border-border bg-white shadow-[0_-8px_30px_rgba(0,0,0,0.14)] sm:hidden",
+        "fixed inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-2xl border-t border-border bg-background shadow-[0_-8px_30px_rgba(0,0,0,0.22)] sm:hidden",
         isHidden ? "pointer-events-none invisible" : "pointer-events-auto",
         zIndexClassName
       )}

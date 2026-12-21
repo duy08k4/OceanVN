@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   color-scheme: light;
@@ -33,10 +34,61 @@
   --status-danger: #f64e45;
   --status-danger-soft: #fef2f2;
 
+  /* Glassmorphism Surfaces */
+  --glass-bg: rgba(255, 255, 255, 0.82);
+  --glass-border: rgba(228, 228, 231, 0.85);
+  --glass-badge-bg: rgba(255, 255, 255, 0.78);
+  --glass-badge-border: rgba(255, 255, 255, 0.6);
+
   /* Elevation Shadows */
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.04);
   --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.06), 0 12px 28px rgba(0, 0, 0, 0.06);
   --shadow-glass: 0 8px 30px rgba(0, 0, 0, 0.08);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  /* Core Dark Palette */
+  --background: #0b121b;
+  --foreground: #f1f5f9;
+  --brand-sky: #1d8ee0;
+  --brand-sky-dark: #1574ba;
+  --brand-sky-soft: rgba(42, 157, 244, 0.16);
+  --brand-steel: #6893c2;
+  --brand-steel-dark: #4f77a3;
+  --brand-steel-soft: rgba(104, 147, 194, 0.16);
+  --brand-coral: #f2574f;
+  --brand-coral-dark: #d93f37;
+  --brand-coral-soft: rgba(242, 87, 79, 0.16);
+
+  /* Dark Marine-Slate Surfaces */
+  --surface: #111b27;
+  --surface-muted: #182535;
+  --foreground-secondary: #cbd5e1;
+  --foreground-muted: #94a3b8;
+  --foreground-subtle: #64748b;
+  --border: #233245;
+  --border-strong: #32465f;
+
+  /* Semantic / Conservation Status */
+  --status-safe: #4ade80;
+  --status-safe-soft: rgba(34, 197, 94, 0.16);
+  --status-warning: #fbbf24;
+  --status-warning-soft: rgba(245, 158, 11, 0.16);
+  --status-danger: #f87171;
+  --status-danger-soft: rgba(239, 68, 68, 0.16);
+
+  /* Glassmorphism Surfaces */
+  --glass-bg: rgba(11, 18, 27, 0.84);
+  --glass-border: rgba(35, 50, 69, 0.9);
+  --glass-badge-bg: rgba(17, 27, 39, 0.82);
+  --glass-badge-border: rgba(50, 70, 95, 0.75);
+
+  /* Elevation Shadows */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.28);
+  --shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.4);
+  --shadow-glass: 0 8px 30px rgba(0, 0, 0, 0.45);
 }
 
 @theme inline {
@@ -87,18 +139,18 @@
 }
 
 @utility glass-panel {
-  background-color: rgba(255, 255, 255, 0.82);
+  background-color: var(--glass-bg);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(228, 228, 231, 0.85);
+  border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-glass);
 }
 
 @utility glass-badge {
-  background-color: rgba(255, 255, 255, 0.78);
+  background-color: var(--glass-badge-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--glass-badge-border);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
@@ -115,14 +167,45 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Giữ độ tương phản cao cho text-brand-*-dark trên nền tối */
+.dark .text-brand-sky-dark,
+.dark .hover\:text-brand-sky-dark:hover,
+.dark .group:hover .group-hover\:text-brand-sky-dark {
+  color: #67bdfc;
+}
+
+.dark .text-brand-steel-dark,
+.dark .hover\:text-brand-steel-dark:hover,
+.dark .group:hover .group-hover\:text-brand-steel-dark {
+  color: #9ec0e6;
+}
+
 :focus-visible {
   outline: 2px solid var(--brand-sky);
   outline-offset: 2px;
 }
 
 .maplibregl-popup-content {
+  background-color: var(--background);
+  color: var(--foreground);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
   padding: 0;
+}
+
+.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+  border-bottom-color: var(--background);
+}
+
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+  border-top-color: var(--background);
+}
+
+.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--background);
+}
+
+.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--background);
 }

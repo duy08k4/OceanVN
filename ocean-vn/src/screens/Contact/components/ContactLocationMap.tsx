@@ -66,7 +66,7 @@ function createLocationPopupContent(
   title.textContent = `${location.organizationName} (${location.shortName})`;
   title.style.fontSize = "12px";
   title.style.fontWeight = "700";
-  title.style.color = "#000000";
+  title.style.color = "var(--foreground)";
   container.appendChild(title);
 
   const address = document.createElement("div");
@@ -74,7 +74,7 @@ function createLocationPopupContent(
   address.style.marginTop = "3px";
   address.style.fontSize = "11px";
   address.style.lineHeight = "1.4";
-  address.style.color = "#3f3f46";
+  address.style.color = "var(--foreground-secondary)";
   container.appendChild(address);
 
   return container;

@@ -54,7 +54,7 @@ export default function DocumentToolbar({
     localityFilter !== "all" || yearPeriod !== "all" || sort !== "year-desc";
 
   return (
-    <div className="sticky top-[70px] z-30 rounded-xl border border-border bg-white/95 p-3 shadow-card backdrop-blur-md sm:p-4 lg:top-[78px]">
+    <div className="sticky top-[70px] z-30 rounded-xl border border-border bg-background/95 p-3 shadow-card backdrop-blur-md sm:p-4 lg:top-[78px]">
       <form
         onSubmit={onSearchSubmit}
         className="flex items-center gap-2 sm:gap-2.5"
@@ -110,7 +110,7 @@ export default function DocumentToolbar({
 
         <button
           type="submit"
-          className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-brand-sky px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-brand-sky-dark hover:text-white sm:h-10 sm:px-4"
+          className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-brand-sky px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark sm:h-10 sm:px-4"
         >
           <span className="sm:hidden">Tìm</span>
           <span className="hidden sm:inline">Tìm kiếm</span>

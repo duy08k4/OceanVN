@@ -299,7 +299,7 @@ export default function SpeciesMapSidebar({
               }
             }}
             placeholder="Tìm tên khoa học, tên loài..."
-            className="h-10 w-full rounded-xl border border-border bg-surface-muted/70 pr-8 pl-9 text-sm text-foreground placeholder:text-foreground-subtle focus:border-brand-sky focus:bg-white focus:outline-none"
+            className="h-10 w-full rounded-xl border border-border bg-surface-muted/70 pr-8 pl-9 text-sm text-foreground placeholder:text-foreground-subtle focus:border-brand-sky focus:bg-background focus:outline-none"
           />
           {searchInput && (
             <button
@@ -349,7 +349,7 @@ export default function SpeciesMapSidebar({
         <Link
           href="/"
           aria-label="Về trang chủ SVBVN"
-          className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-white/95 px-3 shadow-elevated"
+          className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 shadow-elevated"
         >
           <Image
             src="/OceanVN.png"
@@ -365,7 +365,7 @@ export default function SpeciesMapSidebar({
 
         <Link
           href="/species"
-          className="pointer-events-auto inline-flex h-9 items-center gap-1 rounded-full border border-border bg-white/95 px-3 text-xs font-semibold text-foreground-secondary shadow-elevated"
+          className="pointer-events-auto inline-flex h-9 items-center gap-1 rounded-full border border-border bg-background/95 px-3 text-xs font-semibold text-foreground-secondary shadow-elevated"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Danh sách</span>
@@ -397,7 +397,7 @@ export default function SpeciesMapSidebar({
         aria-label="Tìm kiếm và danh sách sinh vật trên bản đồ"
         className="pointer-events-none absolute top-4 bottom-4 left-4 z-20 hidden w-[360px] flex-col gap-2.5 sm:flex"
       >
-        <div className="pointer-events-auto rounded-xl border border-border bg-white shadow-elevated">
+        <div className="pointer-events-auto rounded-xl border border-border bg-background shadow-elevated">
           <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
             <Link
               href="/"
@@ -445,7 +445,7 @@ export default function SpeciesMapSidebar({
                   setIsDesktopListOpen(true);
                 }}
                 placeholder="Tìm tên khoa học, tên loài..."
-                className="h-9 w-full rounded-lg bg-surface-muted/70 pr-8 pl-8 text-sm text-foreground placeholder:text-foreground-subtle focus:bg-white focus:outline-none"
+                className="h-9 w-full rounded-lg bg-surface-muted/70 pr-8 pl-8 text-sm text-foreground placeholder:text-foreground-subtle focus:bg-background focus:outline-none"
               />
               {searchInput && (
                 <button
@@ -499,7 +499,7 @@ export default function SpeciesMapSidebar({
         </div>
 
         {isDesktopListOpen && (
-          <div className="pointer-events-auto relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-white shadow-elevated">
+          <div className="pointer-events-auto relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-elevated">
             <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-2.5">
               <span className="font-mono text-xs font-medium text-foreground-muted">
                 {filteredSpecies.length} loài • {totalCoordinates} tọa độ

@@ -54,7 +54,7 @@ export default function ContributionFormCard({
           rel="noopener noreferrer"
           className={
             isMedia
-              ? "inline-flex items-center gap-1.5 rounded-md bg-brand-sky px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-brand-sky-dark hover:text-white"
+              ? "inline-flex items-center gap-1.5 rounded-md bg-brand-sky px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
               : "inline-flex items-center gap-1.5 rounded-md bg-brand-steel px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-steel-dark"
           }
         >
