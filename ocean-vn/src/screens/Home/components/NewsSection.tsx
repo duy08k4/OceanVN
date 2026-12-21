@@ -1,16 +1,27 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
+import { PublicErrorNotice } from "@/src/components/PublicSectionState";
 import ScrollReveal from "@/src/components/ScrollReveal";
 import type { EditorialItem } from "@/src/types";
 import MediaPlaceholder from "./MediaPlaceholder";
 
 interface NewsSectionProps {
   items: EditorialItem[];
+  isLoading?: boolean;
+  isError?: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
 }
 
-export default function NewsSection({ items }: NewsSectionProps) {
-  if (items.length === 0) return null;
+export default function NewsSection({
+  items,
+  isLoading = false,
+  isError = false,
+  errorMessage,
+  onRetry,
+}: NewsSectionProps) {
+  if (!isLoading && !isError && items.length === 0) return null;
 
   const [featured, ...rest] = items;
 
@@ -44,6 +55,47 @@ export default function NewsSection({ items }: NewsSectionProps) {
         </Link>
       </ScrollReveal>
 
+      {isLoading ? (
+        <div className="mt-8 space-y-5">
+          <div className="flex items-center gap-2 text-xs font-medium text-foreground-muted">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-sky-dark" aria-hidden="true" />
+            <span>Đang tải tin tức &amp; hoạt động mới nhất...</span>
+          </div>
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
+            <div className="space-y-3 lg:col-span-7">
+              <div className="aspect-[16/10] w-full animate-pulse rounded-xl bg-surface-muted" />
+              <div className="h-4 w-32 animate-pulse rounded bg-surface-muted" />
+              <div className="h-6 w-4/5 animate-pulse rounded bg-surface-muted" />
+              <div className="h-4 w-full animate-pulse rounded bg-surface-muted" />
+            </div>
+            <div className="flex flex-col gap-5 lg:col-span-5">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex gap-4 border-b border-border pb-4 last:border-b-0"
+                >
+                  <div className="h-20 w-28 shrink-0 animate-pulse rounded-lg bg-surface-muted" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-24 animate-pulse rounded bg-surface-muted" />
+                    <div className="h-4 w-full animate-pulse rounded bg-surface-muted" />
+                    <div className="h-3 w-3/4 animate-pulse rounded bg-surface-muted" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : isError ? (
+        <PublicErrorNotice
+          className="mt-8"
+          title="Không thể tải tin tức và bài viết lúc này"
+          message={
+            errorMessage ??
+            "Không thể kết nối tới kho bài viết. Vui lòng thử lại sau ít phút."
+          }
+          onRetry={onRetry}
+        />
+      ) : (
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
         {/* Tin nổi bật bên trái */}
         <ScrollReveal delayMs={90} distance="lg" className="lg:col-span-7">
@@ -138,6 +190,7 @@ export default function NewsSection({ items }: NewsSectionProps) {
           ))}
         </div>
       </div>
+      )}
     </section>
   );
 }

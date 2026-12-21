@@ -4,10 +4,13 @@ import React, { memo, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  Loader2,
   MapPin,
+  RefreshCw,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -37,6 +40,10 @@ const RESULT_BATCH_SIZE = 35;
 interface SpeciesMapSidebarProps {
   filteredSpecies: SpeciesMapItem[];
   totalCoordinates: number;
+  isLoading?: boolean;
+  isError?: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
   searchInput: string;
   onSearchInputChange: (value: string) => void;
   threatenedFilter: SpeciesThreatenedFilter;
@@ -56,11 +63,19 @@ interface SpeciesMapSidebarProps {
 
 const SpeciesResultList = memo(function SpeciesResultList({
   items,
+  isLoading = false,
+  isError = false,
+  errorMessage,
+  onRetry,
   selectedSpeciesId,
   threatenedLevels,
   onSelect,
 }: {
   items: SpeciesMapItem[];
+  isLoading?: boolean;
+  isError?: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
   selectedSpeciesId: string | null;
   threatenedLevels?: ThreatenedSpeciesLevel[];
   onSelect: (item: SpeciesMapItem) => void;
@@ -102,6 +117,53 @@ const SpeciesResultList = memo(function SpeciesResultList({
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [hasMore, items]);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3 p-3">
+        <div className="flex items-center gap-2 text-xs font-medium text-foreground-muted">
+          <Loader2
+            className="h-3.5 w-3.5 animate-spin text-brand-sky-dark"
+            aria-hidden="true"
+          />
+          <span>Đang tải danh sách sinh vật trên bản đồ...</span>
+        </div>
+        {Array.from({ length: 5 }).map((_, idx) => (
+          <div key={idx} className="flex items-start gap-3 py-1.5">
+            <div className="h-14 w-16 shrink-0 animate-pulse rounded-lg bg-surface-muted" />
+            <div className="flex-1 space-y-2">
+              <div className="h-4 w-3/4 animate-pulse rounded bg-surface-muted" />
+              <div className="h-3 w-1/2 animate-pulse rounded bg-surface-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (isError && items.length === 0) {
+    return (
+      <div className="m-3 rounded-lg border border-status-danger/30 bg-status-danger-soft p-4 text-center text-xs text-status-danger">
+        <AlertCircle className="mx-auto h-5 w-5" aria-hidden="true" />
+        <p className="mt-2 font-medium text-foreground">
+          Không thể tải danh sách loài
+        </p>
+        <p className="mt-1 text-foreground-muted">
+          {errorMessage ?? "Vui lòng kiểm tra kết nối mạng và thử lại."}
+        </p>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-3 inline-flex items-center gap-1 rounded border border-border-strong bg-background px-3 py-1.5 font-semibold text-foreground hover:bg-surface"
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            <span>Thử lại</span>
+          </button>
+        )}
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -221,6 +283,10 @@ const SpeciesResultList = memo(function SpeciesResultList({
 export default function SpeciesMapSidebar({
   filteredSpecies,
   totalCoordinates,
+  isLoading = false,
+  isError = false,
+  errorMessage,
+  onRetry,
   searchInput,
   onSearchInputChange,
   threatenedFilter,
@@ -313,12 +379,21 @@ export default function SpeciesMapSidebar({
     <div>
       <div className="flex items-center justify-between gap-2 px-3 pt-0.5 pb-1.5">
         <div className="inline-flex items-center gap-1.5">
-          <span className="font-mono text-xs font-semibold text-foreground">
-            {filteredSpecies.length} loài
-          </span>
-          <span className="text-xs text-foreground-muted">
-            • {totalCoordinates} tọa độ
-          </span>
+          {isLoading ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground-muted">
+              <Loader2 className="h-3 w-3 animate-spin text-brand-sky-dark" aria-hidden="true" />
+              <span>Đang tải dữ liệu...</span>
+            </span>
+          ) : (
+            <>
+              <span className="font-mono text-xs font-semibold text-foreground">
+                {filteredSpecies.length} loài
+              </span>
+              <span className="text-xs text-foreground-muted">
+                • {totalCoordinates} tọa độ
+              </span>
+            </>
+          )}
         </div>
 
         <button
@@ -451,6 +526,10 @@ export default function SpeciesMapSidebar({
         {filterBlock}
         <SpeciesResultList
           items={filteredSpecies}
+          isLoading={isLoading}
+          isError={isError}
+          errorMessage={errorMessage}
+          onRetry={onRetry}
           selectedSpeciesId={selectedSpeciesId}
           threatenedLevels={threatenedLevels}
           onSelect={onSelectSpeciesFromList}
@@ -567,7 +646,9 @@ export default function SpeciesMapSidebar({
           <div className="pointer-events-auto relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-elevated">
             <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-2.5">
               <span className="font-mono text-xs font-medium text-foreground-muted">
-                {filteredSpecies.length} loài • {totalCoordinates} tọa độ
+                {isLoading
+                  ? "Đang tải..."
+                  : `${filteredSpecies.length} loài • ${totalCoordinates} tọa độ`}
               </span>
               <span className="text-[11px] text-foreground-subtle">
                 Chọn loài để xem chi tiết
@@ -580,6 +661,10 @@ export default function SpeciesMapSidebar({
             >
               <SpeciesResultList
                 items={filteredSpecies}
+                isLoading={isLoading}
+                isError={isError}
+                errorMessage={errorMessage}
+                onRetry={onRetry}
                 selectedSpeciesId={selectedSpeciesId}
                 threatenedLevels={threatenedLevels}
                 onSelect={onSelectSpeciesFromList}

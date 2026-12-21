@@ -2,16 +2,16 @@
 
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Info } from "lucide-react";
+import { Info, Loader2 } from "lucide-react";
+import { PublicErrorNotice } from "@/src/components/PublicSectionState";
 import ScrollReveal from "@/src/components/ScrollReveal";
+import { formatPublicErrorMessage } from "@/src/lib/errorMessages";
 import {
   fetchPublicContributions,
   ORG_QUERY_KEYS,
 } from "@/src/screens/AdminOrg/service";
 import type {
-  ContributionForm,
   ContributionFormPresentation,
-  ContributionQr,
 } from "@/src/types";
 import {
   CONTRIBUTION_CLOSING_MESSAGE,
@@ -19,16 +19,9 @@ import {
   CONTRIBUTION_FORM_PRESENTATIONS,
   CONTRIBUTION_INTRO_PARAGRAPHS,
   CONTRIBUTION_SIGNATURE,
-  MOCK_CONTRIBUTION_FORMS,
-  MOCK_CONTRIBUTION_QRS,
 } from "./contributionData";
 import ContributionFormCard from "./components/ContributionFormCard";
 import ContributionQrCard from "./components/ContributionQrCard";
-
-interface ContributionPageProps {
-  qrs?: ContributionQr[];
-  forms?: ContributionForm[];
-}
 
 const DEFAULT_FORM_PRESENTATION: ContributionFormPresentation = {
   description:
@@ -37,10 +30,7 @@ const DEFAULT_FORM_PRESENTATION: ContributionFormPresentation = {
   ctaLabel: "Mở biểu mẫu đóng góp",
 };
 
-export default function ContributionPage({
-  qrs = MOCK_CONTRIBUTION_QRS,
-  forms = MOCK_CONTRIBUTION_FORMS,
-}: ContributionPageProps) {
+export default function ContributionPage() {
   const contributionsQuery = useQuery({
     queryKey: ORG_QUERY_KEYS.publicContributions,
     queryFn: fetchPublicContributions,
@@ -48,17 +38,8 @@ export default function ContributionPage({
     retry: 1,
   });
 
-  const resolvedQrs = contributionsQuery.isSuccess
-    ? contributionsQuery.data.qrs
-    : contributionsQuery.isError
-      ? qrs
-      : [];
-
-  const resolvedForms = contributionsQuery.isSuccess
-    ? contributionsQuery.data.forms
-    : contributionsQuery.isError
-      ? forms
-      : [];
+  const resolvedQrs = contributionsQuery.data?.qrs ?? [];
+  const resolvedForms = contributionsQuery.data?.forms ?? [];
 
   const activeQrs = resolvedQrs.filter((item) => item.is_active);
   const activeForms = resolvedForms.filter((item) => item.is_active);
@@ -117,14 +98,30 @@ export default function ContributionPage({
         </section>
 
         {contributionsQuery.isPending ? (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {Array.from({ length: 2 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="h-52 animate-pulse rounded-xl border border-border bg-surface"
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-foreground-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-brand-sky-dark" aria-hidden="true" />
+              <span>Đang tải biểu mẫu và thông tin đóng góp...</span>
+            </div>
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              {Array.from({ length: 2 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-52 animate-pulse rounded-xl border border-border bg-surface"
+                />
+              ))}
+            </div>
           </div>
+        ) : contributionsQuery.isError ? (
+          <PublicErrorNotice
+            title="Không thể tải thông tin đóng góp lúc này"
+            message={formatPublicErrorMessage(
+              contributionsQuery.error,
+              "biểu mẫu và thông tin đóng góp"
+            )}
+            isRetrying={contributionsQuery.isFetching}
+            onRetry={() => void contributionsQuery.refetch()}
+          />
         ) : (
           <>
             {/* Phần 1 & 2 (Ưu tiên hàng đầu): Đóng góp Hình ảnh & Video và Tài liệu & Sách qua Google Form */}

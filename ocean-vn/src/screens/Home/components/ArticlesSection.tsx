@@ -1,16 +1,20 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import ScrollReveal from "@/src/components/ScrollReveal";
 import type { EditorialItem } from "@/src/types";
 import MediaPlaceholder from "./MediaPlaceholder";
 
 interface ArticlesSectionProps {
   items: EditorialItem[];
+  isLoading?: boolean;
 }
 
-export default function ArticlesSection({ items }: ArticlesSectionProps) {
-  if (items.length === 0) return null;
+export default function ArticlesSection({
+  items,
+  isLoading = false,
+}: ArticlesSectionProps) {
+  if (!isLoading && items.length === 0) return null;
 
   return (
     <section
@@ -45,6 +49,24 @@ export default function ArticlesSection({ items }: ArticlesSectionProps) {
         </Link>
       </ScrollReveal>
 
+      {isLoading ? (
+        <div className="mt-8 space-y-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-foreground-muted">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-sky-dark" aria-hidden="true" />
+            <span>Đang tải bài viết chia sẻ...</span>
+          </div>
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div key={idx} className="space-y-3">
+                <div className="aspect-[16/10] w-full animate-pulse rounded-xl bg-surface-muted" />
+                <div className="h-3.5 w-24 animate-pulse rounded bg-surface-muted" />
+                <div className="h-5 w-4/5 animate-pulse rounded bg-surface-muted" />
+                <div className="h-4 w-full animate-pulse rounded bg-surface-muted" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
       <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
         {items.map((item, idx) => (
           <ScrollReveal
@@ -94,6 +116,7 @@ export default function ArticlesSection({ items }: ArticlesSectionProps) {
           </ScrollReveal>
         ))}
       </div>
+      )}
     </section>
   );
 }

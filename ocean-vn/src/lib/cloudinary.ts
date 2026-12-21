@@ -1,4 +1,5 @@
 import { apiPost } from "./apiClient";
+import { hasVietnameseText } from "./errorMessages";
 
 export type CloudinaryFolderScope =
   | "species"
@@ -77,9 +78,11 @@ export async function uploadImageDirectlyToCloudinary(
   } | null;
 
   if (!response.ok || !payload?.secure_url || !payload?.public_id) {
+    const rawMsg = payload?.error?.message?.trim();
     throw new Error(
-      payload?.error?.message ??
-        `Tải ảnh '${file.name}' lên Cloudinary thất bại (HTTP ${response.status}).`
+      rawMsg && hasVietnameseText(rawMsg)
+        ? rawMsg
+        : `Không thể tải ảnh '${file.name}' lên hệ thống lưu trữ. Vui lòng thử lại.`
     );
   }
 

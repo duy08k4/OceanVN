@@ -3,7 +3,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, FileSearch, Loader2, RefreshCw, X } from "lucide-react";
+import { toast } from "sonner";
+import { FileSearch, X } from "lucide-react";
+import {
+  PublicErrorNotice,
+  PublicUpdatingBadge,
+} from "@/src/components/PublicSectionState";
 import ScrollReveal from "@/src/components/ScrollReveal";
 import ScrollToTopButton from "@/src/components/ScrollToTopButton";
 import {
@@ -12,6 +17,7 @@ import {
   THREATENED_SPECIES_LEVELS,
 } from "@/src/config";
 import { cn } from "@/src/lib/cn";
+import { formatPublicErrorMessage } from "@/src/lib/errorMessages";
 import type {
   SpeciesMobileColumns,
   SpeciesTaxonomyFilters,
@@ -137,6 +143,15 @@ export default function SpeciesPage({
 
   const totalDatasetCoordinates = summaryQuery.data?.coordinates_total ?? 0;
   const totalDatasetSpecies = summaryQuery.data?.species_total ?? total;
+  const speciesErrorMessage = speciesQuery.isError
+    ? formatPublicErrorMessage(speciesQuery.error, "danh mục sinh vật biển")
+    : null;
+
+  useEffect(() => {
+    if (speciesQuery.isError && !speciesQuery.isFetching && speciesErrorMessage) {
+      toast.error(speciesErrorMessage, { id: "public-species-load-error" });
+    }
+  }, [speciesQuery.isError, speciesQuery.isFetching, speciesErrorMessage]);
 
   const activeTaxonomyEntries = SPECIES_TAXONOMY_RANKS.reduce<
     Array<{ key: SpeciesTaxonomyRank; label: string; value: string }>
@@ -343,40 +358,50 @@ export default function SpeciesPage({
             })}
           </div>
 
-          <span className="hidden font-mono text-foreground-muted sm:inline">
-            Trang {safePage}/{totalPages} • Tối đa {SPECIES_PAGE_SIZE} loài/trang
-          </span>
+          <div className="flex items-center gap-2">
+            {speciesQuery.isFetching && !speciesQuery.isPending && (
+              <PublicUpdatingBadge label="Đang tải danh sách..." />
+            )}
+            <span className="hidden font-mono text-foreground-muted sm:inline">
+              Trang {safePage}/{totalPages} • Tối đa {SPECIES_PAGE_SIZE} loài/trang
+            </span>
+          </div>
         </div>
 
         {/* Lưới danh sách 120 loài/trang */}
         {speciesQuery.isPending ? (
-          <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-6 py-16 text-sm text-foreground-muted">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            <span>Đang tải dữ liệu sinh vật biển...</span>
-          </div>
-        ) : speciesQuery.isError ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-status-danger/30 bg-status-danger-soft px-6 py-12 text-center">
-            <AlertCircle
-              className="h-8 w-8 text-status-danger"
-              aria-hidden="true"
-            />
-            <h2 className="mt-3 text-base font-semibold text-foreground">
-              Không thể tải danh mục sinh vật biển
-            </h2>
-            <p className="mt-1 max-w-md text-xs text-foreground-muted">
-              {speciesQuery.error instanceof Error
-                ? speciesQuery.error.message
-                : "Vui lòng kiểm tra kết nối và thử lại."}
-            </p>
-            <button
-              type="button"
-              onClick={() => void speciesQuery.refetch()}
-              className="motion-btn mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
+          <div className="space-y-4">
+            <PublicUpdatingBadge label="Đang tải dữ liệu sinh vật biển..." />
+            <div
+              className={cn(
+                "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+                MOBILE_GRID_CLASS_MAP[mobileColumns]
+              )}
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Thử lại</span>
-            </button>
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="overflow-hidden rounded-xl border border-border bg-background"
+                >
+                  <div className="aspect-[4/3] w-full animate-pulse bg-surface-muted" />
+                  <div className="space-y-2 p-3.5">
+                    <div className="h-4 w-3/4 animate-pulse rounded bg-surface-muted" />
+                    <div className="h-3 w-1/2 animate-pulse rounded bg-surface-muted" />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
+        ) : speciesQuery.isError && paginatedItems.length === 0 ? (
+          <PublicErrorNotice
+            title="Không thể tải danh mục sinh vật biển"
+            message={
+              speciesErrorMessage ??
+              "Kết nối tới máy chủ đang gián đoạn. Vui lòng thử lại sau."
+            }
+            isRetrying={speciesQuery.isFetching}
+            onRetry={() => void speciesQuery.refetch()}
+          />
         ) : total === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-16 text-center">
             <FileSearch
@@ -400,11 +425,21 @@ export default function SpeciesPage({
             )}
           </div>
         ) : (
-          <div key={safePage}>
+          <div key={safePage} className="space-y-4">
+            {speciesQuery.isError && speciesErrorMessage && (
+              <PublicErrorNotice
+                compact
+                title="Không thể cập nhật dữ liệu mới"
+                message={speciesErrorMessage}
+                isRetrying={speciesQuery.isFetching}
+                onRetry={() => void speciesQuery.refetch()}
+              />
+            )}
             <div
               className={cn(
-                "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
-                MOBILE_GRID_CLASS_MAP[mobileColumns]
+                "grid transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+                MOBILE_GRID_CLASS_MAP[mobileColumns],
+                speciesQuery.isFetching && !speciesQuery.isPending && "pointer-events-none opacity-60"
               )}
             >
               {paginatedItems.map((item, idx) => (

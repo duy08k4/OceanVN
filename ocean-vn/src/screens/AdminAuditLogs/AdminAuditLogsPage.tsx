@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Eye, Loader2, RefreshCw, Search } from "lucide-react";
+import { cn } from "@/src/lib/cn";
 import { formatDateTimeVi } from "@/src/lib/format";
 import { hasAnyPermission } from "@/src/lib/permissions";
 import {
@@ -90,12 +92,21 @@ export default function AdminAuditLogsPage() {
   const availableActions = filtersQuery.data?.actions ?? [];
   const availableTables = filtersQuery.data?.target_tables ?? [];
 
+  useEffect(() => {
+    if (logsQuery.isError && !logsQuery.isFetching) {
+      toast.error(formatAdminErrorMessage(logsQuery.error), {
+        id: "admin-audit-load-error",
+      });
+    }
+  }, [logsQuery.isError, logsQuery.isFetching, logsQuery.error]);
+
   return (
     <div className="space-y-5">
       <AdminPageHeader
         title="Nhật ký thao tác"
         description="Theo dõi lịch sử tạo, chỉnh sửa và xóa dữ liệu kèm người thực hiện và địa chỉ IP."
         meta={`${total} bản ghi`}
+        isUpdating={logsQuery.isFetching && !logsQuery.isPending}
       />
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
@@ -194,7 +205,7 @@ export default function AdminAuditLogsPage() {
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Đang tải nhật ký hệ thống...</span>
         </div>
-      ) : logsQuery.isError ? (
+      ) : logsQuery.isError && logs.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-3 text-xs text-status-danger">
           <span>{formatAdminErrorMessage(logsQuery.error)}</span>
           <button
@@ -207,7 +218,21 @@ export default function AdminAuditLogsPage() {
           </button>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
+        <div className="space-y-3">
+          {logsQuery.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-2.5 text-xs text-status-danger">
+              <span>{formatAdminErrorMessage(logsQuery.error)}</span>
+              <button
+                type="button"
+                onClick={() => void logsQuery.refetch()}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-status-danger/30 bg-background px-2.5 font-medium text-foreground hover:bg-surface"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            </div>
+          )}
+          <div className="overflow-hidden rounded-lg border border-border bg-background">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left text-sm">
               <thead>
@@ -220,7 +245,14 @@ export default function AdminAuditLogsPage() {
                   <th className="px-4 py-2.5 text-right">Chi tiết</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody
+                className={cn(
+                  "divide-y divide-border transition-opacity duration-150",
+                  logsQuery.isFetching &&
+                    !logsQuery.isPending &&
+                    "pointer-events-none opacity-60"
+                )}
+              >
                 {logs.length === 0 ? (
                   <tr>
                     <td
@@ -293,6 +325,7 @@ export default function AdminAuditLogsPage() {
             itemLabel="bản ghi"
             onPageChange={setPage}
           />
+          </div>
         </div>
       )}
 

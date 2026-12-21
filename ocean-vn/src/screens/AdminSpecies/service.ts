@@ -1,12 +1,13 @@
 import {
-  ApiError,
   apiDelete,
   apiGet,
   apiPatch,
   apiPost,
   apiPut,
+  buildQueryString,
   purgePublicCache,
 } from "@/src/lib/apiClient";
+import { formatAdminErrorMessage } from "@/src/lib/errorMessages";
 import {
   cleanupReplacedOrDeletedCloudinaryAssets,
   type CloudinaryCleanupResponse,
@@ -19,7 +20,6 @@ import {
   saveWithCloudinaryMediaList,
   uploadImageDirectlyToCloudinary,
 } from "@/src/lib/cloudinary";
-import { buildQueryString } from "@/src/lib/apiClient";
 import { fetchRawThreatenedLevels } from "@/src/screens/Species/service";
 import type {
   Species,
@@ -225,9 +225,9 @@ function isAbortError(err: unknown): boolean {
 }
 
 function extractReadableError(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
-  if (err instanceof Error) return err.message;
-  return "Có lỗi xảy ra trong quá trình tải lên.";
+  return formatAdminErrorMessage(err, {
+    fallback: "Có lỗi xảy ra trong quá trình tải lên. Vui lòng thử lại.",
+  });
 }
 
 /**

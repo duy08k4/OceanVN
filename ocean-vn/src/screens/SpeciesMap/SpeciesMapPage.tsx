@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Compass, Loader2, Minus, Plus, RefreshCw } from "lucide-react";
 import ThemeToggle from "@/src/components/ThemeToggle";
 import {
@@ -10,6 +11,7 @@ import {
   VIETNAM_MARINE_MAP_CONFIG,
 } from "@/src/config";
 import { cn } from "@/src/lib/cn";
+import { formatPublicErrorMessage } from "@/src/lib/errorMessages";
 import { normalizeVietnameseText } from "@/src/lib/format";
 import {
   fetchPublicSpeciesDetail,
@@ -23,8 +25,13 @@ import {
 } from "@/src/screens/Species/speciesHelpers";
 import type { SpeciesMapItem, SpeciesThreatenedFilter } from "@/src/types";
 import type { BottomSheetSnap } from "./components/MobileBottomSheet";
-import type { MapFocusTarget } from "./components/SpeciesMapCanvas";
-import SpeciesMapDetailPanel from "./components/SpeciesMapDetailPanel";
+import type {
+  MapClusterSummaryPopup,
+  MapFocusTarget,
+} from "./components/SpeciesMapCanvas";
+import SpeciesMapDetailPanel, {
+  type ClusterSpeciesSelection,
+} from "./components/SpeciesMapDetailPanel";
 import SpeciesMapSidebar from "./components/SpeciesMapSidebar";
 import { fetchSpeciesForMap, PUBLIC_SPECIES_MAP_QUERY_KEYS } from "./service";
 
@@ -51,6 +58,8 @@ export default function SpeciesMapPage() {
   const [selectedSpeciesId, setSelectedSpeciesId] = useState<string | null>(
     null
   );
+  const [clusterSelection, setClusterSelection] =
+    useState<ClusterSpeciesSelection | null>(null);
   const [mobileListSnap, setMobileListSnap] = useState<BottomSheetSnap>("peek");
   const [mobileDetailSnap, setMobileDetailSnap] =
     useState<BottomSheetSnap>("half");
@@ -98,6 +107,35 @@ export default function SpeciesMapPage() {
 
   const threatenedLevels =
     threatenedLevelsQuery.data ?? THREATENED_SPECIES_LEVELS;
+  const mapErrorMessage = speciesMapQuery.isError
+    ? formatPublicErrorMessage(speciesMapQuery.error, "dữ liệu bản đồ")
+    : undefined;
+  const detailErrorMessage = selectedSpeciesDetailQuery.isError
+    ? formatPublicErrorMessage(
+        selectedSpeciesDetailQuery.error,
+        "thông tin chi tiết loài"
+      )
+    : undefined;
+
+  useEffect(() => {
+    if (speciesMapQuery.isError && !speciesMapQuery.isFetching && mapErrorMessage) {
+      toast.error(mapErrorMessage, { id: "public-species-map-error" });
+    }
+  }, [speciesMapQuery.isError, speciesMapQuery.isFetching, mapErrorMessage]);
+
+  useEffect(() => {
+    if (
+      selectedSpeciesDetailQuery.isError &&
+      !selectedSpeciesDetailQuery.isFetching &&
+      detailErrorMessage
+    ) {
+      toast.error(detailErrorMessage, { id: "public-map-detail-error" });
+    }
+  }, [
+    selectedSpeciesDetailQuery.isError,
+    selectedSpeciesDetailQuery.isFetching,
+    detailErrorMessage,
+  ]);
 
   const indexedSpecies = useMemo(() => {
     const baseList = speciesMapQuery.data ?? [];
@@ -139,23 +177,52 @@ export default function SpeciesMapPage() {
     );
   }, [filteredSpecies, selectedSpeciesId]);
 
+  const activeClusterSelection = useMemo<ClusterSpeciesSelection | null>(() => {
+    if (!clusterSelection) return null;
+    const allowedIds = new Set(filteredSpecies.map((item) => item.id));
+    const visibleSpecies = clusterSelection.species.filter((item) =>
+      allowedIds.has(item.id)
+    );
+    if (visibleSpecies.length === 0) return null;
+    return {
+      ...clusterSelection,
+      species: visibleSpecies,
+    };
+  }, [clusterSelection, filteredSpecies]);
+
+  const clusterPopup = useMemo<MapClusterSummaryPopup | null>(() => {
+    if (selectedSpecies || !activeClusterSelection) return null;
+    return {
+      speciesCount: activeClusterSelection.species.length,
+      latitude: activeClusterSelection.latitude,
+      longitude: activeClusterSelection.longitude,
+    };
+  }, [activeClusterSelection, selectedSpecies]);
+
+  const hasRightPanelOpen = Boolean(selectedSpecies || activeClusterSelection);
+
   const hasActiveFilters =
     searchInput.trim() !== "" ||
     threatenedFilter !== "all" ||
     groupFilter !== "all";
 
   useEffect(() => {
-    if (!selectedSpeciesId) return;
+    if (!selectedSpeciesId && !clusterSelection) return;
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        if (selectedSpeciesId && clusterSelection) {
+          setSelectedSpeciesId(null);
+          return;
+        }
         setSelectedSpeciesId(null);
+        setClusterSelection(null);
       }
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedSpeciesId]);
+  }, [clusterSelection, selectedSpeciesId]);
 
   const handleResetFilters = useCallback(() => {
     setSearchInput("");
@@ -163,10 +230,12 @@ export default function SpeciesMapPage() {
     setThreatenedFilter("all");
     setGroupFilter("all");
     setSelectedSpeciesId(null);
+    setClusterSelection(null);
   }, []);
 
   const handleSelectSpeciesFromMap = useCallback(
     (item: SpeciesMapItem, latitude: number, longitude: number) => {
+      setClusterSelection(null);
       setSelectedSpeciesId(item.id);
       setMobileListSnap("peek");
       setMobileDetailSnap("half");
@@ -180,7 +249,78 @@ export default function SpeciesMapPage() {
     []
   );
 
+  const handleSelectClusterSpecies = useCallback(
+    (
+      items: SpeciesMapItem[],
+      latitude: number,
+      longitude: number,
+      totalPoints: number,
+      suggestedZoom?: number
+    ) => {
+      setSelectedSpeciesId(null);
+      setClusterSelection({
+        species: items,
+        latitude,
+        longitude,
+        totalPoints,
+      });
+      setMobileListSnap("peek");
+      setMobileDetailSnap("half");
+      setFocusTarget({
+        latitude,
+        longitude,
+        zoom: suggestedZoom,
+        seq: ++focusSeqRef.current,
+      });
+    },
+    []
+  );
+
+  const handleSelectSpeciesFromCluster = useCallback(
+    (item: SpeciesMapItem) => {
+      setSelectedSpeciesId(item.id);
+      setMobileListSnap("peek");
+      setMobileDetailSnap("half");
+      const anchor = clusterSelection;
+      const targetCoord =
+        anchor && item.coordinates.length > 0
+          ? item.coordinates.reduce((best, curr) => {
+              const bestDist =
+                (best.latitude - anchor.latitude) ** 2 +
+                (best.longitude - anchor.longitude) ** 2;
+              const currDist =
+                (curr.latitude - anchor.latitude) ** 2 +
+                (curr.longitude - anchor.longitude) ** 2;
+              return currDist < bestDist ? curr : best;
+            }, item.coordinates[0])
+          : item.coordinates[0];
+      if (targetCoord) {
+        setFocusTarget({
+          latitude: targetCoord.latitude,
+          longitude: targetCoord.longitude,
+          zoom: Math.min(10.5, VIETNAM_MARINE_MAP_CONFIG.maxZoom),
+          seq: ++focusSeqRef.current,
+        });
+      }
+    },
+    [clusterSelection]
+  );
+
+  const handleBackToCluster = useCallback(() => {
+    setSelectedSpeciesId(null);
+    setMobileDetailSnap("half");
+    if (clusterSelection) {
+      setFocusTarget({
+        latitude: clusterSelection.latitude,
+        longitude: clusterSelection.longitude,
+        zoom: Math.min(10.5, VIETNAM_MARINE_MAP_CONFIG.maxZoom),
+        seq: ++focusSeqRef.current,
+      });
+    }
+  }, [clusterSelection]);
+
   const handleSelectSpeciesFromList = useCallback((item: SpeciesMapItem) => {
+    setClusterSelection(null);
     setSelectedSpeciesId(item.id);
     setMobileListSnap("peek");
     setMobileDetailSnap("half");
@@ -209,6 +349,7 @@ export default function SpeciesMapPage() {
 
   const handleClearSelection = useCallback(() => {
     setSelectedSpeciesId(null);
+    setClusterSelection(null);
     setMobileListSnap("peek");
   }, []);
 
@@ -219,11 +360,13 @@ export default function SpeciesMapPage() {
         species={filteredSpecies}
         threatenedLevels={threatenedLevels}
         selectedSpeciesId={selectedSpecies?.id ?? null}
+        clusterPopup={clusterPopup}
         focusTarget={focusTarget}
         resetViewSeq={resetViewSeq}
         zoomInSeq={zoomInSeq}
         zoomOutSeq={zoomOutSeq}
         onSelectSpecies={handleSelectSpeciesFromMap}
+        onSelectClusterSpecies={handleSelectClusterSpecies}
         onClearSelection={handleClearSelection}
       />
 
@@ -238,12 +381,17 @@ export default function SpeciesMapPage() {
       )}
 
       {speciesMapQuery.isError && (
-        <div className="pointer-events-auto absolute top-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-status-danger/30 bg-background/95 px-3.5 py-1.5 text-xs text-status-danger shadow-elevated">
-          <span>Không tải được dữ liệu bản đồ</span>
+        <div
+          role="alert"
+          className="pointer-events-auto absolute top-4 left-1/2 z-20 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-status-danger/30 bg-background/95 px-3.5 py-1.5 text-xs text-status-danger shadow-elevated"
+        >
+          <span className="truncate">
+            {mapErrorMessage ?? "Không thể tải dữ liệu bản đồ lúc này."}
+          </span>
           <button
             type="button"
             onClick={() => void speciesMapQuery.refetch()}
-            className="inline-flex items-center gap-1 rounded bg-surface px-2 py-0.5 font-semibold text-foreground hover:bg-surface-muted"
+            className="inline-flex shrink-0 items-center gap-1 rounded bg-surface px-2 py-0.5 font-semibold text-foreground hover:bg-surface-muted"
           >
             <RefreshCw className="h-3 w-3" aria-hidden="true" />
             <span>Thử lại</span>
@@ -255,6 +403,10 @@ export default function SpeciesMapPage() {
       <SpeciesMapSidebar
         filteredSpecies={filteredSpecies}
         totalCoordinates={totalCoordinates}
+        isLoading={speciesMapQuery.isPending}
+        isError={speciesMapQuery.isError}
+        errorMessage={mapErrorMessage}
+        onRetry={() => void speciesMapQuery.refetch()}
         searchInput={searchInput}
         onSearchInputChange={setSearchInput}
         threatenedFilter={threatenedFilter}
@@ -266,7 +418,7 @@ export default function SpeciesMapPage() {
         hasActiveFilters={hasActiveFilters}
         onResetFilters={handleResetFilters}
         selectedSpeciesId={selectedSpecies?.id ?? null}
-        hasSelectedSpecies={Boolean(selectedSpecies)}
+        hasSelectedSpecies={hasRightPanelOpen}
         mobileSheetSnap={mobileListSnap}
         onMobileSheetSnapChange={setMobileListSnap}
         onSelectSpeciesFromList={handleSelectSpeciesFromList}
@@ -276,7 +428,7 @@ export default function SpeciesMapPage() {
       <div
         className={cn(
           "pointer-events-none absolute right-3 bottom-[124px] z-10 flex flex-col items-end gap-2 transition-all sm:top-4 sm:right-4 sm:bottom-auto sm:flex-row sm:items-center",
-          selectedSpecies && "hidden sm:flex sm:right-[412px]",
+          hasRightPanelOpen && "hidden sm:flex sm:right-[412px]",
           mobileListSnap !== "peek" && "hidden sm:flex"
         )}
       >
@@ -340,16 +492,22 @@ export default function SpeciesMapPage() {
         </div>
       </div>
 
-      {/* Panel thông tin chi tiết loài */}
-      {selectedSpecies && (
+      {/* Panel thông tin chi tiết loài hoặc danh sách loài tại cụm/tọa độ đang chọn */}
+      {hasRightPanelOpen && (
         <SpeciesMapDetailPanel
           species={selectedSpecies}
+          clusterSelection={activeClusterSelection}
           detail={selectedSpeciesDetailQuery.data}
           isDetailLoading={selectedSpeciesDetailQuery.isPending}
+          isDetailError={selectedSpeciesDetailQuery.isError}
+          detailErrorMessage={detailErrorMessage}
+          onRetryDetail={() => void selectedSpeciesDetailQuery.refetch()}
           threatenedLevels={threatenedLevels}
           mobileSnap={mobileDetailSnap}
           onMobileSnapChange={setMobileDetailSnap}
           onClose={handleClearSelection}
+          onBackToCluster={handleBackToCluster}
+          onSelectSpeciesFromCluster={handleSelectSpeciesFromCluster}
           onFocusCoordinate={handleFocusCoordinate}
         />
       )}

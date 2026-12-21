@@ -2,11 +2,18 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, BookOpen, Loader2, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import { BookOpen } from "lucide-react";
 import Pagination from "@/src/components/Pagination";
+import {
+  PublicErrorNotice,
+  PublicUpdatingBadge,
+} from "@/src/components/PublicSectionState";
 import ScrollReveal from "@/src/components/ScrollReveal";
 import ScrollToTopButton from "@/src/components/ScrollToTopButton";
 import { DOCUMENTS_PAGE_SIZE } from "@/src/config";
+import { cn } from "@/src/lib/cn";
+import { formatPublicErrorMessage } from "@/src/lib/errorMessages";
 import type { DocumentSortOption, DocumentYearPeriod } from "@/src/types";
 import DocumentCard from "./components/DocumentCard";
 import DocumentToolbar from "./components/DocumentToolbar";
@@ -61,6 +68,23 @@ export default function DocumentPage() {
   const totalPages = documentsQuery.data?.total_pages ?? 1;
   const safePage = documentsQuery.data?.page ?? page;
   const localities = localitiesQuery.data ?? [];
+  const documentsErrorMessage = documentsQuery.isError
+    ? formatPublicErrorMessage(documentsQuery.error, "thư viện tài liệu")
+    : null;
+
+  useEffect(() => {
+    if (
+      documentsQuery.isError &&
+      !documentsQuery.isFetching &&
+      documentsErrorMessage
+    ) {
+      toast.error(documentsErrorMessage, { id: "public-documents-load-error" });
+    }
+  }, [
+    documentsQuery.isError,
+    documentsQuery.isFetching,
+    documentsErrorMessage,
+  ]);
 
   const appliedQuery = debouncedSearch;
   const hasActiveFilters =
@@ -179,40 +203,47 @@ export default function DocumentPage() {
             ) : null}
           </span>
 
-          <span className="font-mono text-foreground-muted">
-            Trang {safePage}/{totalPages} • Tối đa {DOCUMENTS_PAGE_SIZE} tài liệu/trang
-          </span>
+          <div className="flex items-center gap-2">
+            {documentsQuery.isFetching && !documentsQuery.isPending && (
+              <PublicUpdatingBadge label="Đang tải tài liệu..." />
+            )}
+            <span className="font-mono text-foreground-muted">
+              Trang {safePage}/{totalPages} • Tối đa {DOCUMENTS_PAGE_SIZE} tài liệu/trang
+            </span>
+          </div>
         </div>
 
         {/* Danh sách tài liệu */}
         {documentsQuery.isPending ? (
-          <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-6 py-16 text-sm text-foreground-muted">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            <span>Đang tải thư viện tài liệu...</span>
+          <div className="space-y-4">
+            <PublicUpdatingBadge label="Đang tải thư viện tài liệu..." />
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="space-y-3 rounded-xl border border-border bg-background p-5"
+                >
+                  <div className="flex gap-2">
+                    <div className="h-5 w-14 animate-pulse rounded bg-surface-muted" />
+                    <div className="h-5 w-24 animate-pulse rounded bg-surface-muted" />
+                  </div>
+                  <div className="h-5 w-4/5 animate-pulse rounded bg-surface-muted" />
+                  <div className="h-4 w-1/2 animate-pulse rounded bg-surface-muted" />
+                  <div className="h-12 w-full animate-pulse rounded bg-surface-muted" />
+                </div>
+              ))}
+            </div>
           </div>
-        ) : documentsQuery.isError ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-status-danger/30 bg-status-danger-soft px-6 py-12 text-center">
-            <AlertCircle
-              className="h-8 w-8 text-status-danger"
-              aria-hidden="true"
-            />
-            <h2 className="mt-3 text-base font-semibold text-foreground">
-              Không thể tải danh mục tài liệu
-            </h2>
-            <p className="mt-1 max-w-md text-xs text-foreground-muted">
-              {documentsQuery.error instanceof Error
-                ? documentsQuery.error.message
-                : "Vui lòng kiểm tra kết nối và thử lại."}
-            </p>
-            <button
-              type="button"
-              onClick={() => void documentsQuery.refetch()}
-              className="motion-btn mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Thử lại</span>
-            </button>
-          </div>
+        ) : documentsQuery.isError && paginatedItems.length === 0 ? (
+          <PublicErrorNotice
+            title="Không thể tải danh mục tài liệu"
+            message={
+              documentsErrorMessage ??
+              "Kết nối tới máy chủ đang gián đoạn. Vui lòng thử lại sau."
+            }
+            isRetrying={documentsQuery.isFetching}
+            onRetry={() => void documentsQuery.refetch()}
+          />
         ) : total === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-16 text-center">
             <BookOpen
@@ -237,8 +268,22 @@ export default function DocumentPage() {
             )}
           </div>
         ) : (
-          <div key={safePage}>
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div key={safePage} className="space-y-4">
+            {documentsQuery.isError && documentsErrorMessage && (
+              <PublicErrorNotice
+                compact
+                title="Không thể cập nhật dữ liệu mới"
+                message={documentsErrorMessage}
+                isRetrying={documentsQuery.isFetching}
+                onRetry={() => void documentsQuery.refetch()}
+              />
+            )}
+            <div
+              className={cn(
+                "grid grid-cols-1 gap-5 transition-opacity duration-150 lg:grid-cols-2",
+                documentsQuery.isFetching && !documentsQuery.isPending && "pointer-events-none opacity-60"
+              )}
+            >
               {paginatedItems.map((doc, idx) => (
                 <ScrollReveal
                   key={doc.id}

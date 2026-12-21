@@ -1,11 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import ScrollReveal from "@/src/components/ScrollReveal";
 import type { OverviewStatItem } from "@/src/types";
 
 interface OverviewStatsSectionProps {
   stats: OverviewStatItem[];
+  isLoading?: boolean;
+  isError?: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
 }
 
 function AnimatedStatNumber({
@@ -61,7 +66,13 @@ function AnimatedStatNumber({
   return <span>{shown.toLocaleString("vi-VN")}</span>;
 }
 
-export default function OverviewStatsSection({ stats }: OverviewStatsSectionProps) {
+export default function OverviewStatsSection({
+  stats,
+  isLoading = false,
+  isError = false,
+  errorMessage,
+  onRetry,
+}: OverviewStatsSectionProps) {
   const [sectionRevealed, setSectionRevealed] = useState(false);
 
   return (
@@ -87,22 +98,29 @@ export default function OverviewStatsSection({ stats }: OverviewStatsSectionProp
               >
                 <div className="group flex flex-1 flex-col justify-between p-6 transition-colors duration-150 hover:bg-brand-sky-soft/35 sm:p-7">
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-mono text-3xl font-bold tracking-tight text-foreground transition-transform duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:-translate-y-0.5 sm:text-4xl">
-                      <AnimatedStatNumber
-                        rawNumeric={numericPart}
-                        active={sectionRevealed}
-                        delayMs={index * 115}
+                    {isLoading ? (
+                      <div
+                        aria-label="Đang tải số liệu"
+                        className="h-9 w-24 animate-pulse rounded-md bg-surface-muted sm:h-10"
                       />
-                      {hasPlus && (
-                        <span
-                          className={
-                            index === 0 ? "text-brand-coral" : "text-brand-sky-dark"
-                          }
-                        >
-                          +
-                        </span>
-                      )}
-                    </p>
+                    ) : (
+                      <p className="font-mono text-3xl font-bold tracking-tight text-foreground transition-transform duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:-translate-y-0.5 sm:text-4xl">
+                        <AnimatedStatNumber
+                          rawNumeric={numericPart}
+                          active={sectionRevealed}
+                          delayMs={index * 115}
+                        />
+                        {hasPlus && (
+                          <span
+                            className={
+                              index === 0 ? "text-brand-coral" : "text-brand-sky-dark"
+                            }
+                          >
+                            +
+                          </span>
+                        )}
+                      </p>
+                    )}
                     <span className="rounded bg-brand-sky-soft px-2 py-0.5 font-mono text-xs font-semibold text-brand-steel-dark transition-colors duration-150 group-hover:bg-brand-sky group-hover:text-white">
                       0{index + 1}
                     </span>
@@ -121,6 +139,31 @@ export default function OverviewStatsSection({ stats }: OverviewStatsSectionProp
             );
           })}
         </div>
+
+        {isError && (
+          <div
+            role="alert"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-danger/30 bg-status-danger-soft px-3.5 py-2 text-xs text-status-danger"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {errorMessage ??
+                  "Không thể cập nhật số liệu thống kê mới nhất lúc này."}
+              </span>
+            </span>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center gap-1 rounded border border-border-strong bg-background px-2.5 py-1 font-semibold text-foreground hover:bg-surface"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            )}
+          </div>
+        )}
       </ScrollReveal>
     </section>
   );

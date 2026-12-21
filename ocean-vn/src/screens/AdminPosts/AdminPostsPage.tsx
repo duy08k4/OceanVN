@@ -184,12 +184,21 @@ export default function AdminPostsPage() {
   const currentPage = postsQuery.data?.page ?? page;
   const referenceNowMs = postsQuery.dataUpdatedAt;
 
+  useEffect(() => {
+    if (postsQuery.isError && !postsQuery.isFetching) {
+      toast.error(formatAdminErrorMessage(postsQuery.error), {
+        id: "admin-posts-load-error",
+      });
+    }
+  }, [postsQuery.isError, postsQuery.isFetching, postsQuery.error]);
+
   return (
     <div className="space-y-5">
       <AdminPageHeader
         title="Bài viết & Hoạt động"
         description="Quản lý bản nháp, bài viết nội bộ, lịch đăng và các bài dẫn nguồn."
         meta={`${total} bài viết`}
+        isUpdating={postsQuery.isFetching && !postsQuery.isPending}
         actions={
           canCreate ? (
             <button
@@ -304,7 +313,7 @@ export default function AdminPostsPage() {
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Đang tải danh sách bài viết...</span>
         </div>
-      ) : postsQuery.isError ? (
+      ) : postsQuery.isError && posts.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-3 text-xs text-status-danger">
           <span>{formatAdminErrorMessage(postsQuery.error)}</span>
           <button
@@ -317,7 +326,21 @@ export default function AdminPostsPage() {
           </button>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
+        <div className="space-y-3">
+          {postsQuery.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-2.5 text-xs text-status-danger">
+              <span>{formatAdminErrorMessage(postsQuery.error)}</span>
+              <button
+                type="button"
+                onClick={() => void postsQuery.refetch()}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-status-danger/30 bg-background px-2.5 font-medium text-foreground hover:bg-surface"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            </div>
+          )}
+          <div className="overflow-hidden rounded-lg border border-border bg-background">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left text-sm">
               <thead>
@@ -332,7 +355,14 @@ export default function AdminPostsPage() {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody
+                className={cn(
+                  "divide-y divide-border transition-opacity duration-150",
+                  postsQuery.isFetching &&
+                    !postsQuery.isPending &&
+                    "pointer-events-none opacity-60"
+                )}
+              >
                 {posts.length === 0 ? (
                   <tr>
                     <td
@@ -466,6 +496,7 @@ export default function AdminPostsPage() {
             itemLabel="bài viết"
             onPageChange={setPage}
           />
+          </div>
         </div>
       )}
 

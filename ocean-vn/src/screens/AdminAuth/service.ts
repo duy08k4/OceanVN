@@ -1,4 +1,5 @@
-import { ApiError, apiPost, clearAccessToken } from "@/src/lib/apiClient";
+import { apiPost, clearAccessToken } from "@/src/lib/apiClient";
+import { formatAdminErrorMessage } from "@/src/lib/errorMessages";
 
 const AUTH_ERROR_TRANSLATIONS: Record<string, string> = {
   "Invalid email or password": "Email hoặc mật khẩu chưa chính xác.",
@@ -29,13 +30,10 @@ const AUTH_ERROR_TRANSLATIONS: Record<string, string> = {
 };
 
 export function formatAuthErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    return AUTH_ERROR_TRANSLATIONS[err.message] ?? err.message;
-  }
-  if (err instanceof Error) {
-    return AUTH_ERROR_TRANSLATIONS[err.message] ?? err.message;
-  }
-  return "Không thể kết nối tới máy chủ. Vui lòng thử lại.";
+  return formatAdminErrorMessage(err, {
+    translations: AUTH_ERROR_TRANSLATIONS,
+    fallback: "Không thể xác thực tài khoản lúc này. Vui lòng thử lại.",
+  });
 }
 
 export function verifyEmailWithOtp(payload: {

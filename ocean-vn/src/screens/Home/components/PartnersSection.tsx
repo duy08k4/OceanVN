@@ -1,16 +1,27 @@
 import React from "react";
 import Image from "next/image";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Loader2 } from "lucide-react";
+import { PublicErrorNotice } from "@/src/components/PublicSectionState";
 import ScrollReveal from "@/src/components/ScrollReveal";
 import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import type { SupportingOrganization } from "@/src/types";
 
 interface PartnersSectionProps {
   partners: SupportingOrganization[];
+  isLoading?: boolean;
+  isError?: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
 }
 
-export default function PartnersSection({ partners }: PartnersSectionProps) {
-  if (partners.length === 0) return null;
+export default function PartnersSection({
+  partners,
+  isLoading = false,
+  isError = false,
+  errorMessage,
+  onRetry,
+}: PartnersSectionProps) {
+  if (!isLoading && !isError && partners.length === 0) return null;
 
   return (
     <section
@@ -27,6 +38,36 @@ export default function PartnersSection({ partners }: PartnersSectionProps) {
           </h2>
         </ScrollReveal>
 
+        {isLoading ? (
+          <div className="mt-6 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-foreground-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-sky-dark" aria-hidden="true" />
+              <span>Đang tải danh sách đơn vị đồng hành...</span>
+            </div>
+            <div className="grid grid-cols-1 border-t border-l border-border sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex flex-col justify-between gap-6 border-r border-b border-border bg-background p-6"
+                >
+                  <div className="h-9 w-28 animate-pulse rounded bg-surface-muted" />
+                  <div className="h-4 w-3/4 animate-pulse rounded bg-surface-muted" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : isError ? (
+          <PublicErrorNotice
+            compact
+            className="mt-6"
+            title="Không thể tải danh sách đơn vị đồng hành"
+            message={
+              errorMessage ??
+              "Không thể tải danh sách nhà tài trợ lúc này. Vui lòng thử lại sau."
+            }
+            onRetry={onRetry}
+          />
+        ) : (
         <div className="mt-6 grid grid-cols-1 border-t border-l border-border sm:grid-cols-2 lg:grid-cols-4">
           {partners.map((partner, index) => (
             <ScrollReveal
@@ -70,6 +111,7 @@ export default function PartnersSection({ partners }: PartnersSectionProps) {
             </ScrollReveal>
           ))}
         </div>
+        )}
       </div>
     </section>
   );

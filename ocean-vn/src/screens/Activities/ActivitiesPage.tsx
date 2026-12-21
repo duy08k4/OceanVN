@@ -2,9 +2,16 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, FileSearch, Loader2, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import { FileSearch } from "lucide-react";
+import {
+  PublicErrorNotice,
+  PublicUpdatingBadge,
+} from "@/src/components/PublicSectionState";
 import ScrollReveal from "@/src/components/ScrollReveal";
 import { ACTIVITIES_PAGE_SIZE } from "@/src/config";
+import { cn } from "@/src/lib/cn";
+import { formatPublicErrorMessage } from "@/src/lib/errorMessages";
 import type {
   ActivitySortOrder,
   ActivityTimeRange,
@@ -62,6 +69,15 @@ export default function ActivitiesPage() {
   const totalPages = postsQuery.data?.total_pages ?? 1;
   const safePage = postsQuery.data?.page ?? page;
   const countsByType = postsQuery.data?.counts_by_type ?? EMPTY_COUNTS_BY_TYPE;
+  const postsErrorMessage = postsQuery.isError
+    ? formatPublicErrorMessage(postsQuery.error, "danh sách hoạt động")
+    : null;
+
+  useEffect(() => {
+    if (postsQuery.isError && !postsQuery.isFetching && postsErrorMessage) {
+      toast.error(postsErrorMessage, { id: "public-posts-load-error" });
+    }
+  }, [postsQuery.isError, postsQuery.isFetching, postsErrorMessage]);
 
   const appliedQuery = debouncedSearch;
   const hasActiveFilters =
@@ -185,37 +201,37 @@ export default function ActivitiesPage() {
               </>
             ) : null}
           </span>
+          {postsQuery.isFetching && !postsQuery.isPending && (
+            <PublicUpdatingBadge label="Đang tải bài viết..." />
+          )}
         </div>
 
         {/* Nội dung danh sách */}
         {postsQuery.isPending ? (
-          <div className="mt-10 flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-6 py-16 text-sm text-foreground-muted">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            <span>Đang tải danh sách bài viết...</span>
+          <div className="mt-8 space-y-5">
+            <PublicUpdatingBadge label="Đang tải danh sách bài viết..." />
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="space-y-3">
+                  <div className="aspect-[16/10] w-full animate-pulse rounded-xl bg-surface-muted" />
+                  <div className="h-3.5 w-24 animate-pulse rounded bg-surface-muted" />
+                  <div className="h-5 w-4/5 animate-pulse rounded bg-surface-muted" />
+                  <div className="h-4 w-full animate-pulse rounded bg-surface-muted" />
+                </div>
+              ))}
+            </div>
           </div>
-        ) : postsQuery.isError ? (
-          <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-status-danger/30 bg-status-danger-soft px-6 py-12 text-center">
-            <AlertCircle
-              className="h-8 w-8 text-status-danger"
-              aria-hidden="true"
-            />
-            <h2 className="mt-3 text-base font-semibold text-foreground">
-              Không thể tải danh sách hoạt động
-            </h2>
-            <p className="mt-1 max-w-md text-xs text-foreground-muted">
-              {postsQuery.error instanceof Error
-                ? postsQuery.error.message
-                : "Vui lòng kiểm tra kết nối và thử lại."}
-            </p>
-            <button
-              type="button"
-              onClick={() => void postsQuery.refetch()}
-              className="motion-btn mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Thử lại</span>
-            </button>
-          </div>
+        ) : postsQuery.isError && items.length === 0 ? (
+          <PublicErrorNotice
+            className="mt-10"
+            title="Không thể tải danh sách hoạt động"
+            message={
+              postsErrorMessage ??
+              "Kết nối tới máy chủ đang gián đoạn. Vui lòng thử lại sau."
+            }
+            isRetrying={postsQuery.isFetching}
+            onRetry={() => void postsQuery.refetch()}
+          />
         ) : items.length === 0 ? (
           <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-16 text-center">
             <FileSearch
@@ -240,7 +256,22 @@ export default function ActivitiesPage() {
             )}
           </div>
         ) : (
-          <div key={safePage} className="mt-8">
+          <div key={safePage} className="mt-8 space-y-6">
+            {postsQuery.isError && postsErrorMessage && (
+              <PublicErrorNotice
+                compact
+                title="Không thể cập nhật danh sách mới"
+                message={postsErrorMessage}
+                isRetrying={postsQuery.isFetching}
+                onRetry={() => void postsQuery.refetch()}
+              />
+            )}
+            <div
+              className={cn(
+                "transition-opacity duration-150",
+                postsQuery.isFetching && !postsQuery.isPending && "pointer-events-none opacity-60"
+              )}
+            >
             {featuredPost && (
               <ScrollReveal distance="lg" delayMs={80}>
                 <FeaturedActivityCard post={featuredPost} />
@@ -275,6 +306,7 @@ export default function ActivitiesPage() {
               totalPages={totalPages}
               onPageChange={handlePageChange}
             />
+            </div>
           </div>
         )}
       </section>

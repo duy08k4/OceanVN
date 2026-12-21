@@ -2,6 +2,7 @@
 
 import React, { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { formatPublicErrorMessage } from "@/src/lib/errorMessages";
 import {
   fetchOrganizationInfo,
   fetchOrgPartners,
@@ -102,7 +103,7 @@ export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
           ? live.speciesTotal.toLocaleString("vi-VN")
           : isPending
             ? "..."
-            : data.stats[0]?.value ?? "0",
+            : "—",
         label: "Loài sinh vật biển",
         description:
           "Cung cấp thông tin các loài sinh vật biển, các loài nguy cấp và quý hiếm ở biển Việt Nam.",
@@ -114,7 +115,7 @@ export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
           ? live.coordinatesTotal.toLocaleString("vi-VN")
           : isPending
             ? "..."
-            : data.stats[1]?.value ?? "0",
+            : "—",
         label: "Điểm ghi nhận phân bố",
         description:
           "Hệ thống tọa độ ghi nhận phân bố thực địa của các loài trên vùng biển Việt Nam.",
@@ -126,7 +127,7 @@ export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
           ? live.documentsTotal.toLocaleString("vi-VN")
           : isPending
             ? "..."
-            : data.stats[2]?.value ?? "0",
+            : "—",
         label: "Tài liệu khoa học",
         description:
           "Các sách chuyên khảo, báo cáo và công trình nghiên cứu về hệ sinh thái, bảo tồn biển.",
@@ -138,14 +139,14 @@ export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
           ? live.postsTotal.toLocaleString("vi-VN")
           : isPending
             ? "..."
-            : data.stats[3]?.value ?? "0",
+            : "—",
         label: "Tin tức & bài viết",
         description:
           "Cập nhật các tin tức về sinh học sinh thái biển và là nơi chia sẻ các kiến thức về biển.",
         icon: "articles",
       },
     ];
-  }, [statsQuery.data, statsQuery.isPending, data.stats]);
+  }, [statsQuery.data, statsQuery.isPending]);
 
   const foreword = useMemo<ForewordData>(() => {
     const dynamicParagraphs = splitOrgParagraphs(orgQuery.data?.foreword);
@@ -188,16 +189,8 @@ export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
     if (partnersQuery.isSuccess) {
       return partnersQuery.data.map(mapPartnerToSupportingOrg);
     }
-    if (partnersQuery.isError) {
-      return data.partners;
-    }
     return [];
-  }, [
-    partnersQuery.isSuccess,
-    partnersQuery.isError,
-    partnersQuery.data,
-    data.partners,
-  ]);
+  }, [partnersQuery.isSuccess, partnersQuery.data]);
 
   return (
     <div className="bg-background text-foreground">
@@ -205,19 +198,52 @@ export default function HomePage({ data = DEFAULT_HOME_DATA }: HomePageProps) {
       <HeroBannerSection banner={data.banner} />
 
       {/* 2. Dải số liệu tổng quan */}
-      <OverviewStatsSection stats={stats} />
+      <OverviewStatsSection
+        stats={stats}
+        isLoading={statsQuery.isPending}
+        isError={statsQuery.isError}
+        errorMessage={
+          statsQuery.isError
+            ? formatPublicErrorMessage(statsQuery.error, "số liệu thống kê")
+            : undefined
+        }
+        onRetry={() => void statsQuery.refetch()}
+      />
 
       {/* 3. Lời ngỏ */}
       <ForewordSection foreword={foreword} />
 
       {/* 4a. Hoạt động & Tin mới (1 nổi bật + danh sách) */}
-      <NewsSection items={newsItems} />
+      <NewsSection
+        items={newsItems}
+        isLoading={editorialPostsQuery.isPending}
+        isError={editorialPostsQuery.isError}
+        errorMessage={
+          editorialPostsQuery.isError
+            ? formatPublicErrorMessage(editorialPostsQuery.error, "bài viết")
+            : undefined
+        }
+        onRetry={() => void editorialPostsQuery.refetch()}
+      />
 
       {/* 4b. Chia sẻ kiến thức (lưới 3 cột) */}
-      <ArticlesSection items={articleItems} />
+      <ArticlesSection
+        items={articleItems}
+        isLoading={editorialPostsQuery.isPending}
+      />
 
       {/* 5. Những nhà tài trợ & đồng hành */}
-      <PartnersSection partners={partners} />
+      <PartnersSection
+        partners={partners}
+        isLoading={partnersQuery.isPending}
+        isError={partnersQuery.isError}
+        errorMessage={
+          partnersQuery.isError
+            ? formatPublicErrorMessage(partnersQuery.error, "đơn vị đồng hành")
+            : undefined
+        }
+        onRetry={() => void partnersQuery.refetch()}
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { hasAnyPermission } from "@/src/lib/permissions";
+import { cn } from "@/src/lib/cn";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
@@ -147,12 +148,25 @@ export default function AdminDocumentsPage() {
   const currentPage = documentsQuery.data?.page ?? page;
   const localities = localitiesQuery.data ?? [];
 
+  useEffect(() => {
+    if (documentsQuery.isError && !documentsQuery.isFetching) {
+      toast.error(formatAdminErrorMessage(documentsQuery.error), {
+        id: "admin-documents-load-error",
+      });
+    }
+  }, [
+    documentsQuery.isError,
+    documentsQuery.isFetching,
+    documentsQuery.error,
+  ]);
+
   return (
     <div className="space-y-5">
       <AdminPageHeader
         title="Tài liệu khoa học"
         description="Quản trị sách chuyên khảo, báo cáo điều tra và tài liệu tham khảo."
         meta={`${total} tài liệu`}
+        isUpdating={documentsQuery.isFetching && !documentsQuery.isPending}
         actions={
           canCreate ? (
             <button
@@ -241,7 +255,7 @@ export default function AdminDocumentsPage() {
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Đang tải danh sách tài liệu...</span>
         </div>
-      ) : documentsQuery.isError ? (
+      ) : documentsQuery.isError && documents.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-3 text-xs text-status-danger">
           <span>{formatAdminErrorMessage(documentsQuery.error)}</span>
           <button
@@ -254,7 +268,21 @@ export default function AdminDocumentsPage() {
           </button>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
+        <div className="space-y-3">
+          {documentsQuery.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-2.5 text-xs text-status-danger">
+              <span>{formatAdminErrorMessage(documentsQuery.error)}</span>
+              <button
+                type="button"
+                onClick={() => void documentsQuery.refetch()}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-status-danger/30 bg-background px-2.5 font-medium text-foreground hover:bg-surface"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            </div>
+          )}
+          <div className="overflow-hidden rounded-lg border border-border bg-background">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] border-collapse text-left text-sm">
               <thead>
@@ -268,7 +296,14 @@ export default function AdminDocumentsPage() {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody
+                className={cn(
+                  "divide-y divide-border transition-opacity duration-150",
+                  documentsQuery.isFetching &&
+                    !documentsQuery.isPending &&
+                    "pointer-events-none opacity-60"
+                )}
+              >
                 {documents.length === 0 ? (
                   <tr>
                     <td
@@ -348,6 +383,7 @@ export default function AdminDocumentsPage() {
             itemLabel="tài liệu"
             onPageChange={setPage}
           />
+          </div>
         </div>
       )}
 

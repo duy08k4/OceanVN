@@ -268,6 +268,14 @@ export default function AdminSpeciesPage() {
     speciesList.length > 0 &&
     speciesList.every((item) => Boolean(selectedById[item.id]));
 
+  useEffect(() => {
+    if (speciesQuery.isError && !speciesQuery.isFetching) {
+      toast.error(formatAdminErrorMessage(speciesQuery.error), {
+        id: "admin-species-load-error",
+      });
+    }
+  }, [speciesQuery.isError, speciesQuery.isFetching, speciesQuery.error]);
+
   function toggleSelectAll() {
     if (allVisibleSelected) {
       setSelectedById((prev) => {
@@ -353,6 +361,7 @@ export default function AdminSpeciesPage() {
         title="Sinh vật biển"
         description="Quản lý hồ sơ phân loại học, tọa độ phân bố và hình ảnh loài."
         meta={`${total} loài`}
+        isUpdating={speciesQuery.isFetching && !speciesQuery.isPending}
         actions={
           <>
             {canManageIucn && (
@@ -490,7 +499,7 @@ export default function AdminSpeciesPage() {
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Đang tải danh sách sinh vật biển...</span>
         </div>
-      ) : speciesQuery.isError ? (
+      ) : speciesQuery.isError && speciesList.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-3 text-xs text-status-danger">
           <span>{formatAdminErrorMessage(speciesQuery.error)}</span>
           <button
@@ -503,7 +512,21 @@ export default function AdminSpeciesPage() {
           </button>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
+        <div className="space-y-3">
+          {speciesQuery.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-2.5 text-xs text-status-danger">
+              <span>{formatAdminErrorMessage(speciesQuery.error)}</span>
+              <button
+                type="button"
+                onClick={() => void speciesQuery.refetch()}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-status-danger/30 bg-background px-2.5 font-medium text-foreground hover:bg-surface"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            </div>
+          )}
+          <div className="overflow-hidden rounded-lg border border-border bg-background">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left text-sm">
               <thead>
@@ -529,7 +552,14 @@ export default function AdminSpeciesPage() {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody
+                className={cn(
+                  "divide-y divide-border transition-opacity duration-150",
+                  speciesQuery.isFetching &&
+                    !speciesQuery.isPending &&
+                    "pointer-events-none opacity-60"
+                )}
+              >
                 {speciesList.length === 0 ? (
                   <tr>
                     <td
@@ -682,6 +712,7 @@ export default function AdminSpeciesPage() {
             itemLabel="loài"
             onPageChange={setPage}
           />
+          </div>
         </div>
       )}
 

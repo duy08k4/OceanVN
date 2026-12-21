@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
+import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
@@ -632,10 +633,9 @@ export default function AdminSpeciesImportPage() {
       toast.warning(rollbackMsg);
     },
     onError: (err) => {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Không thể hoàn tất thu hồi dữ liệu. Vui lòng thử lại.";
+      const msg = formatAdminErrorMessage(err, {
+        fallback: "Không thể hoàn tất thu hồi dữ liệu. Vui lòng thử lại.",
+      });
       setImportState("error");
       setStatusMessage(msg);
       toast.error(msg);
@@ -707,10 +707,9 @@ export default function AdminSpeciesImportPage() {
     onError: (err) => {
       abortControllerRef.current = null;
       rollbackOnAbortRef.current = false;
-      const errMsg =
-        err instanceof Error
-          ? err.message
-          : "Không thể chạy tiến trình tải lên.";
+      const errMsg = formatAdminErrorMessage(err, {
+        fallback: "Không thể chạy tiến trình tải lên. Vui lòng thử lại.",
+      });
       setImportState("error");
       setStatusMessage(errMsg);
       toast.error(errMsg);
@@ -798,10 +797,9 @@ export default function AdminSpeciesImportPage() {
         setSheetModalOpen(true);
       }
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Không thể đọc file Excel. Vui lòng kiểm tra lại định dạng bảng.";
+      const message = formatAdminErrorMessage(err, {
+        fallback: "Không thể đọc file Excel. Vui lòng kiểm tra lại định dạng bảng.",
+      });
       setAvailableSheets([]);
       setSelectedSheetName(null);
       setParseResult(null);

@@ -102,7 +102,7 @@ function extractErrorMessage(payload: unknown, status: number): string {
   if (status === 403) {
     return "Tài khoản không có đủ quyền thực hiện thao tác này.";
   }
-  return `Yêu cầu thất bại (HTTP ${status}).`;
+  return "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.";
 }
 
 /**

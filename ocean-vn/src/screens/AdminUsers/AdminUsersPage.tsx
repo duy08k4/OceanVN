@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Loader2, Plus, RefreshCw, Search, UserCog } from "lucide-react";
+import { cn } from "@/src/lib/cn";
 import { formatDateTimeVi } from "@/src/lib/format";
 import { hasAnyPermission } from "@/src/lib/permissions";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
@@ -87,6 +89,14 @@ export default function AdminUsersPage() {
   const totalPages = usersQuery.data?.total_pages ?? 1;
   const currentPage = usersQuery.data?.page ?? page;
 
+  useEffect(() => {
+    if (usersQuery.isError && !usersQuery.isFetching) {
+      toast.error(formatAdminErrorMessage(usersQuery.error), {
+        id: "admin-users-load-error",
+      });
+    }
+  }, [usersQuery.isError, usersQuery.isFetching, usersQuery.error]);
+
   async function handleAccountCreated() {
     setCreateOpen(false);
     setPage(1);
@@ -99,6 +109,7 @@ export default function AdminUsersPage() {
         title="Người dùng & Tài khoản"
         description="Quản lý hồ sơ thành viên, trạng thái kích hoạt và vai trò truy cập."
         meta={`${total} tài khoản`}
+        isUpdating={usersQuery.isFetching && !usersQuery.isPending}
         actions={
           isSuperadmin ? (
             <button
@@ -183,7 +194,7 @@ export default function AdminUsersPage() {
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Đang tải danh sách tài khoản...</span>
         </div>
-      ) : usersQuery.isError ? (
+      ) : usersQuery.isError && users.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-3 text-xs text-status-danger">
           <span>{formatAdminErrorMessage(usersQuery.error)}</span>
           <button
@@ -196,7 +207,21 @@ export default function AdminUsersPage() {
           </button>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
+        <div className="space-y-3">
+          {usersQuery.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-soft px-4 py-2.5 text-xs text-status-danger">
+              <span>{formatAdminErrorMessage(usersQuery.error)}</span>
+              <button
+                type="button"
+                onClick={() => void usersQuery.refetch()}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-status-danger/30 bg-background px-2.5 font-medium text-foreground hover:bg-surface"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            </div>
+          )}
+          <div className="overflow-hidden rounded-lg border border-border bg-background">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[800px] border-collapse text-left text-sm">
               <thead>
@@ -209,7 +234,14 @@ export default function AdminUsersPage() {
                   <th className="px-4 py-2.5 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody
+                className={cn(
+                  "divide-y divide-border transition-opacity duration-150",
+                  usersQuery.isFetching &&
+                    !usersQuery.isPending &&
+                    "pointer-events-none opacity-60"
+                )}
+              >
                 {users.length === 0 ? (
                   <tr>
                     <td
@@ -278,6 +310,7 @@ export default function AdminUsersPage() {
               onPageChange={setPage}
             />
           ) : null}
+          </div>
         </div>
       )}
 

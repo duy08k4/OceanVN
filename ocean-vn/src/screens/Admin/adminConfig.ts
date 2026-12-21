@@ -1,7 +1,8 @@
-import { ApiError, buildQueryString } from "@/src/lib/apiClient";
+import { buildQueryString } from "@/src/lib/apiClient";
+import { formatAdminErrorMessage } from "@/src/lib/errorMessages";
 import type { PermissionModuleGroup } from "@/src/types";
 
-export { buildQueryString };
+export { buildQueryString, formatAdminErrorMessage };
 
 export const PERMISSION_GROUP_LABELS: Record<PermissionModuleGroup, string> = {
   org: "Tổ chức & Đóng góp",
@@ -68,36 +69,3 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "org.form.upsert": "Cập nhật biểu mẫu đóng góp",
   "org.form.delete": "Xóa biểu mẫu đóng góp",
 };
-
-const ADMIN_ERROR_TRANSLATIONS: Record<string, string> = {
-  "Insufficient permissions": "Tài khoản không có đủ quyền thực hiện thao tác này.",
-  "Insufficient role permissions": "Vai trò tài khoản không được phép thực hiện thao tác này.",
-  "Password change required before accessing this resource":
-    "Vui lòng đổi mật khẩu lần đầu trước khi sử dụng chức năng này.",
-  "Account is blocked": "Tài khoản đã bị khóa.",
-  "Account is pending verification": "Tài khoản đang chờ xác thực email.",
-  "Permission group name already exists": "Tên nhóm quyền đã tồn tại.",
-  "You cannot change your own role": "Không thể tự thay đổi vai trò của chính mình.",
-  "You cannot block or change your own status":
-    "Không thể tự khóa hoặc thay đổi trạng thái tài khoản của chính mình.",
-  "Only superadmin can manage superadmin accounts":
-    "Chỉ Superadmin mới được chỉnh sửa tài khoản Superadmin.",
-  "Only superadmin can assign superadmin role":
-    "Chỉ Superadmin mới được gán vai trò Superadmin.",
-  "Species already exists": "Tên khoa học của loài này đã tồn tại trên hệ thống.",
-  "Threatened code already exists": "Mã ký hiệu IUCN này đã tồn tại trong danh mục.",
-};
-
-export function formatAdminErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (ADMIN_ERROR_TRANSLATIONS[err.message]) {
-      return ADMIN_ERROR_TRANSLATIONS[err.message];
-    }
-    if (err.status === 403) {
-      return err.message || "Tài khoản không có quyền thực hiện thao tác này.";
-    }
-    return err.message;
-  }
-  if (err instanceof Error) return err.message;
-  return "Không thể kết nối tới máy chủ. Vui lòng thử lại.";
-}

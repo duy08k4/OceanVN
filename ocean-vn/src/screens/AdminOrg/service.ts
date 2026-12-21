@@ -1,5 +1,4 @@
 import {
-  ApiError,
   apiDelete,
   apiGet,
   apiPost,
@@ -11,6 +10,7 @@ import {
   type CloudinaryFolderScope,
   uploadSingleFileToCloudinary,
 } from "@/src/lib/cloudinary";
+import { formatAdminErrorMessage } from "@/src/lib/errorMessages";
 import type {
   ContributionForm,
   ContributionFormKind,
@@ -73,14 +73,7 @@ export interface OrgFormUpsertPayload {
 }
 
 export function formatOrgErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.status === 403) {
-      return "Tài khoản không có quyền thực hiện thao tác này.";
-    }
-    return err.message;
-  }
-  if (err instanceof Error) return err.message;
-  return "Không thể kết nối tới máy chủ. Vui lòng thử lại.";
+  return formatAdminErrorMessage(err);
 }
 
 // ==================== Public Queries ====================

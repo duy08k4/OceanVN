@@ -30,10 +30,17 @@ export interface MapFocusTarget {
   seq: number;
 }
 
+export interface MapClusterSummaryPopup {
+  speciesCount: number;
+  latitude: number;
+  longitude: number;
+}
+
 interface SpeciesMapCanvasProps {
   species: SpeciesMapItem[];
   threatenedLevels?: ThreatenedSpeciesLevel[];
   selectedSpeciesId: string | null;
+  clusterPopup: MapClusterSummaryPopup | null;
   focusTarget: MapFocusTarget | null;
   resetViewSeq: number;
   zoomInSeq: number;
@@ -43,6 +50,13 @@ interface SpeciesMapCanvasProps {
     latitude: number,
     longitude: number
   ) => void;
+  onSelectClusterSpecies: (
+    items: SpeciesMapItem[],
+    latitude: number,
+    longitude: number,
+    totalPoints: number,
+    suggestedZoom?: number
+  ) => void;
   onClearSelection: () => void;
 }
 
@@ -50,16 +64,19 @@ const SOURCE_ID = "species-points";
 const CLUSTER_LAYER_ID = "species-clusters";
 const POINT_LAYER_ID = "species-unclustered-points";
 const SELECTED_LAYER_ID = "species-selected-points";
+const CLUSTER_MAX_ZOOM = 9;
 
 export default function SpeciesMapCanvas({
   species,
   threatenedLevels,
   selectedSpeciesId,
+  clusterPopup,
   focusTarget,
   resetViewSeq,
   zoomInSeq,
   zoomOutSeq,
   onSelectSpecies,
+  onSelectClusterSpecies,
   onClearSelection,
 }: SpeciesMapCanvasProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -84,6 +101,11 @@ export default function SpeciesMapCanvas({
   useEffect(() => {
     onSelectSpeciesRef.current = onSelectSpecies;
   }, [onSelectSpecies]);
+
+  const onSelectClusterSpeciesRef = useRef(onSelectClusterSpecies);
+  useEffect(() => {
+    onSelectClusterSpeciesRef.current = onSelectClusterSpecies;
+  }, [onSelectClusterSpecies]);
 
   const onClearSelectionRef = useRef(onClearSelection);
   useEffect(() => {
@@ -248,7 +270,7 @@ export default function SpeciesMapCanvas({
           type: "geojson",
           data: { type: "FeatureCollection", features: [] },
           cluster: true,
-          clusterMaxZoom: 9,
+          clusterMaxZoom: CLUSTER_MAX_ZOOM,
           clusterRadius: 44,
         });
 
@@ -322,19 +344,40 @@ export default function SpeciesMapCanvas({
             return;
           }
 
-          const pointFeature = hitFeatures.find(
+          const pointFeatures = hitFeatures.filter(
             (f) => f.layer.id === POINT_LAYER_ID && f.geometry.type === "Point"
           );
-          if (pointFeature && pointFeature.geometry.type === "Point") {
-            const props = pointFeature.properties ?? {};
-            const speciesId = String(props.speciesId ?? "");
-            const matchedSpecies = speciesByIdRef.current.get(speciesId);
-            if (matchedSpecies) {
-              const [lng, lat] = pointFeature.geometry.coordinates as [
-                number,
-                number,
-              ];
-              onSelectSpeciesRef.current(matchedSpecies, lat, lng);
+          if (pointFeatures.length > 0) {
+            const seenSpeciesIds = new Set<string>();
+            const matchedSpeciesList: SpeciesMapItem[] = [];
+            for (const feature of pointFeatures) {
+              const speciesId = String(feature.properties?.speciesId ?? "");
+              if (!speciesId || seenSpeciesIds.has(speciesId)) continue;
+              const matched = speciesByIdRef.current.get(speciesId);
+              if (matched) {
+                seenSpeciesIds.add(speciesId);
+                matchedSpeciesList.push(matched);
+              }
+            }
+
+            if (matchedSpeciesList.length > 0) {
+              const topGeometry = pointFeatures[0].geometry;
+              if (topGeometry.type !== "Point") return;
+              const [lng, lat] = topGeometry.coordinates as [number, number];
+              if (matchedSpeciesList.length === 1) {
+                onSelectSpeciesRef.current(matchedSpeciesList[0], lat, lng);
+              } else {
+                onSelectClusterSpeciesRef.current(
+                  matchedSpeciesList,
+                  lat,
+                  lng,
+                  pointFeatures.length,
+                  Math.min(
+                    Math.max(map.getZoom(), CLUSTER_MAX_ZOOM + 1.5),
+                    VIETNAM_MARINE_MAP_CONFIG.maxZoom
+                  )
+                );
+              }
             }
             return;
           }
@@ -348,16 +391,71 @@ export default function SpeciesMapCanvas({
               | number
               | undefined;
             if (clusterId === undefined) return;
+            const pointCount = Number(
+              clusterFeature.properties?.point_count ?? 0
+            );
+            const [lng, lat] = clusterFeature.geometry.coordinates as [
+              number,
+              number,
+            ];
             const source = map.getSource(SOURCE_ID) as
               | GeoJSONSource
               | undefined;
             if (!source) return;
 
             try {
-              const zoom = await source.getClusterExpansionZoom(clusterId);
+              const expansionZoom =
+                await source.getClusterExpansionZoom(clusterId);
+              const currentZoom = map.getZoom();
+              const isAtMaxClusterThreshold =
+                currentZoom >= CLUSTER_MAX_ZOOM - 0.15 ||
+                expansionZoom > CLUSTER_MAX_ZOOM ||
+                currentZoom >= expansionZoom - 0.1;
+
+              if (isAtMaxClusterThreshold) {
+                const leafLimit = Math.max(pointCount, 500);
+                const leaves = await source.getClusterLeaves(
+                  clusterId,
+                  leafLimit,
+                  0
+                );
+                const seenSpeciesIds = new Set<string>();
+                const leafSpecies: SpeciesMapItem[] = [];
+                for (const leaf of leaves) {
+                  const speciesId = String(leaf.properties?.speciesId ?? "");
+                  if (!speciesId || seenSpeciesIds.has(speciesId)) continue;
+                  const matched = speciesByIdRef.current.get(speciesId);
+                  if (matched) {
+                    seenSpeciesIds.add(speciesId);
+                    leafSpecies.push(matched);
+                  }
+                }
+
+                if (leafSpecies.length === 1) {
+                  onSelectSpeciesRef.current(leafSpecies[0], lat, lng);
+                  return;
+                }
+                if (leafSpecies.length >= 2) {
+                  onSelectClusterSpeciesRef.current(
+                    leafSpecies,
+                    lat,
+                    lng,
+                    leaves.length,
+                    Math.min(
+                      Math.max(currentZoom, CLUSTER_MAX_ZOOM + 1),
+                      VIETNAM_MARINE_MAP_CONFIG.maxZoom
+                    )
+                  );
+                  return;
+                }
+              }
+
               map.flyTo({
-                center: clusterFeature.geometry.coordinates as [number, number],
-                zoom: Math.min(zoom + 0.5, VIETNAM_MARINE_MAP_CONFIG.maxZoom),
+                center: [lng, lat],
+                zoom: Math.min(
+                  expansionZoom + 0.5,
+                  VIETNAM_MARINE_MAP_CONFIG.maxZoom
+                ),
                 speed: 0.8,
                 curve: 1.35,
                 duration: 1200,
@@ -435,20 +533,21 @@ export default function SpeciesMapCanvas({
       ]);
     }
 
-    if (!selectedSpeciesId && popupRef.current) {
+    if (!selectedSpeciesId && !clusterPopup && popupRef.current) {
       popupRef.current.remove();
       popupRef.current = null;
     }
-  }, [isMapReady, selectedSpeciesId]);
+  }, [clusterPopup, isMapReady, selectedSpeciesId]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !isMapReady || !focusTarget) return;
 
     const isMobileViewport = window.innerWidth < 640;
+    const hasRightPanel = Boolean(selectedSpeciesId || clusterPopup);
     const flyPadding = isMobileViewport
       ? { top: 48, bottom: Math.round(window.innerHeight * 0.54), left: 16, right: 16 }
-      : { top: 24, bottom: 48, left: 376, right: selectedSpeciesId ? 396 : 24 };
+      : { top: 24, bottom: 48, left: 376, right: hasRightPanel ? 396 : 24 };
 
     map.flyTo({
       center: [focusTarget.longitude, focusTarget.latitude],
@@ -500,8 +599,35 @@ export default function SpeciesMapCanvas({
           .setDOMContent(popupNode)
           .addTo(map);
       }
+    } else if (clusterPopup) {
+      const popupNode = document.createElement("div");
+      popupNode.style.padding = "6px 8px";
+      popupNode.style.fontFamily = "var(--font-inter), sans-serif";
+
+      const titleEl = document.createElement("div");
+      titleEl.textContent = `${clusterPopup.speciesCount} loài tại vị trí này`;
+      titleEl.style.fontSize = "12px";
+      titleEl.style.fontWeight = "700";
+      titleEl.style.color = "var(--foreground)";
+      popupNode.appendChild(titleEl);
+
+      const metaEl = document.createElement("div");
+      metaEl.textContent = `${clusterPopup.latitude.toFixed(3)}°N, ${clusterPopup.longitude.toFixed(3)}°E`;
+      metaEl.style.marginTop = "2px";
+      metaEl.style.fontSize = "11px";
+      metaEl.style.fontFamily = "var(--font-jetbrains-mono), monospace";
+      metaEl.style.color = "var(--foreground-muted)";
+      popupNode.appendChild(metaEl);
+
+      popupRef.current = new Popup({
+        closeButton: false,
+        offset: 12,
+      })
+        .setLngLat([clusterPopup.longitude, clusterPopup.latitude])
+        .setDOMContent(popupNode)
+        .addTo(map);
     }
-  }, [focusTarget, isMapReady, selectedSpeciesId]);
+  }, [clusterPopup, focusTarget, isMapReady, selectedSpeciesId]);
 
   useEffect(() => {
     const map = mapRef.current;
