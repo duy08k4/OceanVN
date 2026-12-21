@@ -6,7 +6,7 @@ use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
     Json,
     extract::{Extension, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
@@ -183,13 +183,17 @@ pub(super) fn ensure_account_active(status: AccountStatus) -> Result<(), (Status
     }
 }
 
-fn make_refresh_cookie(value: String, max_age: time::Duration) -> Cookie<'static> {
+fn make_auth_cookie(
+    name: &'static str,
+    value: String,
+    max_age: time::Duration,
+) -> Cookie<'static> {
     let secure = std::env::var("COOKIE_SECURE")
         .map(|v| !v.eq_ignore_ascii_case("false"))
         .unwrap_or(true);
     let same_site = if secure { SameSite::None } else { SameSite::Lax };
 
-    Cookie::build(("refresh_token", value))
+    Cookie::build((name, value))
         .http_only(true)
         .secure(secure)
         .same_site(same_site)
@@ -198,12 +202,24 @@ fn make_refresh_cookie(value: String, max_age: time::Duration) -> Cookie<'static
         .build()
 }
 
+fn build_access_cookie(access_token: String) -> Cookie<'static> {
+    make_auth_cookie("access_token", access_token, time::Duration::minutes(15))
+}
+
+fn clear_access_cookie() -> Cookie<'static> {
+    make_auth_cookie("access_token", String::new(), time::Duration::ZERO)
+}
+
 fn build_refresh_cookie(refresh_token: String) -> Cookie<'static> {
-    make_refresh_cookie(refresh_token, time::Duration::days(7))
+    make_auth_cookie("refresh_token", refresh_token, time::Duration::days(7))
 }
 
 fn clear_refresh_cookie() -> Cookie<'static> {
-    make_refresh_cookie(String::new(), time::Duration::ZERO)
+    make_auth_cookie("refresh_token", String::new(), time::Duration::ZERO)
+}
+
+fn clear_auth_cookies(jar: CookieJar) -> CookieJar {
+    jar.add(clear_refresh_cookie()).add(clear_access_cookie())
 }
 
 fn bad_request(message: &str) -> (StatusCode, Json<Value>) {
@@ -715,8 +731,10 @@ pub async fn admin_login(
     let (profile, permissions) =
         load_user_profile_and_permissions(db, &account.id).await?;
 
-    // 6. Attach refresh token to HttpOnly cookie
-    let jar = jar.add(build_refresh_cookie(refresh_token));
+    // 6. Attach HttpOnly access & refresh cookies
+    let jar = jar
+        .add(build_refresh_cookie(refresh_token))
+        .add(build_access_cookie(access_token.clone()));
 
     Ok((
         StatusCode::OK,
@@ -742,7 +760,7 @@ fn clear_jar_err(
 ) -> (StatusCode, CookieJar, Json<Value>) {
     (
         status,
-        jar.clone().add(clear_refresh_cookie()),
+        clear_auth_cookies(jar.clone()),
         Json(json!({ "message": message })),
     )
 }
@@ -763,8 +781,17 @@ fn clear_jar_err(
 #[axum::debug_handler]
 pub async fn admin_refresh(
     State(state): State<AppState>,
+    headers: HeaderMap,
     jar: CookieJar,
 ) -> Result<(StatusCode, CookieJar, Json<Value>), (StatusCode, CookieJar, Json<Value>)> {
+    if !super::middleware::verify_cookie_origin(&headers) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            jar,
+            Json(json!({ "message": "Invalid request origin" })),
+        ));
+    }
+
     // 1. Read refresh_token from cookie
     let Some(refresh_cookie) = jar.get("refresh_token") else {
         return Err((
@@ -880,7 +907,7 @@ pub async fn admin_refresh(
     }
 
     ensure_account_active(row.account_status)
-        .map_err(|(status, body)| (status, jar.clone().add(clear_refresh_cookie()), body))?;
+        .map_err(|(status, body)| (status, clear_auth_cookies(jar.clone()), body))?;
 
     // 4. Mark old token used, extend session, issue and store rotated refresh token
     sqlx::query(
@@ -946,7 +973,9 @@ pub async fn admin_refresh(
         jar_err(&jar, internal_server_error())
     })?;
 
-    let jar = jar.add(build_refresh_cookie(new_refresh_token));
+    let jar = jar
+        .add(build_refresh_cookie(new_refresh_token))
+        .add(build_access_cookie(access_token.clone()));
 
     Ok((
         StatusCode::OK,
@@ -971,8 +1000,16 @@ pub async fn admin_refresh(
 #[axum::debug_handler]
 pub async fn logout(
     State(state): State<AppState>,
+    headers: HeaderMap,
     jar: CookieJar,
 ) -> Result<(StatusCode, CookieJar, Json<Value>), (StatusCode, Json<Value>)> {
+    if !super::middleware::verify_cookie_origin(&headers) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({ "message": "Invalid request origin" })),
+        ));
+    }
+
     if let Some(refresh_cookie) = jar.get("refresh_token")
         && let Some(claims) = decode_token(refresh_cookie.value(), &state.jwt_secret)
         && claims.token_type == "refresh"
@@ -1005,7 +1042,7 @@ pub async fn logout(
         }
     }
 
-    let jar = jar.add(clear_refresh_cookie());
+    let jar = clear_auth_cookies(jar);
 
     Ok((
         StatusCode::OK,
@@ -1592,7 +1629,7 @@ pub async fn reset_password(
         internal_server_error()
     })?;
 
-    let jar = jar.add(clear_refresh_cookie());
+    let jar = clear_auth_cookies(jar);
 
     Ok((
         StatusCode::OK,
@@ -1891,7 +1928,7 @@ pub async fn change_password(
         internal_server_error()
     })?;
 
-    let jar = jar.add(clear_refresh_cookie());
+    let jar = clear_auth_cookies(jar);
 
     Ok((
         StatusCode::OK,

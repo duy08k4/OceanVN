@@ -18,6 +18,12 @@ const EXACT_ROUTE_MAP: Record<string, PublicProxyRouteConfig> = {
     sMaxAge: 180,
     swr: 600,
   },
+  "species/summary": {
+    upstreamPath: "/species/summary",
+    tags: ["species"],
+    sMaxAge: 300,
+    swr: 900,
+  },
   "species/map": {
     upstreamPath: "/species/map",
     tags: ["species"],

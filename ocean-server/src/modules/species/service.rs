@@ -35,9 +35,9 @@ const MAX_PAGE_LIMIT: u32 = 200;
 
 #[derive(Clone, Serialize, FromRow)]
 pub struct CommonNameRow {
-    id: String,
-    species_id: String,
-    name: Option<String>,
+    pub(super) id: String,
+    pub(super) species_id: String,
+    pub(super) name: Option<String>,
 }
 
 #[derive(Clone, Serialize, FromRow)]
@@ -92,6 +92,59 @@ struct TaxonomyCountsResponse {
     order: Option<i64>,
     family: Option<i64>,
     genus: Option<i64>,
+}
+
+#[derive(Clone, Serialize, FromRow)]
+pub struct SpeciesMapCoordinateRow {
+    pub(super) id: String,
+    pub(super) species_id: String,
+    pub(super) latitude: Option<f64>,
+    pub(super) longitude: Option<f64>,
+}
+
+#[derive(Clone, Serialize, FromRow)]
+pub struct SpeciesMapThumbnailRow {
+    pub(super) id: String,
+    pub(super) species_id: String,
+    pub(super) description: Option<String>,
+    pub(super) thumbnail: Option<String>,
+    pub(super) is_primary: bool,
+}
+
+#[derive(FromRow)]
+pub(super) struct SpeciesMapBaseRow {
+    pub(super) id: String,
+    pub(super) group: Option<String>,
+    pub(super) phylum: Option<String>,
+    pub(super) class: Option<String>,
+    pub(super) order: Option<String>,
+    pub(super) family: Option<String>,
+    pub(super) genus: Option<String>,
+    pub(super) species: String,
+    pub(super) threatened_symbol: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(super) struct SpeciesMapItemResponse {
+    id: String,
+    group: Option<String>,
+    phylum: Option<String>,
+    class: Option<String>,
+    order: Option<String>,
+    family: Option<String>,
+    genus: Option<String>,
+    species: String,
+    threatened_symbol: Option<String>,
+    common_names: Vec<CommonNameRow>,
+    coordinates: Vec<SpeciesMapCoordinateRow>,
+    thumbnails: Vec<SpeciesMapThumbnailRow>,
+}
+
+#[derive(Serialize, FromRow)]
+struct SpeciesSummaryResponse {
+    species_total: i64,
+    coordinates_total: i64,
+    mapped_species_total: i64,
 }
 
 #[derive(Serialize)]
@@ -939,6 +992,49 @@ fn assemble_species(
         .collect()
 }
 
+pub(super) fn assemble_species_map_items(
+    bases: Vec<SpeciesMapBaseRow>,
+    common_names: Vec<CommonNameRow>,
+    coordinates: Vec<SpeciesMapCoordinateRow>,
+    thumbnails: Vec<SpeciesMapThumbnailRow>,
+) -> Vec<SpeciesMapItemResponse> {
+    let mut names_map: HashMap<String, Vec<CommonNameRow>> = HashMap::new();
+    for item in common_names {
+        names_map.entry(item.species_id.clone()).or_default().push(item);
+    }
+
+    let mut coords_map: HashMap<String, Vec<SpeciesMapCoordinateRow>> = HashMap::new();
+    for item in coordinates {
+        coords_map.entry(item.species_id.clone()).or_default().push(item);
+    }
+
+    let mut thumbs_map: HashMap<String, Vec<SpeciesMapThumbnailRow>> = HashMap::new();
+    for item in thumbnails {
+        thumbs_map.entry(item.species_id.clone()).or_default().push(item);
+    }
+
+    bases
+        .into_iter()
+        .map(|base| {
+            let id = base.id.clone();
+            SpeciesMapItemResponse {
+                id: base.id,
+                group: base.group,
+                phylum: base.phylum,
+                class: base.class,
+                order: base.order,
+                family: base.family,
+                genus: base.genus,
+                species: base.species,
+                threatened_symbol: base.threatened_symbol,
+                common_names: names_map.remove(&id).unwrap_or_default(),
+                coordinates: coords_map.remove(&id).unwrap_or_default(),
+                thumbnails: thumbs_map.remove(&id).unwrap_or_default(),
+            }
+        })
+        .collect()
+}
+
 macro_rules! species_list_where_sql {
     () => {
         "WHERE ($1::text IS NULL OR s.\"group\" = $1)
@@ -1124,12 +1220,42 @@ pub async fn list_species(
 
 #[utoipa::path(
     get,
+    path = "/species/summary",
+    tag = "Species",
+    summary = "Lightweight counts of species and distribution coordinates",
+    responses(
+        (status = 200, description = "Species and coordinate totals", content_type = "application/json"),
+        (status = 500, description = "Internal server error", content_type = "application/json"),
+    )
+)]
+#[axum::debug_handler]
+pub async fn get_species_summary(
+    State(state): State<AppState>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let summary = sqlx::query_as::<_, SpeciesSummaryResponse>(
+        "SELECT
+            (SELECT COUNT(*)::bigint FROM species) AS species_total,
+            (SELECT COUNT(*)::bigint FROM species_coordinates) AS coordinates_total,
+            (SELECT COUNT(DISTINCT species_id)::bigint FROM species_coordinates) AS mapped_species_total",
+    )
+    .fetch_one(&state.db)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to query species summary: {e:?}");
+        internal_server_error()
+    })?;
+
+    Ok((StatusCode::OK, Json(json!(summary))))
+}
+
+#[utoipa::path(
+    get,
     path = "/species/map",
     tag = "Species",
-    summary = "List species with distribution coordinates for map view",
+    summary = "List slim species records with distribution coordinates for map view",
     params(SpeciesMapQuery),
     responses(
-        (status = 200, description = "Species list with coordinates", content_type = "application/json"),
+        (status = 200, description = "Slim species list with coordinates", content_type = "application/json"),
         (status = 500, description = "Internal server error", content_type = "application/json"),
     )
 )]
@@ -1144,10 +1270,9 @@ pub async fn list_species_for_map(
         .map(|t| t.to_uppercase());
     let search = normalize_optional(query.search);
 
-    let bases = sqlx::query_as::<_, SpeciesBaseRow>(
+    let bases = sqlx::query_as::<_, SpeciesMapBaseRow>(
         "SELECT s.id::text, s.\"group\", s.phylum, s.class, s.\"order\", s.family, s.genus, s.species,
-                s.threatened_symbol, s.impact, s.description, s.characteristic,
-                s.habitat, s.vietnam_distribution, s.global_distribution
+                s.threatened_symbol
          FROM species s
          WHERE EXISTS (SELECT 1 FROM species_coordinates sc WHERE sc.species_id = s.id)
            AND ($1::text IS NULL OR s.\"group\" = $1)
@@ -1174,7 +1299,61 @@ pub async fn list_species_for_map(
         internal_server_error()
     })?;
 
-    let items = hydrate_species_from_pool(&state.db, bases).await?;
+    if bases.is_empty() {
+        return Ok((StatusCode::OK, Json(json!({ "items": [] }))));
+    }
+
+    let ids: Vec<String> = bases.iter().map(|b| b.id.clone()).collect();
+    let mut conn = state.db.acquire().await.map_err(|e| {
+        eprintln!("Failed to acquire DB connection for map: {e:?}");
+        internal_server_error()
+    })?;
+
+    let common_names = sqlx::query_as::<_, CommonNameRow>(
+        "SELECT id::text, species_id::text, name
+         FROM common_names
+         WHERE species_id = ANY($1::text[]::uuid[])
+         ORDER BY created_at ASC",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to load map common_names: {e:?}");
+        internal_server_error()
+    })?;
+
+    let coordinates = sqlx::query_as::<_, SpeciesMapCoordinateRow>(
+        "SELECT id::text, species_id::text, latitude::float8 AS latitude,
+                longitude::float8 AS longitude
+         FROM species_coordinates
+         WHERE species_id = ANY($1::text[]::uuid[])
+         ORDER BY created_at ASC",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to load map coordinates: {e:?}");
+        internal_server_error()
+    })?;
+
+    let thumbnails = sqlx::query_as::<_, SpeciesMapThumbnailRow>(
+        "SELECT DISTINCT ON (species_id)
+                id::text, species_id::text, description, thumbnail, is_primary
+         FROM species_thumbnails
+         WHERE species_id = ANY($1::text[]::uuid[])
+         ORDER BY species_id, is_primary DESC, created_at ASC",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| {
+        eprintln!("Failed to load map primary thumbnails: {e:?}");
+        internal_server_error()
+    })?;
+
+    let items = assemble_species_map_items(bases, common_names, coordinates, thumbnails);
     Ok((StatusCode::OK, Json(json!({ "items": items }))))
 }
 

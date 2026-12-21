@@ -2,8 +2,7 @@ import { formatDateVi, getExternalDomain } from "@/src/lib/format";
 import { getPostTypeMeta, getPrimaryAsset } from "@/src/screens/Activities/postHelpers";
 import { fetchPublicPosts } from "@/src/screens/Activities/service";
 import { fetchPublicDocuments } from "@/src/screens/Document/service";
-import { fetchPublicSpeciesList } from "@/src/screens/Species/service";
-import { fetchSpeciesForMap } from "@/src/screens/SpeciesMap/service";
+import { fetchPublicSpeciesSummary } from "@/src/screens/Species/service";
 import type { EditorialItem, Post } from "@/src/types";
 
 export interface HomeSummaryStatsData {
@@ -19,21 +18,15 @@ export const HOME_PUBLIC_QUERY_KEYS = {
 };
 
 export async function fetchHomeSummaryStats(): Promise<HomeSummaryStatsData> {
-  const [speciesRes, mappedSpecies, documentsRes, postsRes] = await Promise.all([
-    fetchPublicSpeciesList({ page: 1, limit: 1 }),
-    fetchSpeciesForMap(),
+  const [speciesSummary, documentsRes, postsRes] = await Promise.all([
+    fetchPublicSpeciesSummary(),
     fetchPublicDocuments({ page: 1, limit: 1 }),
     fetchPublicPosts({ page: 1, limit: 1 }),
   ]);
 
-  const coordinatesTotal = mappedSpecies.reduce(
-    (sum, item) => sum + item.coordinates.length,
-    0
-  );
-
   return {
-    speciesTotal: speciesRes.total,
-    coordinatesTotal,
+    speciesTotal: speciesSummary.species_total,
+    coordinatesTotal: speciesSummary.coordinates_total,
     documentsTotal: documentsRes.total,
     postsTotal: postsRes.total,
   };

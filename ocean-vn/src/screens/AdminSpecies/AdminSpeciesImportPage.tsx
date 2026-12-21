@@ -366,6 +366,7 @@ export default function AdminSpeciesImportPage() {
   const [modalUploadMode, setModalUploadMode] =
     useState<SpeciesBatchImportMode>("matched_only");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(12);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
@@ -497,7 +498,14 @@ export default function AdminSpeciesImportPage() {
     ]
   );
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  const normalizedQuery = debouncedSearchQuery.trim().toLowerCase();
 
   const filteredMatchedItems = useMemo(() => {
     if (!normalizedQuery) return matchedItems;

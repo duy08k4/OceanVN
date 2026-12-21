@@ -80,7 +80,7 @@ export default function PublicHeader() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "ml-2 inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-semibold transition-colors whitespace-nowrap",
+                    "motion-btn ml-2 inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-semibold whitespace-nowrap",
                     active
                       ? "bg-brand-coral text-white shadow-xs"
                       : "bg-brand-coral-soft text-brand-coral hover:bg-brand-coral hover:text-white"
@@ -96,8 +96,9 @@ export default function PublicHeader() {
               <Link
                 key={item.href}
                 href={item.href}
+                data-active={active ? "true" : "false"}
                 className={cn(
-                  "rounded-md px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap",
+                  "motion-nav-link motion-btn rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap",
                   active
                     ? "bg-brand-sky-soft font-semibold text-brand-sky-dark"
                     : "text-foreground-secondary hover:bg-surface-muted hover:text-foreground"
@@ -111,7 +112,7 @@ export default function PublicHeader() {
 
         {/* Chuyển giao diện Sáng/Tối + Nút mở menu trên Mobile / Tablet */}
         <div className="flex shrink-0 items-center gap-2">
-          <ThemeToggle className="h-9 w-9 sm:h-10 sm:w-10" />
+          <ThemeToggle className="motion-btn h-9 w-9 sm:h-10 sm:w-10" />
 
           <button
             type="button"
@@ -119,7 +120,7 @@ export default function PublicHeader() {
             aria-expanded={mobileMenuOpen}
             aria-controls="public-mobile-nav"
             aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu"}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-surface-muted lg:hidden"
+            className="motion-btn inline-flex h-10 w-10 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-surface-muted lg:hidden"
           >
             {mobileMenuOpen ? (
               <X className="h-5 w-5" aria-hidden="true" />
@@ -135,7 +136,7 @@ export default function PublicHeader() {
         <nav
           id="public-mobile-nav"
           aria-label="Điều hướng di động"
-          className="border-t border-border bg-background/95 px-4 py-3 backdrop-blur-md lg:hidden"
+          className="motion-panel-drop border-t border-border bg-background/95 px-4 py-3 backdrop-blur-md lg:hidden"
         >
           <ul className="mx-auto flex max-w-7xl flex-col gap-1">
             {PUBLIC_NAV_ITEMS.map((item) => {

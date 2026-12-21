@@ -79,7 +79,7 @@ export default function SpeciesCard({
   return (
     <article
       className={cn(
-        "group flex flex-col overflow-hidden border border-border bg-background transition-colors hover:border-brand-sky/70",
+        "motion-card group flex h-full flex-col overflow-hidden border border-border bg-background hover:border-brand-sky/70",
         variant.cardRadius
       )}
     >
@@ -99,7 +99,7 @@ export default function SpeciesCard({
             imageUrl={primaryThumb?.thumbnail}
             alt={primaryThumb?.description ?? scientificName}
             aspectHint={variant.imageOnlyMobile ? undefined : "Ảnh loài 4:3"}
-            className="transition-transform duration-300 group-hover:scale-[1.02]"
+            className="transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
           />
         </div>
 

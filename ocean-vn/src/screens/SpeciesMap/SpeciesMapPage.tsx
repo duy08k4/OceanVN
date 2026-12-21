@@ -10,16 +10,18 @@ import {
   VIETNAM_MARINE_MAP_CONFIG,
 } from "@/src/config";
 import { cn } from "@/src/lib/cn";
+import { normalizeVietnameseText } from "@/src/lib/format";
 import {
+  fetchPublicSpeciesDetail,
   fetchPublicSpeciesGroups,
   fetchPublicThreatenedLevels,
   PUBLIC_SPECIES_QUERY_KEYS,
 } from "@/src/screens/Species/service";
 import {
-  filterSpeciesList,
+  buildSpeciesSearchText,
   isLightHexColor,
 } from "@/src/screens/Species/speciesHelpers";
-import type { Species, SpeciesThreatenedFilter } from "@/src/types";
+import type { SpeciesMapItem, SpeciesThreatenedFilter } from "@/src/types";
 import type { BottomSheetSnap } from "./components/MobileBottomSheet";
 import type { MapFocusTarget } from "./components/SpeciesMapCanvas";
 import SpeciesMapDetailPanel from "./components/SpeciesMapDetailPanel";
@@ -42,6 +44,7 @@ const SpeciesMapCanvas = dynamic(
 
 export default function SpeciesMapPage() {
   const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [threatenedFilter, setThreatenedFilter] =
     useState<SpeciesThreatenedFilter>("all");
   const [groupFilter, setGroupFilter] = useState("all");
@@ -56,6 +59,13 @@ export default function SpeciesMapPage() {
   const [zoomInSeq, setZoomInSeq] = useState(0);
   const [zoomOutSeq, setZoomOutSeq] = useState(0);
   const focusSeqRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const speciesMapQuery = useQuery({
     queryKey: PUBLIC_SPECIES_MAP_QUERY_KEYS.all,
@@ -78,17 +88,43 @@ export default function SpeciesMapPage() {
     retry: 1,
   });
 
+  const selectedSpeciesDetailQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.detail(selectedSpeciesId ?? ""),
+    queryFn: () => fetchPublicSpeciesDetail(selectedSpeciesId ?? ""),
+    enabled: Boolean(selectedSpeciesId),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
   const threatenedLevels =
     threatenedLevelsQuery.data ?? THREATENED_SPECIES_LEVELS;
 
-  const filteredSpecies = useMemo(() => {
+  const indexedSpecies = useMemo(() => {
     const baseList = speciesMapQuery.data ?? [];
-    return filterSpeciesList(baseList, {
-      query: searchInput,
-      threatenedFilter,
-      groupFilter,
-    });
-  }, [groupFilter, searchInput, speciesMapQuery.data, threatenedFilter]);
+    return baseList.map((item) => ({
+      item,
+      searchText: buildSpeciesSearchText(item),
+    }));
+  }, [speciesMapQuery.data]);
+
+  const filteredSpecies = useMemo(() => {
+    const normalizedQuery = normalizeVietnameseText(debouncedSearch);
+    return indexedSpecies
+      .filter(({ item, searchText }) => {
+        if (
+          threatenedFilter !== "all" &&
+          item.threatened_symbol !== threatenedFilter
+        ) {
+          return false;
+        }
+        if (groupFilter !== "all" && item.group !== groupFilter) {
+          return false;
+        }
+        if (!normalizedQuery) return true;
+        return searchText.includes(normalizedQuery);
+      })
+      .map(({ item }) => item);
+  }, [debouncedSearch, groupFilter, indexedSpecies, threatenedFilter]);
 
   const totalCoordinates = useMemo(
     () =>
@@ -123,13 +159,14 @@ export default function SpeciesMapPage() {
 
   const handleResetFilters = useCallback(() => {
     setSearchInput("");
+    setDebouncedSearch("");
     setThreatenedFilter("all");
     setGroupFilter("all");
     setSelectedSpeciesId(null);
   }, []);
 
   const handleSelectSpeciesFromMap = useCallback(
-    (item: Species, latitude: number, longitude: number) => {
+    (item: SpeciesMapItem, latitude: number, longitude: number) => {
       setSelectedSpeciesId(item.id);
       setMobileListSnap("peek");
       setMobileDetailSnap("half");
@@ -143,7 +180,7 @@ export default function SpeciesMapPage() {
     []
   );
 
-  const handleSelectSpeciesFromList = useCallback((item: Species) => {
+  const handleSelectSpeciesFromList = useCallback((item: SpeciesMapItem) => {
     setSelectedSpeciesId(item.id);
     setMobileListSnap("peek");
     setMobileDetailSnap("half");
@@ -243,12 +280,12 @@ export default function SpeciesMapPage() {
           mobileListSnap !== "peek" && "hidden sm:flex"
         )}
       >
-        <div className="pointer-events-auto inline-flex flex-col overflow-hidden rounded-xl border border-border bg-background/95 shadow-elevated sm:order-2 sm:flex-row sm:rounded-lg">
+        <div className="motion-enter-up pointer-events-auto inline-flex flex-col overflow-hidden rounded-xl border border-border bg-background/95 shadow-elevated sm:order-2 sm:flex-row sm:rounded-lg">
           <button
             type="button"
             onClick={() => setZoomInSeq((prev) => prev + 1)}
             aria-label="Phóng to bản đồ"
-            className="inline-flex h-10 w-10 items-center justify-center border-b border-border text-foreground transition-colors hover:bg-surface-muted sm:h-9 sm:w-9 sm:border-r sm:border-b-0"
+            className="inline-flex h-10 w-10 items-center justify-center border-b border-border text-foreground transition-colors hover:bg-surface-muted active:scale-95 sm:h-9 sm:w-9 sm:border-r sm:border-b-0"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -256,7 +293,7 @@ export default function SpeciesMapPage() {
             type="button"
             onClick={() => setZoomOutSeq((prev) => prev + 1)}
             aria-label="Thu nhỏ bản đồ"
-            className="inline-flex h-10 w-10 items-center justify-center text-foreground transition-colors hover:bg-surface-muted sm:h-9 sm:w-9"
+            className="inline-flex h-10 w-10 items-center justify-center text-foreground transition-colors hover:bg-surface-muted active:scale-95 sm:h-9 sm:w-9"
           >
             <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -265,18 +302,18 @@ export default function SpeciesMapPage() {
         <button
           type="button"
           onClick={() => setResetViewSeq((prev) => prev + 1)}
-          className="pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-background/95 px-3.5 text-xs font-semibold text-brand-steel-dark shadow-elevated transition-colors hover:bg-background hover:text-brand-sky-dark sm:order-1 sm:h-9 sm:rounded-lg sm:px-3"
+          className="motion-btn motion-enter-up pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-background/95 px-3.5 text-xs font-semibold text-brand-steel-dark shadow-elevated hover:bg-background hover:text-brand-sky-dark sm:order-1 sm:h-9 sm:rounded-lg sm:px-3"
         >
           <Compass className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="sm:hidden">Về VN</span>
           <span className="hidden sm:inline">Về vùng biển Việt Nam</span>
         </button>
 
-        <ThemeToggle className="pointer-events-auto h-10 w-10 rounded-full bg-background/95 shadow-elevated sm:order-3 sm:h-9 sm:w-9 sm:rounded-lg" />
+        <ThemeToggle className="motion-btn motion-enter-up pointer-events-auto h-10 w-10 rounded-full bg-background/95 shadow-elevated sm:order-3 sm:h-9 sm:w-9 sm:rounded-lg" />
       </div>
 
       {/* Chú thích màu IUCN ở giữa phía dưới (trên desktop) */}
-      <div className="pointer-events-auto absolute bottom-4 left-1/2 z-10 hidden -translate-x-1/2 rounded-lg border border-border bg-background/95 px-3 py-2 shadow-elevated lg:block">
+      <div className="motion-enter-up pointer-events-auto absolute bottom-4 left-1/2 z-10 hidden -translate-x-1/2 rounded-lg border border-border bg-background/95 px-3 py-2 shadow-elevated lg:block">
         <div className="flex items-center gap-2.5">
           <span className="text-[11px] font-semibold text-foreground">
             IUCN:
@@ -307,6 +344,8 @@ export default function SpeciesMapPage() {
       {selectedSpecies && (
         <SpeciesMapDetailPanel
           species={selectedSpecies}
+          detail={selectedSpeciesDetailQuery.data}
+          isDetailLoading={selectedSpeciesDetailQuery.isPending}
           threatenedLevels={threatenedLevels}
           mobileSnap={mobileDetailSnap}
           onMobileSnapChange={setMobileDetailSnap}

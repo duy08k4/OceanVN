@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, BookOpen, Loader2, RefreshCw } from "lucide-react";
 import Pagination from "@/src/components/Pagination";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import ScrollToTopButton from "@/src/components/ScrollToTopButton";
 import { DOCUMENTS_PAGE_SIZE } from "@/src/config";
 import type { DocumentSortOption, DocumentYearPeriod } from "@/src/types";
@@ -93,11 +94,14 @@ export default function DocumentPage() {
           <div className="max-w-3xl border-l-4 border-brand-steel pl-4">
             <h1
               id="document-page-heading"
-              className="text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+              className="motion-enter-up text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
             >
               Tài liệu &amp; Thư viện khoa học biển
             </h1>
-            <p className="mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+            <p
+              style={{ "--m-delay": "110ms" } as React.CSSProperties}
+              className="motion-enter-up mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
+            >
               Kho sách chuyên khảo, báo cáo đa dạng sinh học và công trình
               nghiên cứu về vùng biển Việt&nbsp;Nam phục vụ học tập, tra cứu
               trích dẫn và bảo tồn thiên nhiên biển.
@@ -112,7 +116,11 @@ export default function DocumentPage() {
         aria-label="Danh mục tài liệu khoa học biển"
         className="mx-auto max-w-7xl scroll-mt-[84px] space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:pb-16"
       >
-        <DocumentToolbar
+        <div
+          style={{ "--m-delay": "180ms" } as React.CSSProperties}
+          className="motion-enter-up"
+        >
+          <DocumentToolbar
           searchInput={searchInput}
           onSearchInputChange={(value) => {
             setSearchInput(value);
@@ -147,6 +155,7 @@ export default function DocumentPage() {
           hasActiveFilters={hasActiveFilters}
           onResetFilters={handleResetFilters}
         />
+        </div>
 
         {/* Dòng trạng thái kết quả */}
         <div
@@ -198,7 +207,7 @@ export default function DocumentPage() {
             <button
               type="button"
               onClick={() => void documentsQuery.refetch()}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
+              className="motion-btn mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Thử lại</span>
@@ -221,17 +230,24 @@ export default function DocumentPage() {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
+                className="motion-btn mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-white hover:bg-brand-sky-dark"
               >
                 Đặt lại bộ lọc
               </button>
             )}
           </div>
         ) : (
-          <div>
+          <div key={safePage}>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-              {paginatedItems.map((doc) => (
-                <DocumentCard key={doc.id} doc={doc} />
+              {paginatedItems.map((doc, idx) => (
+                <ScrollReveal
+                  key={doc.id}
+                  delayMs={(idx % 2) * 115}
+                  distance="lg"
+                  className="flex flex-col"
+                >
+                  <DocumentCard doc={doc} />
+                </ScrollReveal>
               ))}
             </div>
 

@@ -9,6 +9,7 @@ import {
   Compass,
   MapPin,
 } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import { formatDateVi } from "@/src/lib/format";
 import type { Species, ThreatenedSpeciesLevel } from "@/src/types";
 import {
@@ -54,7 +55,7 @@ export default function SpeciesDetailPage({
         {/* Breadcrumb chuẩn SEO */}
         <nav
           aria-label="Đường dẫn trang"
-          className="flex flex-wrap items-center gap-1.5 text-xs text-foreground-muted sm:text-sm"
+          className="motion-enter-up flex flex-wrap items-center gap-1.5 text-xs text-foreground-muted sm:text-sm"
         >
           <Link href="/" className="transition-colors hover:text-brand-sky-dark">
             Trang chủ
@@ -82,7 +83,8 @@ export default function SpeciesDetailPage({
         {taxonomicTrail.length > 0 && (
           <nav
             aria-label="Phân cấp phân loại học"
-            className="mt-3 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-3.5 py-2 text-xs text-foreground-secondary sm:text-sm"
+            style={{ "--m-delay": "90ms" } as React.CSSProperties}
+            className="motion-enter-up mt-3 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-3.5 py-2 text-xs text-foreground-secondary sm:text-sm"
           >
             <span className="mr-1 font-medium text-foreground-muted">
               Phân loại:
@@ -139,54 +141,63 @@ export default function SpeciesDetailPage({
             />
 
             {species.description && (
-              <section aria-labelledby="species-description-heading">
-                <h2
-                  id="species-description-heading"
-                  className="border-l-4 border-brand-sky pl-3 text-lg font-bold text-foreground sm:text-xl"
-                >
-                  Mô tả tổng quan
-                </h2>
-                <p className="mt-3 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
-                  {species.description}
-                </p>
-              </section>
+              <ScrollReveal distance="sm">
+                <section aria-labelledby="species-description-heading">
+                  <h2
+                    id="species-description-heading"
+                    className="border-l-4 border-brand-sky pl-3 text-lg font-bold text-foreground sm:text-xl"
+                  >
+                    Mô tả tổng quan
+                  </h2>
+                  <p className="mt-3 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+                    {species.description}
+                  </p>
+                </section>
+              </ScrollReveal>
             )}
 
             {species.characteristic && (
-              <section aria-labelledby="species-characteristic-heading">
-                <h2
-                  id="species-characteristic-heading"
-                  className="border-l-4 border-brand-steel pl-3 text-lg font-bold text-foreground sm:text-xl"
-                >
-                  Đặc điểm nhận dạng
-                </h2>
-                <p className="mt-3 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
-                  {species.characteristic}
-                </p>
-              </section>
+              <ScrollReveal distance="sm">
+                <section aria-labelledby="species-characteristic-heading">
+                  <h2
+                    id="species-characteristic-heading"
+                    className="border-l-4 border-brand-steel pl-3 text-lg font-bold text-foreground sm:text-xl"
+                  >
+                    Đặc điểm nhận dạng
+                  </h2>
+                  <p className="mt-3 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+                    {species.characteristic}
+                  </p>
+                </section>
+              </ScrollReveal>
             )}
 
             {species.impact && (
-              <section
-                aria-labelledby="species-impact-heading"
-                className="rounded-xl border border-brand-coral/25 bg-brand-coral-soft/60 p-4 sm:p-5"
-              >
-                <h2
-                  id="species-impact-heading"
-                  className="flex items-center gap-2 text-base font-bold text-brand-coral-dark sm:text-lg"
+              <ScrollReveal distance="sm">
+                <section
+                  aria-labelledby="species-impact-heading"
+                  className="rounded-xl border border-brand-coral/25 bg-brand-coral-soft/60 p-4 sm:p-5"
                 >
-                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Tác động &amp; Mối đe dọa</span>
-                </h2>
-                <p className="mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
-                  {species.impact}
-                </p>
-              </section>
+                  <h2
+                    id="species-impact-heading"
+                    className="flex items-center gap-2 text-base font-bold text-brand-coral-dark sm:text-lg"
+                  >
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Tác động &amp; Mối đe dọa</span>
+                  </h2>
+                  <p className="mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+                    {species.impact}
+                  </p>
+                </section>
+              </ScrollReveal>
             )}
           </div>
 
           {/* Cột phải (5/12): Tên khoa học, IUCN, Phân loại học, Tọa độ & Tài liệu tham khảo */}
-          <aside className="space-y-6 lg:col-span-5">
+          <aside
+            style={{ "--m-delay": "220ms" } as React.CSSProperties}
+            className="motion-enter-up space-y-6 lg:col-span-5"
+          >
             <header className="rounded-xl border border-border bg-surface p-5">
               {species.group && (
                 <span className="inline-flex items-center rounded border border-brand-sky/30 bg-brand-sky-soft px-2.5 py-0.5 text-xs font-semibold text-brand-sky-dark">
@@ -401,9 +412,12 @@ export default function SpeciesDetailPage({
         <div className="mt-10 border-t border-border pt-6">
           <Link
             href="/species"
-            className="inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
+            className="motion-btn group inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-foreground hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
           >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ArrowLeft
+              className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5"
+              aria-hidden="true"
+            />
             <span>Quay lại danh sách sinh vật</span>
           </Link>
         </div>
@@ -416,7 +430,10 @@ export default function SpeciesDetailPage({
           className="border-t border-border bg-surface py-12 sm:py-16"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex items-baseline justify-between gap-4">
+            <ScrollReveal
+              distance="sm"
+              className="flex items-baseline justify-between gap-4"
+            >
               <h2
                 id="related-species-heading"
                 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
@@ -429,15 +446,21 @@ export default function SpeciesDetailPage({
               >
                 Xem tất cả
               </Link>
-            </div>
+            </ScrollReveal>
 
             <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {relatedSpecies.map((item) => (
-                <SpeciesCard
+              {relatedSpecies.map((item, idx) => (
+                <ScrollReveal
                   key={item.id}
-                  item={item}
-                  threatenedLevels={threatenedLevels}
-                />
+                  delayMs={(idx % 4) * 105}
+                  distance="lg"
+                  className="flex flex-col"
+                >
+                  <SpeciesCard
+                    item={item}
+                    threatenedLevels={threatenedLevels}
+                  />
+                </ScrollReveal>
               ))}
             </div>
           </div>

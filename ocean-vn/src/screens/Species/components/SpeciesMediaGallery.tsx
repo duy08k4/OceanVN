@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { Camera, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import MediaPlaceholder from "@/src/screens/Home/components/MediaPlaceholder";
 import type { SpeciesThumbnail } from "@/src/types";
@@ -68,21 +69,24 @@ export default function SpeciesMediaGallery({
   return (
     <>
       {primaryThumbnail && (
-        <figure>
+        <figure
+          style={{ "--m-delay": "160ms" } as React.CSSProperties}
+          className="motion-enter-up"
+        >
           <button
             type="button"
             onClick={() => setLightboxIndex(0)}
             aria-label={`Xem ảnh lớn của ${scientificName}`}
-            className="group relative block aspect-[16/10] w-full cursor-zoom-in overflow-hidden rounded-xl border border-border bg-surface-muted text-left"
+            className="group relative block aspect-[16/10] w-full cursor-zoom-in overflow-hidden rounded-xl border border-border bg-surface-muted text-left transition-colors duration-200 hover:border-brand-sky/55"
           >
             <Image
               src={getOptimizedCloudinaryUrl(primaryThumbnail.thumbnail, "full")}
               alt={primaryThumbnail.description ?? scientificName}
               fill
               priority
-              className="object-cover transition-transform duration-300 group-hover:scale-[1.01]"
+              className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
             />
-            <span className="glass-badge absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground">
+            <span className="glass-badge absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground transition-transform duration-150 group-hover:scale-[1.03]">
               <Maximize2
                 className="h-3.5 w-3.5 text-brand-steel"
                 aria-hidden="true"
@@ -108,26 +112,32 @@ export default function SpeciesMediaGallery({
           {secondaryThumbnails.map((item, idx) => {
             const targetIndex = primaryThumbnail ? idx + 1 : idx;
             return (
-              <figure key={item.id} className="flex flex-col">
-                <button
-                  type="button"
-                  onClick={() => setLightboxIndex(targetIndex)}
-                  aria-label={`Phóng to ảnh: ${item.description ?? scientificName}`}
-                  className="group relative aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-lg border border-border bg-surface-muted"
-                >
-                  <Image
-                    src={getOptimizedCloudinaryUrl(item.thumbnail, "card")}
-                    alt={item.description ?? scientificName}
-                    fill
-                    className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                  />
-                </button>
-                {item.description && (
-                  <figcaption className="mt-1.5 line-clamp-2 text-justify text-[11px] leading-snug text-foreground-muted">
-                    {item.description}
-                  </figcaption>
-                )}
-              </figure>
+              <ScrollReveal
+                key={item.id}
+                delayMs={(idx % 3) * 100}
+                distance="md"
+              >
+                <figure className="flex flex-col">
+                  <button
+                    type="button"
+                    onClick={() => setLightboxIndex(targetIndex)}
+                    aria-label={`Phóng to ảnh: ${item.description ?? scientificName}`}
+                    className="group relative aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-lg border border-border bg-surface-muted transition-colors duration-200 hover:border-brand-sky/55"
+                  >
+                    <Image
+                      src={getOptimizedCloudinaryUrl(item.thumbnail, "card")}
+                      alt={item.description ?? scientificName}
+                      fill
+                      className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                    />
+                  </button>
+                  {item.description && (
+                    <figcaption className="mt-1.5 line-clamp-2 text-justify text-[11px] leading-snug text-foreground-muted">
+                      {item.description}
+                    </figcaption>
+                  )}
+                </figure>
+              </ScrollReveal>
             );
           })}
         </div>
@@ -139,7 +149,7 @@ export default function SpeciesMediaGallery({
           aria-modal="true"
           aria-label={activeItem.description ?? scientificName}
           onClick={() => setLightboxIndex(null)}
-          className="fixed inset-0 z-[100] flex flex-col justify-between bg-black/92 p-4 sm:p-6"
+          className="motion-backdrop fixed inset-0 z-[100] flex flex-col justify-between bg-black/92 p-4 sm:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -153,13 +163,13 @@ export default function SpeciesMediaGallery({
               type="button"
               onClick={() => setLightboxIndex(null)}
               aria-label="Đóng xem ảnh toàn màn hình"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/25"
+              className="motion-btn inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/25"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="relative mx-auto my-4 flex w-full max-w-6xl flex-1 items-center justify-center">
+          <div className="motion-lightbox-stage relative mx-auto my-4 flex w-full max-w-6xl flex-1 items-center justify-center">
             {count > 1 && (
               <button
                 type="button"
@@ -168,7 +178,7 @@ export default function SpeciesMediaGallery({
                   setLightboxIndex((lightboxIndex - 1 + count) % count);
                 }}
                 aria-label="Ảnh trước"
-                className="absolute left-0 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white transition-colors hover:bg-black/80 sm:left-2"
+                className="motion-btn absolute left-0 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white hover:bg-black/80 sm:left-2"
               >
                 <ChevronLeft className="h-6 w-6" aria-hidden="true" />
               </button>
@@ -195,7 +205,7 @@ export default function SpeciesMediaGallery({
                   setLightboxIndex((lightboxIndex + 1) % count);
                 }}
                 aria-label="Ảnh tiếp theo"
-                className="absolute right-0 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white transition-colors hover:bg-black/80 sm:right-2"
+                className="motion-btn absolute right-0 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white hover:bg-black/80 sm:right-2"
               >
                 <ChevronRight className="h-6 w-6" aria-hidden="true" />
               </button>

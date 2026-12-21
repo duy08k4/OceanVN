@@ -23,15 +23,15 @@ export default function ActivityCard({ post }: ActivityCardProps) {
       <div
         className={
           isExternal
-            ? "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-brand-steel/45 bg-surface-muted"
-            : "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-surface-muted"
+            ? "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-brand-steel/45 bg-surface-muted transition-colors duration-200 group-hover:border-brand-steel"
+            : "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-surface-muted transition-colors duration-200 group-hover:border-brand-sky/55"
         }
       >
         <MediaPlaceholder
           imageUrl={primaryAsset?.url}
           alt={primaryAsset?.description ?? post.title}
           aspectHint="Ảnh hoạt động 16:10"
-          className="transition-transform duration-300 group-hover:scale-[1.02]"
+          className="transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
         />
 
         {isExternal && (
@@ -95,14 +95,20 @@ export default function ActivityCard({ post }: ActivityCardProps) {
 
             <span className="inline-flex shrink-0 items-center gap-1 rounded bg-background px-2 py-1 font-semibold text-brand-steel-dark transition-colors group-hover:bg-brand-steel group-hover:text-white">
               <span>Mở nguồn</span>
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowUpRight
+                className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                aria-hidden="true"
+              />
             </span>
           </div>
         ) : (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
             <span className="inline-flex items-center gap-1 font-semibold text-brand-sky-dark">
               <span>Đọc bài viết</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowRight
+                className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
             </span>
             {post.assets.length > 1 && (
               <span className="inline-flex items-center gap-1 font-mono text-foreground-muted">
@@ -120,7 +126,7 @@ export default function ActivityCard({ post }: ActivityCardProps) {
   );
 
   return (
-    <article className="group flex flex-col">
+    <article className="group flex flex-1 flex-col transition-transform duration-150 ease-[cubic-bezier(0.2,0.8,0.2,1)] hover:-translate-y-0.5">
       {isExternal && post.source_url ? (
         <a
           href={post.source_url}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -254,7 +254,15 @@ export default function OrgPeopleManager({
   const queryClient = useQueryClient();
 
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
   const [editing, setEditing] = useState<OrgPersonItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -279,14 +287,14 @@ export default function OrgPeopleManager({
   const items = useMemo(() => listQuery.data ?? [], [listQuery.data]);
 
   const filtered = useMemo(() => {
-    const q = normalizeVietnameseText(query);
+    const q = normalizeVietnameseText(debouncedQuery);
     if (!q) return items;
     return items.filter((item) =>
       [item.name, item.affiliation ?? "", item.description ?? ""].some((v) =>
         normalizeVietnameseText(v).includes(q)
       )
     );
-  }, [items, query]);
+  }, [items, debouncedQuery]);
 
   const saveMutation = useMutation({
     mutationFn: async (vars: {

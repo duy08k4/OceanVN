@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Heart, Quote, User } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import type { TeamMember } from "@/src/types";
 
@@ -26,51 +27,56 @@ export default function ContributorsSection({
       className="border-t border-border bg-surface/60 py-11 sm:py-14"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <Heart
-              className="h-4 w-4 shrink-0 text-brand-coral"
-              aria-hidden="true"
-            />
-            <h2
-              id={sectionId}
-              className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
-            >
-              {title}
-            </h2>
+        <ScrollReveal distance="sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Heart
+                className="h-4 w-4 shrink-0 text-brand-coral"
+                aria-hidden="true"
+              />
+              <h2
+                id={sectionId}
+                className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
+              >
+                {title}
+              </h2>
+            </div>
+            <span className="font-mono text-xs text-foreground-muted">
+              {contributors.length} {countLabel}
+            </span>
           </div>
-          <span className="font-mono text-xs text-foreground-muted">
-            {contributors.length} {countLabel}
-          </span>
-        </div>
 
-        <div className="mt-2.5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <p className="max-w-2xl text-justify text-sm leading-relaxed text-foreground-secondary">
-            Mỗi bức ảnh thực địa, bản ghi loài hay tư liệu chuyên môn đều đáng
-            quý. SVBVN trân trọng ghi nhận sự đóng góp dù là nhỏ nhất từ các cá
-            nhân dưới đây.
-          </p>
-          <Link
-            href="/contribution"
-            className="group/link inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-brand-steel-dark transition-colors hover:text-brand-sky-dark"
-          >
-            <span>Chung tay đóng góp</span>
-            <ArrowRight
-              className="h-3.5 w-3.5 transition-transform duration-150 group-hover/link:translate-x-0.5"
-              aria-hidden="true"
-            />
-          </Link>
-        </div>
+          <div className="mt-2.5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <p className="max-w-2xl text-justify text-sm leading-relaxed text-foreground-secondary">
+              Mỗi bức ảnh thực địa, bản ghi loài hay tư liệu chuyên môn đều đáng
+              quý. SVBVN trân trọng ghi nhận sự đóng góp dù là nhỏ nhất từ các cá
+              nhân dưới đây.
+            </p>
+            <Link
+              href="/contribution"
+              className="group/link inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-brand-steel-dark transition-colors hover:text-brand-sky-dark"
+            >
+              <span>Chung tay đóng góp</span>
+              <ArrowRight
+                className="h-3.5 w-3.5 transition-transform duration-150 group-hover/link:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </Link>
+          </div>
+        </ScrollReveal>
 
         <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {contributors.map((contributor, index) => {
             const orderLabel = String(index + 1).padStart(2, "0");
 
             return (
-              <article
+              <ScrollReveal
                 key={contributor.id}
-                className="group flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-sky/55 hover:shadow-elevated"
+                delayMs={(index % 3) * 105}
+                distance="lg"
+                className="flex flex-col"
               >
+                <article className="motion-card group flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-card hover:border-brand-sky/55">
                 {/* Thanh nhận diện mảnh đồng bộ bảng màu SVBVN */}
                 <div
                   aria-hidden="true"
@@ -91,7 +97,7 @@ export default function ContributorsSection({
                             alt={contributor.name}
                             fill
                             sizes="56px"
-                            className="object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                            className="object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"
                           />
                         ) : (
                           <div
@@ -143,6 +149,7 @@ export default function ContributorsSection({
                   )}
                 </div>
               </article>
+            </ScrollReveal>
             );
           })}
         </div>

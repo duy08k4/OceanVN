@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft, Calendar, ChevronRight } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import { formatDateVi } from "@/src/lib/format";
 import type { Post } from "@/src/types";
 import { getPrimaryAsset, getSecondaryAssets } from "./postHelpers";
@@ -32,7 +33,7 @@ export default function ActivityDetailPage({
         {/* Breadcrumb */}
         <nav
           aria-label="Đường dẫn trang"
-          className="flex flex-wrap items-center gap-1.5 text-xs text-foreground-muted sm:text-sm"
+          className="motion-enter-up flex flex-wrap items-center gap-1.5 text-xs text-foreground-muted sm:text-sm"
         >
           <Link
             href="/"
@@ -55,7 +56,10 @@ export default function ActivityDetailPage({
 
         {/* Nội dung bài viết tập trung ở bề rộng đọc chuẩn */}
         <div className="mx-auto mt-8 max-w-4xl">
-          <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+          <div
+            style={{ "--m-delay": "90ms" } as React.CSSProperties}
+            className="motion-enter-up flex flex-wrap items-center gap-3 text-xs sm:text-sm"
+          >
             <PostTypeBadge postType={post.post_type} />
             {publishedDate && (
               <span className="inline-flex items-center gap-1.5 font-mono text-foreground-muted">
@@ -72,12 +76,18 @@ export default function ActivityDetailPage({
             )}
           </div>
 
-          <h1 className="mt-4 text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
+          <h1
+            style={{ "--m-delay": "180ms" } as React.CSSProperties}
+            className="motion-enter-up mt-4 text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl"
+          >
             {post.title}
           </h1>
 
           {post.description && (
-            <p className="mt-4 border-l-4 border-brand-sky pl-4 text-justify text-base font-medium leading-relaxed text-foreground-secondary sm:text-lg">
+            <p
+              style={{ "--m-delay": "270ms" } as React.CSSProperties}
+              className="motion-enter-up mt-4 border-l-4 border-brand-sky pl-4 text-justify text-base font-medium leading-relaxed text-foreground-secondary sm:text-lg"
+            >
               {post.description}
             </p>
           )}
@@ -91,12 +101,15 @@ export default function ActivityDetailPage({
             {paragraphs.length > 0 && (
               <div className="mt-8 space-y-5">
                 {paragraphs.map((paragraph, index) => (
-                  <p
+                  <ScrollReveal
                     key={index}
-                    className="text-justify text-base leading-relaxed text-foreground-secondary"
+                    delayMs={Math.min(index, 3) * 55}
+                    distance="sm"
                   >
-                    {paragraph}
-                  </p>
+                    <p className="text-justify text-base leading-relaxed text-foreground-secondary">
+                      {paragraph}
+                    </p>
+                  </ScrollReveal>
                 ))}
               </div>
             )}
@@ -105,9 +118,12 @@ export default function ActivityDetailPage({
           <div className="mt-10 border-t border-border pt-6">
             <Link
               href="/activities"
-              className="inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
+              className="motion-btn group inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-foreground hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
             >
-              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <ArrowLeft
+                className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5"
+                aria-hidden="true"
+              />
               <span>Quay lại danh sách Hoạt động</span>
             </Link>
           </div>
@@ -121,7 +137,10 @@ export default function ActivityDetailPage({
           className="border-t border-border bg-surface py-12 sm:py-16"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex items-baseline justify-between gap-4">
+            <ScrollReveal
+              distance="sm"
+              className="flex items-baseline justify-between gap-4"
+            >
               <h2
                 id="related-activities-heading"
                 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
@@ -134,11 +153,18 @@ export default function ActivityDetailPage({
               >
                 Xem tất cả
               </Link>
-            </div>
+            </ScrollReveal>
 
             <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-              {relatedPosts.map((related) => (
-                <ActivityCard key={related.id} post={related} />
+              {relatedPosts.map((related, idx) => (
+                <ScrollReveal
+                  key={related.id}
+                  delayMs={(idx % 3) * 110}
+                  distance="lg"
+                  className="flex flex-col"
+                >
+                  <ActivityCard post={related} />
+                </ScrollReveal>
               ))}
             </div>
           </div>

@@ -8,7 +8,10 @@ use std::{
 use axum::{
     Json,
     extract::Request,
-    http::{StatusCode, header::AUTHORIZATION},
+    http::{
+        HeaderMap, Method, StatusCode,
+        header::{AUTHORIZATION, COOKIE, ORIGIN, REFERER},
+    },
     response::{IntoResponse, Response},
 };
 use jsonwebtoken::{DecodingKey, Validation, decode};
@@ -17,9 +20,12 @@ use serde_json::json;
 use sqlx::FromRow;
 use tower::{Layer, Service};
 
-use crate::config::{
-    r#enum::{AccountStatus, UserRole},
-    state::AppState,
+use crate::{
+    config::{
+        r#enum::{AccountStatus, UserRole},
+        state::AppState,
+    },
+    middleware::cors::collect_allowed_origins,
 };
 
 /// Authenticated user context attached to request extensions by `require_auth()`.
@@ -92,6 +98,11 @@ fn error_response(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({ "message": message }))).into_response()
 }
 
+enum AuthTokenSource {
+    Bearer(String),
+    Cookie(String),
+}
+
 fn extract_bearer_token(req: &Request) -> Option<&str> {
     let header_value = req.headers().get(AUTHORIZATION)?.to_str().ok()?;
     let (scheme, token) = header_value.split_once(' ')?;
@@ -100,6 +111,100 @@ fn extract_bearer_token(req: &Request) -> Option<&str> {
     }
     let token = token.trim();
     if token.is_empty() { None } else { Some(token) }
+}
+
+fn extract_cookie_value(headers: &HeaderMap, target_name: &str) -> Option<String> {
+    for header_val in headers.get_all(COOKIE) {
+        let Ok(raw) = header_val.to_str() else {
+            continue;
+        };
+        for pair in raw.split(';') {
+            let trimmed = pair.trim();
+            if let Some((name, val)) = trimmed.split_once('=')
+                && name.trim() == target_name
+            {
+                let token = val.trim();
+                if !token.is_empty() {
+                    return Some(token.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_origin_from_referer(referer: &str) -> Option<String> {
+    let trimmed = referer.trim();
+    let scheme_end = trimmed.find("://")?;
+    let after_scheme = &trimmed[scheme_end + 3..];
+    let host_end = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    if host_end == 0 {
+        return None;
+    }
+    Some(trimmed[..scheme_end + 3 + host_end].to_string())
+}
+
+fn extract_request_origin(headers: &HeaderMap) -> Option<String> {
+    if let Some(origin_val) = headers.get(ORIGIN)
+        && let Ok(raw) = origin_val.to_str()
+    {
+        let normalized = raw.trim().trim_end_matches('/');
+        if !normalized.is_empty() {
+            return Some(normalized.to_string());
+        }
+    }
+
+    if let Some(referer_val) = headers.get(REFERER)
+        && let Ok(raw) = referer_val.to_str()
+    {
+        return extract_origin_from_referer(raw);
+    }
+
+    None
+}
+
+pub(super) fn verify_cookie_origin_with_env(
+    headers: &HeaderMap,
+    fe_local: Option<&str>,
+    fe_production: Option<&str>,
+    extra_origins: Option<&str>,
+) -> bool {
+    let Some(req_origin) = extract_request_origin(headers) else {
+        return true;
+    };
+    if req_origin.eq_ignore_ascii_case("null") {
+        return false;
+    }
+
+    let allowed = collect_allowed_origins(fe_local, fe_production, extra_origins);
+    if allowed.is_empty() {
+        return false;
+    }
+
+    allowed
+        .iter()
+        .any(|item| item.to_str().ok() == Some(req_origin.as_str()))
+}
+
+pub(super) fn verify_cookie_origin(headers: &HeaderMap) -> bool {
+    let fe_local = std::env::var("FE_LOCAL").ok();
+    let fe_production = std::env::var("FE_PRODUCTION").ok();
+    let extra_origins = std::env::var("CORS_ALLOWED_ORIGINS").ok();
+    verify_cookie_origin_with_env(
+        headers,
+        fe_local.as_deref(),
+        fe_production.as_deref(),
+        extra_origins.as_deref(),
+    )
+}
+
+fn extract_auth_token(req: &Request) -> Option<AuthTokenSource> {
+    if let Some(bearer) = extract_bearer_token(req) {
+        return Some(AuthTokenSource::Bearer(bearer.to_string()));
+    }
+    extract_cookie_value(req.headers(), "access_token").map(AuthTokenSource::Cookie)
 }
 
 pub(super) fn decode_access_token(token: &str, secret_key: &str) -> Option<AccessTokenClaims> {
@@ -139,11 +244,28 @@ pub(super) fn permission_matches(granted: &str, required: &str) -> bool {
 
 async fn authenticate_request(state: &AppState, req: &mut Request) -> Result<(), Response> {
     let claims = {
-        let Some(token) = extract_bearer_token(req) else {
+        let Some(token_source) = extract_auth_token(req) else {
             return Err(error_response(
                 StatusCode::UNAUTHORIZED,
                 "Missing or invalid Authorization header",
             ));
+        };
+
+        let token = match &token_source {
+            AuthTokenSource::Bearer(t) => t.as_str(),
+            AuthTokenSource::Cookie(t) => {
+                if matches!(
+                    *req.method(),
+                    Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+                ) && !verify_cookie_origin(req.headers())
+                {
+                    return Err(error_response(
+                        StatusCode::FORBIDDEN,
+                        "Invalid request origin",
+                    ));
+                }
+                t.as_str()
+            }
         };
 
         let Some(claims) = decode_access_token(token, &state.jwt_secret) else {

@@ -262,7 +262,7 @@ export function apiDelete<T>(
 
 export async function purgePublicCache(tags: string[]): Promise<void> {
   if (typeof window === "undefined" || tags.length === 0) return;
-  const token = getAccessToken();
+  const token = getAccessToken() ?? (await refreshAccessToken());
   if (!token) return;
 
   try {

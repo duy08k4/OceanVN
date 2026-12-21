@@ -8,7 +8,7 @@ mod tests {
         extract::State,
         http::{
             Method, Request, StatusCode,
-            header::{AUTHORIZATION, COOKIE, SET_COOKIE},
+            header::{AUTHORIZATION, COOKIE, ORIGIN, SET_COOKIE},
         },
         routing::get,
     };
@@ -33,7 +33,7 @@ mod tests {
             middleware::{
                 AccessTokenClaims, AuthUser, decode_access_token, permission_matches, require_auth,
                 require_any_permissions, require_permissions, require_roles,
-                resolve_effective_permissions,
+                resolve_effective_permissions, verify_cookie_origin_with_env,
             },
             service::{
                 TokenParameter, admin_register, change_password, decode_token,
@@ -518,14 +518,96 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(logout_resp.status(), StatusCode::OK);
-        let set_cookie = logout_resp
+        let set_cookies: Vec<String> = logout_resp
             .headers()
-            .get(SET_COOKIE)
-            .unwrap()
-            .to_str()
+            .get_all(SET_COOKIE)
+            .iter()
+            .map(|h| h.to_str().unwrap().to_string())
+            .collect();
+        assert!(set_cookies
+            .iter()
+            .any(|c| c.contains("refresh_token=") && c.contains("Max-Age=0")));
+        assert!(set_cookies
+            .iter()
+            .any(|c| c.contains("access_token=") && c.contains("Max-Age=0")));
+    }
+
+    #[tokio::test]
+    async fn auth_middleware_accepts_access_cookie_and_enforces_csrf_origin() {
+        let state = lazy_state();
+        let app = Router::new()
+            .route("/protected", get(ok_handler).post(ok_handler))
+            .route_layer(require_auth())
+            .layer(Extension(state.clone()));
+
+        let tokens = generate_token(
+            &state.jwt_secret,
+            TokenParameter {
+                account_id: "550e8400-e29b-41d4-a716-446655440000",
+                session_id: Some("sess-1"),
+                require_access_token_secs: Some(600),
+                require_refresh_token_secs: None,
+            },
+        )
+        .unwrap();
+        let access = tokens.access_token.unwrap();
+
+        // Invalid token inside access_token cookie still reaches decode check -> 401
+        let bad_cookie_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/protected")
+                    .header(COOKIE, "access_token=bad.jwt.token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
             .unwrap();
-        assert!(set_cookie.contains("refresh_token="));
-        assert!(set_cookie.contains("Max-Age=0"));
+        assert_eq!(bad_cookie_resp.status(), StatusCode::UNAUTHORIZED);
+
+        // Origin verification helper checks allowed FE origins for cookie CSRF defense
+        let mut allowed_headers = axum::http::HeaderMap::new();
+        allowed_headers.insert(ORIGIN, "https://app.example.test".parse().unwrap());
+        assert!(verify_cookie_origin_with_env(
+            &allowed_headers,
+            Some("http://localhost:3000"),
+            Some("https://app.example.test"),
+            None,
+        ));
+
+        let mut evil_headers = axum::http::HeaderMap::new();
+        evil_headers.insert(ORIGIN, "https://evil.example".parse().unwrap());
+        assert!(!verify_cookie_origin_with_env(
+            &evil_headers,
+            Some("http://localhost:3000"),
+            Some("https://app.example.test"),
+            None,
+        ));
+
+        let mut null_headers = axum::http::HeaderMap::new();
+        null_headers.insert(ORIGIN, "null".parse().unwrap());
+        assert!(!verify_cookie_origin_with_env(
+            &null_headers,
+            Some("http://localhost:3000"),
+            Some("https://app.example.test"),
+            None,
+        ));
+
+        // Cross-origin POST using access_token cookie without allowed origin -> 403 Forbidden
+        let csrf_resp = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/protected")
+                    .header(COOKIE, format!("access_token={access}"))
+                    .header(ORIGIN, "https://evil.example")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(csrf_resp.status(), StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

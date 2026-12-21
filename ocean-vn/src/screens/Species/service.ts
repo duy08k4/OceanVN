@@ -5,6 +5,7 @@ import {
 } from "@/src/lib/apiClient";
 import type {
   Species,
+  SpeciesSummary,
   SpeciesThreatenedFilter,
   ThreatenedLevelRecord,
   ThreatenedSpeciesLevel,
@@ -36,6 +37,7 @@ export const PUBLIC_SPECIES_QUERY_KEYS = {
   all: ["public", "species"] as const,
   list: (params: PublicSpeciesListParams) =>
     ["public", "species", "list", params] as const,
+  summary: ["public", "species", "summary"] as const,
   groups: ["public", "species", "groups"] as const,
   threatenedLevels: ["public", "species", "threatened-levels"] as const,
   detail: (id: string) => ["public", "species", "detail", id] as const,
@@ -67,6 +69,16 @@ export function fetchPublicSpeciesList(
     genus: params.genus,
   });
   return apiGet<PaginatedPublicSpeciesResponse>(`/species${qs}`, {
+    auth: options?.auth ?? false,
+    cache: options?.cache,
+    next: options?.next,
+  });
+}
+
+export async function fetchPublicSpeciesSummary(
+  options?: PublicFetchOptions
+): Promise<SpeciesSummary> {
+  return apiGet<SpeciesSummary>("/species/summary", {
     auth: options?.auth ?? false,
     cache: options?.cache,
     next: options?.next,

@@ -21,7 +21,7 @@ import {
   getScientificNameSegments,
   getThreatenedLevel,
 } from "@/src/screens/Species/speciesHelpers";
-import type { Species, ThreatenedSpeciesLevel } from "@/src/types";
+import type { SpeciesMapItem, ThreatenedSpeciesLevel } from "@/src/types";
 
 export interface MapFocusTarget {
   longitude: number;
@@ -31,7 +31,7 @@ export interface MapFocusTarget {
 }
 
 interface SpeciesMapCanvasProps {
-  species: Species[];
+  species: SpeciesMapItem[];
   threatenedLevels?: ThreatenedSpeciesLevel[];
   selectedSpeciesId: string | null;
   focusTarget: MapFocusTarget | null;
@@ -39,7 +39,7 @@ interface SpeciesMapCanvasProps {
   zoomInSeq: number;
   zoomOutSeq: number;
   onSelectSpecies: (
-    item: Species,
+    item: SpeciesMapItem,
     latitude: number,
     longitude: number
   ) => void;
@@ -65,6 +65,8 @@ export default function SpeciesMapCanvas({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const clusterMarkersRef = useRef<Marker[]>([]);
+  const clusterSyncRafRef = useRef<number | null>(null);
+  const lastClusterSignatureRef = useRef("");
   const popupRef = useRef<Popup | null>(null);
 
   const [isMapReady, setIsMapReady] = useState(false);
@@ -163,18 +165,19 @@ export default function SpeciesMapCanvas({
       );
 
       function syncClusterCountMarkers() {
-        for (const marker of clusterMarkersRef.current) {
-          marker.remove();
-        }
-        clusterMarkersRef.current = [];
-
         if (!map.getLayer(CLUSTER_LAYER_ID)) return;
 
         const clusterFeatures = map.queryRenderedFeatures({
           layers: [CLUSTER_LAYER_ID],
         });
 
+        const uniqueClusters: Array<{
+          clusterId: number;
+          count: number;
+          coords: [number, number];
+        }> = [];
         const seenClusterIds = new Set<number>();
+
         for (const feature of clusterFeatures) {
           const clusterId = feature.properties?.cluster_id as
             | number
@@ -183,29 +186,59 @@ export default function SpeciesMapCanvas({
           if (
             clusterId === undefined ||
             count === undefined ||
-            seenClusterIds.has(clusterId)
+            seenClusterIds.has(clusterId) ||
+            feature.geometry.type !== "Point"
           ) {
             continue;
           }
           seenClusterIds.add(clusterId);
+          uniqueClusters.push({
+            clusterId,
+            count,
+            coords: feature.geometry.coordinates as [number, number],
+          });
+        }
 
-          if (feature.geometry.type !== "Point") continue;
-          const coords = feature.geometry.coordinates as [number, number];
+        const nextSignature = uniqueClusters
+          .map(
+            (c) =>
+              `${c.clusterId}:${c.count}:${c.coords[0].toFixed(4)}:${c.coords[1].toFixed(4)}`
+          )
+          .join("|");
+        if (nextSignature === lastClusterSignatureRef.current) {
+          return;
+        }
+        lastClusterSignatureRef.current = nextSignature;
 
+        for (const marker of clusterMarkersRef.current) {
+          marker.remove();
+        }
+        clusterMarkersRef.current = [];
+
+        for (const cluster of uniqueClusters) {
           const el = document.createElement("div");
-          el.textContent = String(count);
+          el.textContent = String(cluster.count);
           el.style.pointerEvents = "none";
           el.style.userSelect = "none";
+          el.style.zIndex = "1";
           el.style.fontFamily = "var(--font-jetbrains-mono), monospace";
           el.style.fontSize = "11px";
           el.style.fontWeight = "700";
           el.style.color = "#000000";
 
           const marker = new Marker({ element: el, anchor: "center" })
-            .setLngLat(coords)
+            .setLngLat(cluster.coords)
             .addTo(map);
           clusterMarkersRef.current.push(marker);
         }
+      }
+
+      function scheduleSyncClusterCountMarkers() {
+        if (clusterSyncRafRef.current !== null) return;
+        clusterSyncRafRef.current = window.requestAnimationFrame(() => {
+          clusterSyncRafRef.current = null;
+          syncClusterCountMarkers();
+        });
       }
 
       map.on("load", () => {
@@ -345,10 +378,10 @@ export default function SpeciesMapCanvas({
           });
         }
 
-        map.on("moveend", syncClusterCountMarkers);
+        map.on("moveend", scheduleSyncClusterCountMarkers);
         map.on("sourcedata", (event) => {
           if (event.sourceId === SOURCE_ID && event.isSourceLoaded) {
-            syncClusterCountMarkers();
+            scheduleSyncClusterCountMarkers();
           }
         });
         setIsMapReady(true);
@@ -362,6 +395,11 @@ export default function SpeciesMapCanvas({
     return () => {
       isDisposed = true;
       abortController.abort();
+      if (clusterSyncRafRef.current !== null) {
+        window.cancelAnimationFrame(clusterSyncRafRef.current);
+        clusterSyncRafRef.current = null;
+      }
+      lastClusterSignatureRef.current = "";
       for (const marker of sovereigntyMarkers) {
         marker.remove();
       }
@@ -498,7 +536,7 @@ export default function SpeciesMapCanvas({
     <div
       ref={mapContainerRef}
       aria-label="Bản đồ phân bố sinh vật biển Việt Nam toàn màn hình"
-      className="h-full w-full"
+      className="relative z-0 h-full w-full"
     />
   );
 }

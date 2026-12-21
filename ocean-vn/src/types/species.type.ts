@@ -90,10 +90,17 @@ export type SpeciesTaxonomyFilters = Partial<
   Record<SpeciesTaxonomyRank, string>
 >;
 
+export interface SpeciesSummary {
+  species_total: number;
+  coordinates_total: number;
+  mapped_species_total: number;
+}
+
 /**
- * Bản ghi loài sinh vật biển (`species`) kèm các bảng quan hệ.
+ * Dữ liệu rút gọn cho chế độ bản đồ phân bố (`GET /species/map`),
+ * chỉ giữ thông tin định danh, tọa độ và tối đa 1 ảnh đại diện để tối ưu băng thông mobile.
  */
-export interface Species {
+export interface SpeciesMapItem {
   id: string;
   group: string | null;
   phylum: string | null;
@@ -103,6 +110,15 @@ export interface Species {
   genus: string | null;
   species: string | null;
   threatened_symbol: ThreatenedSymbol | null;
+  common_names: SpeciesCommonName[];
+  coordinates: SpeciesCoordinate[];
+  thumbnails: SpeciesThumbnail[];
+}
+
+/**
+ * Bản ghi loài sinh vật biển (`species`) kèm các bảng quan hệ.
+ */
+export interface Species extends SpeciesMapItem {
   impact: string | null;
   description: string | null;
   characteristic: string | null;
@@ -111,10 +127,7 @@ export interface Species {
   global_distribution?: string | null;
   created_at?: string;
   updated_at?: string;
-  common_names: SpeciesCommonName[];
-  coordinates: SpeciesCoordinate[];
   references: SpeciesReference[];
-  thumbnails: SpeciesThumbnail[];
   taxonomy_counts?: SpeciesTaxonomyCounts | null;
 }
 

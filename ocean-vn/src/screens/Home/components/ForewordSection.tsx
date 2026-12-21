@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import { cn } from "@/src/lib/cn";
 import type { ForewordData } from "@/src/types";
 
@@ -26,7 +27,10 @@ export default function ForewordSection({ foreword }: ForewordSectionProps) {
     >
       <div className="grid grid-cols-1 gap-8 border-y border-border py-10 sm:py-12 lg:grid-cols-12 lg:gap-12">
         {/* Cột trái (1/3): Sticky trên desktop khi nội dung lời ngỏ dài */}
-        <div className="flex flex-col justify-between gap-6 lg:sticky lg:top-24 lg:col-span-4 lg:self-start">
+        <ScrollReveal
+          distance="sm"
+          className="flex flex-col justify-between gap-6 lg:sticky lg:top-24 lg:col-span-4 lg:self-start"
+        >
           <div className="border-l-4 border-brand-sky pl-4">
             <h2
               id="home-foreword-heading"
@@ -42,16 +46,19 @@ export default function ForewordSection({ foreword }: ForewordSectionProps) {
           <div>
             <Link
               href={foreword.ctaHref}
-              className="inline-flex items-center gap-2 rounded-md bg-brand-steel-soft px-3.5 py-2 text-sm font-semibold text-brand-steel-dark transition-colors hover:bg-brand-sky-soft hover:text-brand-sky-dark"
+              className="motion-btn group inline-flex items-center gap-2 rounded-md bg-brand-steel-soft px-3.5 py-2 text-sm font-semibold text-brand-steel-dark hover:bg-brand-sky-soft hover:text-brand-sky-dark"
             >
               <span>{foreword.ctaLabel}</span>
-              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <ArrowRight
+                className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
             </Link>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* Cột phải (2/3): Nội dung lời ngỏ súc tích + các giá trị cốt lõi */}
-        <div className="lg:col-span-8">
+        <ScrollReveal delayMs={120} distance="lg" className="lg:col-span-8">
           <div className="relative">
             <div
               id="home-foreword-content"
@@ -61,34 +68,38 @@ export default function ForewordSection({ foreword }: ForewordSectionProps) {
               )}
             >
               {foreword.paragraphs.map((paragraph, index) => (
-                <p
-                  key={index}
-                  className="text-justify text-base leading-relaxed text-foreground-secondary"
-                >
-                  {paragraph}
-                </p>
+                <ScrollReveal key={index} delayMs={index * 90} distance="sm">
+                  <p className="text-justify text-base leading-relaxed text-foreground-secondary">
+                    {paragraph}
+                  </p>
+                </ScrollReveal>
               ))}
 
               {foreword.highlights && foreword.highlights.length > 0 && (
-                <div className="rounded-xl border border-border bg-surface p-5">
-                  <p className="text-xs font-semibold tracking-wider text-brand-steel-dark uppercase">
-                    Tại SVBVN, bạn có thể
-                  </p>
-                  <ul className="mt-3 space-y-2.5">
-                    {foreword.highlights.map((item, index) => (
-                      <li
-                        key={index}
-                        className="flex items-start gap-2.5 text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
-                      >
-                        <CheckCircle2
-                          className="mt-0.5 h-4 w-4 shrink-0 text-brand-sky-dark"
-                          aria-hidden="true"
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <ScrollReveal delayMs={140} distance="md">
+                  <div className="rounded-xl border border-border bg-surface p-5">
+                    <p className="text-xs font-semibold tracking-wider text-brand-steel-dark uppercase">
+                      Tại SVBVN, bạn có thể
+                    </p>
+                    <ul className="mt-3 space-y-2.5">
+                      {foreword.highlights.map((item, index) => (
+                        <li key={index}>
+                          <ScrollReveal
+                            delayMs={180 + index * 85}
+                            distance="sm"
+                            className="flex items-start gap-2.5 text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
+                          >
+                            <CheckCircle2
+                              className="mt-0.5 h-4 w-4 shrink-0 text-brand-sky-dark"
+                              aria-hidden="true"
+                            />
+                            <span>{item}</span>
+                          </ScrollReveal>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </ScrollReveal>
               )}
 
               {foreword.closingNote && (
@@ -117,7 +128,7 @@ export default function ForewordSection({ foreword }: ForewordSectionProps) {
                 aria-expanded={expanded}
                 aria-controls="home-foreword-content"
                 onClick={() => setExpanded((prev) => !prev)}
-                className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
+                className="motion-btn inline-flex items-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
               >
                 {expanded ? (
                   <>
@@ -133,7 +144,7 @@ export default function ForewordSection({ foreword }: ForewordSectionProps) {
               </button>
             </div>
           )}
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );

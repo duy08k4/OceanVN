@@ -25,11 +25,14 @@ export default function ContactPage({
           <div className="max-w-3xl border-l-4 border-brand-sky pl-4">
             <h1
               id="contact-page-heading"
-              className="text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+              className="motion-enter-up text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
             >
               {data.title}
             </h1>
-            <p className="mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+            <p
+              style={{ "--m-delay": "110ms" } as React.CSSProperties}
+              className="motion-enter-up mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
+            >
               {data.subtitle}
             </p>
           </div>
@@ -46,12 +49,15 @@ export default function ContactPage({
             <ContactChannelsSection channels={data.channels} />
           </div>
 
-          <div className="space-y-4 lg:col-span-7">
+          <div
+            style={{ "--m-delay": "240ms" } as React.CSSProperties}
+            className="motion-enter-up space-y-4 lg:col-span-7"
+          >
             <h2 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
               Địa điểm cơ quan liên hệ
             </h2>
 
-            <div className="overflow-hidden rounded-xl border border-border bg-background">
+            <div className="motion-card overflow-hidden rounded-xl border border-border bg-background hover:border-brand-sky/55">
               {/* Thông tin Viện Kỹ thuật Biển (ICOE) */}
               <div className="space-y-3 border-b border-border p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -97,11 +103,14 @@ export default function ContactPage({
                   href={location.googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
+                  className="motion-btn group inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
                 >
                   <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Mở trên Google Maps</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <ArrowUpRight
+                    className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                    aria-hidden="true"
+                  />
                 </a>
               </div>
             </div>

@@ -1,5 +1,5 @@
 import { apiGet, buildQueryString } from "@/src/lib/apiClient";
-import type { Species, SpeciesThreatenedFilter } from "@/src/types";
+import type { SpeciesMapItem, SpeciesThreatenedFilter } from "@/src/types";
 
 export interface PublicSpeciesMapParams {
   search?: string;
@@ -16,16 +16,16 @@ export const PUBLIC_SPECIES_MAP_QUERY_KEYS = {
 export async function fetchSpeciesForMap(
   params?: PublicSpeciesMapParams,
   options?: { cache?: RequestCache }
-): Promise<Species[]> {
+): Promise<SpeciesMapItem[]> {
   const qs = buildQueryString({
     search: params?.search,
-    group: params?.group && params.group !== "all" ? params.group : undefined,
+    group: params?.group && params?.group !== "all" ? params.group : undefined,
     threatened_symbol:
-      params?.threatened_symbol && params.threatened_symbol !== "all"
+      params?.threatened_symbol && params?.threatened_symbol !== "all"
         ? params.threatened_symbol
         : undefined,
   });
-  const res = await apiGet<{ items: Species[] }>(`/species/map${qs}`, {
+  const res = await apiGet<{ items: SpeciesMapItem[] }>(`/species/map${qs}`, {
     auth: false,
     cache: options?.cache,
   });

@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Database, Mail } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 
 const EXPLORE_LINKS = [
   { label: "Trang chủ", href: "/" },
@@ -53,7 +54,7 @@ export default function PublicFooter() {
 
   return (
     <footer className="border-t border-border bg-surface text-foreground">
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <ScrollReveal distance="sm" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           {/* Cột 1: Thông tin tổ chức */}
           <div className="space-y-4 md:col-span-5">
@@ -97,7 +98,7 @@ export default function PublicFooter() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-foreground-muted transition-colors hover:text-brand-sky-dark"
+                    className="inline-block text-sm text-foreground-muted transition-all duration-150 hover:translate-x-0.5 hover:text-brand-sky-dark"
                   >
                     {link.label}
                   </Link>
@@ -116,7 +117,7 @@ export default function PublicFooter() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-foreground-muted transition-colors hover:text-brand-sky-dark"
+                    className="inline-block text-sm text-foreground-muted transition-all duration-150 hover:translate-x-0.5 hover:text-brand-sky-dark"
                   >
                     {link.label}
                   </Link>
@@ -134,7 +135,7 @@ export default function PublicFooter() {
               <li>
                 <a
                   href={`mailto:${SOCIAL_LINKS.email}`}
-                  className="inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-sky-dark"
+                  className="group/foot inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-sky-dark"
                 >
                   <Mail className="h-4 w-4 shrink-0 text-brand-steel" aria-hidden="true" />
                   <span className="break-all">{SOCIAL_LINKS.email}</span>
@@ -146,11 +147,11 @@ export default function PublicFooter() {
                   href={SOCIAL_LINKS.facebookUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-sky-dark"
+                  className="group/foot inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-sky-dark"
                 >
                   <FacebookIcon className="h-4 w-4 shrink-0 text-brand-steel" />
                   <span>Facebook</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-foreground-subtle" aria-hidden="true" />
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-foreground-subtle transition-transform duration-150 group-hover/foot:translate-x-0.5 group-hover/foot:-translate-y-0.5" aria-hidden="true" />
                 </a>
               </li>
 
@@ -159,11 +160,11 @@ export default function PublicFooter() {
                   href={SOCIAL_LINKS.youtubeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-coral"
+                  className="group/foot inline-flex items-center gap-2 font-medium text-foreground-secondary transition-colors hover:text-brand-coral"
                 >
                   <YoutubeIcon className="h-4 w-4 shrink-0 text-brand-coral" />
                   <span>YouTube</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-foreground-subtle" aria-hidden="true" />
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-foreground-subtle transition-transform duration-150 group-hover/foot:translate-x-0.5 group-hover/foot:-translate-y-0.5" aria-hidden="true" />
                 </a>
               </li>
             </ul>
@@ -179,7 +180,7 @@ export default function PublicFooter() {
             Xây dựng cho mục đích giáo dục, bảo tồn và nghiên cứu khoa học biển.
           </p>
         </div>
-      </div>
+      </ScrollReveal>
     </footer>
   );
 }

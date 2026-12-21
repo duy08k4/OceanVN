@@ -19,11 +19,14 @@ export default function AboutIntroSection({ data }: AboutIntroSectionProps) {
         <div className="text-center">
           <h1
             id="about-page-heading"
-            className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+            className="motion-enter-up text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
           >
             {data.title}
           </h1>
-          <p className="mt-2 text-sm font-medium text-brand-steel">
+          <p
+            style={{ "--m-delay": "110ms" } as React.CSSProperties}
+            className="motion-enter-up mt-2 text-sm font-medium text-brand-steel"
+          >
             {data.subtitle}
           </p>
         </div>
@@ -32,14 +35,20 @@ export default function AboutIntroSection({ data }: AboutIntroSectionProps) {
           {data.introParagraphs.map((paragraph, index) => (
             <p
               key={index}
-              className="text-justify text-base leading-relaxed text-foreground-secondary"
+              style={{ "--m-delay": `${190 + index * 95}ms` } as React.CSSProperties}
+              className="motion-enter-up text-justify text-base leading-relaxed text-foreground-secondary"
             >
               {paragraph}
             </p>
           ))}
 
           {(data.contactEmail || data.signature) && (
-            <div className="flex flex-col gap-2 pt-2 text-sm text-foreground-muted sm:flex-row sm:items-center sm:justify-between">
+            <div
+              style={{
+                "--m-delay": `${220 + data.introParagraphs.length * 95}ms`,
+              } as React.CSSProperties}
+              className="motion-enter-up flex flex-col gap-2 pt-2 text-sm text-foreground-muted sm:flex-row sm:items-center sm:justify-between"
+            >
               {data.contactEmail && (
                 <a
                   href={`mailto:${data.contactEmail}`}

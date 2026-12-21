@@ -3,6 +3,7 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Info } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import {
   fetchPublicContributions,
   ORG_QUERY_KEYS,
@@ -73,11 +74,14 @@ export default function ContributionPage({
           <div className="max-w-3xl border-l-4 border-brand-coral pl-4">
             <h1
               id="contribution-page-heading"
-              className="text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+              className="motion-enter-up text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
             >
               Đóng góp cho SVBVN
             </h1>
-            <p className="mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+            <p
+              style={{ "--m-delay": "110ms" } as React.CSSProperties}
+              className="motion-enter-up mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
+            >
               Chung tay xây dựng kho dữ liệu mở miễn phí về đa dạng sinh học
               biển Việt&nbsp;Nam — nơi mỗi bức ảnh thực địa, tài liệu nghiên cứu
               hay sự đồng hành của bạn đều mang lại giá trị lâu dài cho cộng đồng.
@@ -90,7 +94,8 @@ export default function ContributionPage({
         {/* Thư ngỏ cảm ơn & lời kêu gọi đóng góp */}
         <section
           aria-labelledby="contribution-letter-heading"
-          className="rounded-xl border border-border bg-surface/60 p-5 sm:p-7"
+          style={{ "--m-delay": "190ms" } as React.CSSProperties}
+          className="motion-enter-up rounded-xl border border-border bg-surface/60 p-5 sm:p-7"
         >
           <h2
             id="contribution-letter-heading"
@@ -102,7 +107,8 @@ export default function ContributionPage({
             {CONTRIBUTION_INTRO_PARAGRAPHS.map((paragraph, index) => (
               <p
                 key={index}
-                className="text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
+                style={{ "--m-delay": `${250 + index * 95}ms` } as React.CSSProperties}
+                className="motion-enter-up text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
               >
                 {paragraph}
               </p>
@@ -127,7 +133,7 @@ export default function ContributionPage({
                 aria-labelledby="contribution-forms-heading"
                 className="space-y-5"
               >
-                <div className="space-y-2">
+                <ScrollReveal distance="sm" className="space-y-2">
                   <h2
                     id="contribution-forms-heading"
                     className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
@@ -139,19 +145,25 @@ export default function ContributionPage({
                     tiếp dữ liệu sinh vật và kho tài liệu khoa học trên SVBVN
                     được tiếp nhận qua Google Form bên dưới:
                   </p>
-                </div>
+                </ScrollReveal>
 
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                   {activeForms.map((form, index) => (
-                    <ContributionFormCard
+                    <ScrollReveal
                       key={form.id}
-                      orderNumber={index + 1}
-                      form={form}
-                      presentation={
-                        CONTRIBUTION_FORM_PRESENTATIONS[form.kind] ??
-                        DEFAULT_FORM_PRESENTATION
-                      }
-                    />
+                      delayMs={index * 130}
+                      distance="lg"
+                      className="flex flex-col"
+                    >
+                      <ContributionFormCard
+                        orderNumber={index + 1}
+                        form={form}
+                        presentation={
+                          CONTRIBUTION_FORM_PRESENTATIONS[form.kind] ??
+                          DEFAULT_FORM_PRESENTATION
+                        }
+                      />
+                    </ScrollReveal>
                   ))}
                 </div>
               </section>
@@ -163,7 +175,7 @@ export default function ContributionPage({
                 aria-labelledby="contribution-qr-heading"
                 className="space-y-5 border-t border-border pt-10"
               >
-                <div className="space-y-2">
+                <ScrollReveal distance="sm" className="space-y-2">
                   <h2
                     id="contribution-qr-heading"
                     className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
@@ -176,9 +188,13 @@ export default function ContributionPage({
                     hành — dù chỉ là chia sẻ bài viết hay một bức ảnh đẹp — đều
                     vô cùng đáng quý.
                   </p>
-                </div>
+                </ScrollReveal>
 
-                <div className="space-y-3 rounded-xl border border-border bg-surface p-4 text-xs text-foreground-secondary sm:p-5 sm:text-sm">
+                <ScrollReveal
+                  delayMs={55}
+                  distance="sm"
+                  className="space-y-3 rounded-xl border border-border bg-surface p-4 text-xs text-foreground-secondary sm:p-5 sm:text-sm"
+                >
                   <div>
                     <h3 className="text-sm font-semibold text-foreground">
                       Mục đích sử dụng khoản đóng góp tài chính
@@ -205,11 +221,18 @@ export default function ContributionPage({
                       cung cấp.
                     </p>
                   </div>
-                </div>
+                </ScrollReveal>
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  {activeQrs.map((qr) => (
-                    <ContributionQrCard key={qr.id} item={qr} />
+                  {activeQrs.map((qr, index) => (
+                    <ScrollReveal
+                      key={qr.id}
+                      delayMs={index * 130}
+                      distance="lg"
+                      className="flex flex-col"
+                    >
+                      <ContributionQrCard item={qr} />
+                    </ScrollReveal>
                   ))}
                 </div>
               </section>
@@ -218,14 +241,16 @@ export default function ContributionPage({
         )}
 
         {/* Lời cảm ơn & chữ ký cuối trang */}
-        <footer className="border-t border-border pt-6">
-          <p className="text-pretty text-justify text-sm leading-relaxed text-foreground-secondary">
-            {CONTRIBUTION_CLOSING_MESSAGE}
-          </p>
-          <p className="mt-3 text-sm font-semibold text-foreground">
-            {CONTRIBUTION_SIGNATURE}
-          </p>
-        </footer>
+        <ScrollReveal distance="sm">
+          <footer className="border-t border-border pt-6">
+            <p className="text-pretty text-justify text-sm leading-relaxed text-foreground-secondary">
+              {CONTRIBUTION_CLOSING_MESSAGE}
+            </p>
+            <p className="mt-3 text-sm font-semibold text-foreground">
+              {CONTRIBUTION_SIGNATURE}
+            </p>
+          </footer>
+        </ScrollReveal>
       </div>
     </div>
   );

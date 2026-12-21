@@ -38,10 +38,10 @@ export default function ContributionQrCard({ item }: ContributionQrCardProps) {
   }
 
   return (
-    <article className="flex flex-col gap-5 rounded-xl border border-border bg-background p-5 sm:flex-row sm:items-start sm:p-6">
+    <article className="motion-card group flex h-full flex-col gap-5 rounded-xl border border-border bg-background p-5 hover:border-brand-sky/55 sm:flex-row sm:items-start sm:p-6">
       {/* Khung ảnh mã QR tĩnh */}
       <div className="mx-auto shrink-0 sm:mx-0">
-        <div className="w-44 overflow-hidden rounded-xl border border-border bg-white p-2.5 shadow-2xs sm:w-48">
+        <div className="w-44 overflow-hidden rounded-xl border border-border bg-white p-2.5 shadow-2xs transition-colors duration-200 group-hover:border-brand-sky/45 sm:w-48">
           <Image
             src={getOptimizedCloudinaryUrl(item.qr_url, "card")}
             alt={`Mã QR chuyển khoản ${item.bank_name} - ${item.representative}`}
@@ -103,7 +103,7 @@ export default function ContributionQrCard({ item }: ContributionQrCardProps) {
               <button
                 type="button"
                 onClick={handleCopyAccount}
-                className="inline-flex items-center gap-1 rounded-md border border-border-strong bg-background px-2.5 py-1 text-xs font-medium text-foreground-secondary transition-colors hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
+                className="motion-btn inline-flex items-center gap-1 rounded-md border border-border-strong bg-background px-2.5 py-1 text-xs font-medium text-foreground-secondary hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
               >
                 {copied ? (
                   <>

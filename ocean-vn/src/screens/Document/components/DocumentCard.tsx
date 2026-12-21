@@ -24,7 +24,7 @@ export default function DocumentCard({ doc }: DocumentCardProps) {
   const isLongAbstract = abstractText.length > ABSTRACT_COLLAPSE_THRESHOLD;
 
   return (
-    <article className="group relative rounded-xl border border-border bg-background p-5 transition-colors hover:border-brand-sky/70 focus-within:border-brand-sky focus-within:ring-2 focus-within:ring-brand-sky/30">
+    <article className="motion-card group relative h-full rounded-xl border border-border bg-background p-5 hover:border-brand-sky/70 focus-within:border-brand-sky focus-within:ring-2 focus-within:ring-brand-sky/30">
       <div className="space-y-3">
         {/* Hàng nhãn metadata: Năm phát hành, Vùng nghiên cứu & biểu tượng mở liên kết */}
         <div className="flex items-start justify-between gap-2">

@@ -27,6 +27,7 @@ function createSovereigntyMarkerElement(
   wrapper.style.pointerEvents = "none";
   wrapper.style.userSelect = "none";
   wrapper.style.textAlign = "center";
+  wrapper.style.zIndex = kind === "archipelago" ? "6" : "3";
 
   if (kind === "archipelago") {
     wrapper.style.background = "rgba(255, 255, 255, 0.92)";

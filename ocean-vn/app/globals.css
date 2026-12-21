@@ -185,6 +185,10 @@ body {
   outline-offset: 2px;
 }
 
+.maplibregl-popup {
+  z-index: 8;
+}
+
 .maplibregl-popup-content {
   background-color: var(--background);
   color: var(--foreground);
@@ -208,4 +212,224 @@ body {
 
 .maplibregl-popup-anchor-right .maplibregl-popup-tip {
   border-left-color: var(--background);
+}
+
+/* =========================================================
+   Motion System (Public Pages & Interactive Micro-motion)
+   ========================================================= */
+:root {
+  --m-in: 160ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-panel: 200ms;
+  --m-enter: 680ms;
+  --m-enter-slow: 820ms;
+  --m-hero: 780ms;
+  --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes svbvn-enter-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes svbvn-enter-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes svbvn-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes svbvn-panel-drop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes svbvn-draw-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-page-fade {
+    animation: svbvn-enter-fade 280ms var(--m-ease);
+  }
+
+  .motion-enter-up {
+    animation: svbvn-enter-up var(--m-enter) var(--m-ease-enter) var(--m-delay, 0ms) both;
+  }
+
+  .motion-hero-up {
+    animation: svbvn-enter-up var(--m-hero) var(--m-ease-enter) var(--m-delay, 0ms) both;
+  }
+
+  .motion-draw-x {
+    transform-origin: left center;
+    animation: svbvn-draw-x 760ms var(--m-ease-enter) var(--m-delay, 120ms) both;
+  }
+
+  .motion-panel-drop {
+    animation: svbvn-panel-drop var(--m-panel) var(--m-ease) both;
+  }
+
+  .motion-backdrop {
+    animation: svbvn-enter-fade var(--m-panel) var(--m-ease) both;
+  }
+
+  .motion-lightbox-stage {
+    animation: svbvn-scale-in 240ms var(--m-ease-enter) both;
+  }
+
+  .svbvn-reveal {
+    transition-property: opacity, transform;
+    transition-duration: var(--m-enter);
+    transition-timing-function: var(--m-ease-enter);
+    transition-delay: var(--m-delay, 0ms);
+    will-change: opacity, transform;
+  }
+
+  .svbvn-reveal[data-distance="lg"] {
+    transition-duration: var(--m-enter-slow);
+  }
+
+  .svbvn-reveal[data-visible="false"] {
+    opacity: 0;
+    transform: translate3d(0, 30px, 0) scale(0.975);
+  }
+
+  .svbvn-reveal[data-distance="sm"][data-visible="false"] {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+
+  .svbvn-reveal[data-distance="lg"][data-visible="false"] {
+    opacity: 0;
+    transform: translate3d(0, 42px, 0) scale(0.965);
+  }
+
+  .svbvn-reveal[data-visible="true"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    will-change: auto;
+  }
+
+  .motion-card {
+    transition:
+      transform var(--m-in) var(--m-ease),
+      border-color var(--m-in) var(--m-ease),
+      box-shadow var(--m-in) var(--m-ease),
+      background-color var(--m-in) var(--m-ease);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .motion-card:hover {
+      transform: translate3d(0, -3px, 0);
+      box-shadow: var(--shadow-elevated);
+    }
+  }
+
+  .motion-card:active {
+    transform: translate3d(0, 0, 0) scale(0.992);
+    transition-duration: var(--m-press);
+  }
+
+  .motion-btn {
+    transition:
+      transform var(--m-press) var(--m-ease),
+      background-color var(--m-in) var(--m-ease),
+      border-color var(--m-in) var(--m-ease),
+      color var(--m-in) var(--m-ease),
+      box-shadow var(--m-in) var(--m-ease);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .motion-btn:hover:not(:disabled) {
+      transform: translate3d(0, -1px, 0);
+    }
+  }
+
+  .motion-btn:active:not(:disabled) {
+    transform: translate3d(0, 0, 0) scale(0.985);
+  }
+
+  .motion-nav-link {
+    position: relative;
+  }
+
+  .motion-nav-link::after {
+    content: "";
+    position: absolute;
+    left: 0.65rem;
+    right: 0.65rem;
+    bottom: 2px;
+    height: 2px;
+    border-radius: 9999px;
+    background-color: var(--brand-sky);
+    transform: scaleX(0);
+    transform-origin: center;
+    opacity: 0;
+    transition:
+      transform var(--m-in) var(--m-ease),
+      opacity var(--m-in) var(--m-ease);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .motion-nav-link:hover::after {
+      transform: scaleX(1);
+      opacity: 0.7;
+    }
+  }
+
+  .motion-nav-link[data-active="true"]::after {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .svbvn-reveal,
+  .svbvn-reveal[data-visible="false"],
+  .svbvn-reveal[data-visible="true"] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  .svbvn-reveal,
+  .svbvn-reveal[data-visible="false"] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

@@ -14,6 +14,7 @@ use crate::{
 pub fn router() -> OpenApiRouter<AppState> {
     let public_routes = OpenApiRouter::new()
         .routes(routes!(service::list_species))
+        .routes(routes!(service::get_species_summary))
         .routes(routes!(service::list_species_for_map))
         .routes(routes!(service::list_species_groups))
         .routes(routes!(service::list_threatened_levels))

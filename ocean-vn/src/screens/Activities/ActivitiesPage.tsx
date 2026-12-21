@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, FileSearch, Loader2, RefreshCw } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import { ACTIVITIES_PAGE_SIZE } from "@/src/config";
 import type {
   ActivitySortOrder,
@@ -100,11 +101,14 @@ export default function ActivitiesPage() {
           <div className="max-w-3xl border-l-4 border-brand-sky pl-4">
             <h1
               id="activities-page-heading"
-              className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+              className="motion-enter-up text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
             >
               Hoạt động &amp; Tin tức
             </h1>
-            <p className="mt-2 text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+            <p
+              style={{ "--m-delay": "110ms" } as React.CSSProperties}
+              className="motion-enter-up mt-2 text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
+            >
               Cập nhật các đợt khảo sát thực địa, tin tức sinh học biển, sự kiện
               cộng đồng, thông báo dữ liệu và các dự án bảo tồn do SVBVN thực
               hiện hoặc tổng hợp từ nguồn khoa học uy tín.
@@ -119,7 +123,11 @@ export default function ActivitiesPage() {
         aria-label="Danh sách hoạt động và bộ lọc"
         className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:pb-16"
       >
-        <ActivitiesToolbar
+        <div
+          style={{ "--m-delay": "180ms" } as React.CSSProperties}
+          className="motion-enter-up"
+        >
+          <ActivitiesToolbar
           searchInput={searchInput}
           onSearchInputChange={(value) => {
             setSearchInput(value);
@@ -154,6 +162,7 @@ export default function ActivitiesPage() {
           hasActiveFilters={hasActiveFilters}
           onResetFilters={handleResetFilters}
         />
+        </div>
 
         {/* Trạng thái kết quả */}
         <div
@@ -201,7 +210,7 @@ export default function ActivitiesPage() {
             <button
               type="button"
               onClick={() => void postsQuery.refetch()}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
+              className="motion-btn mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Thử lại</span>
@@ -224,15 +233,19 @@ export default function ActivitiesPage() {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
+                className="motion-btn mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-white hover:bg-brand-sky-dark"
               >
                 Đặt lại bộ lọc
               </button>
             )}
           </div>
         ) : (
-          <div className="mt-8">
-            {featuredPost && <FeaturedActivityCard post={featuredPost} />}
+          <div key={safePage} className="mt-8">
+            {featuredPost && (
+              <ScrollReveal distance="lg" delayMs={80}>
+                <FeaturedActivityCard post={featuredPost} />
+              </ScrollReveal>
+            )}
 
             {gridPosts.length > 0 && (
               <div
@@ -242,8 +255,15 @@ export default function ActivitiesPage() {
                     : "grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3"
                 }
               >
-                {gridPosts.map((post) => (
-                  <ActivityCard key={post.id} post={post} />
+                {gridPosts.map((post, idx) => (
+                  <ScrollReveal
+                    key={post.id}
+                    delayMs={(idx % 3) * 110}
+                    distance="lg"
+                    className="flex flex-col"
+                  >
+                    <ActivityCard post={post} />
+                  </ScrollReveal>
                 ))}
               </div>
             )}

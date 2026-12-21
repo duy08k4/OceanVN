@@ -16,13 +16,13 @@ export default function SpeciesMapBanner({
       href="/species/map"
       target="_blank"
       rel="noopener noreferrer"
-      className="group relative block overflow-hidden rounded-2xl border border-brand-sky/35 bg-brand-sky-soft p-4 transition-colors hover:border-brand-sky hover:bg-[#e5f4fe] sm:p-6"
+      className="motion-card group relative block overflow-hidden rounded-2xl border border-brand-sky/35 bg-brand-sky-soft p-4 hover:border-brand-sky hover:bg-brand-sky-soft/85 dark:hover:bg-surface sm:p-6"
     >
       {/* Đồ họa đường bờ & điểm tọa độ tối giản trang trí nền phải trên desktop */}
       <svg
         aria-hidden="true"
         viewBox="0 0 360 180"
-        className="pointer-events-none absolute top-0 right-0 hidden h-full w-72 text-brand-sky/25 md:block"
+        className="pointer-events-none absolute top-0 right-0 hidden h-full w-72 text-brand-sky/25 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 md:block"
       >
         <circle
           cx="240"
@@ -83,7 +83,7 @@ export default function SpeciesMapBanner({
         </div>
 
         <div className="shrink-0">
-          <span className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-sky px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors group-hover:bg-brand-sky-dark sm:w-auto">
+          <span className="motion-btn inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-sky px-5 py-2.5 text-sm font-semibold text-white shadow-xs group-hover:bg-brand-sky-dark sm:w-auto">
             <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Mở bản đồ phân bố</span>
             <ArrowRight

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, FileSearch, Loader2, RefreshCw, X } from "lucide-react";
+import ScrollReveal from "@/src/components/ScrollReveal";
 import ScrollToTopButton from "@/src/components/ScrollToTopButton";
 import {
   SPECIES_MOBILE_LAYOUT_OPTIONS,
@@ -11,10 +12,6 @@ import {
   THREATENED_SPECIES_LEVELS,
 } from "@/src/config";
 import { cn } from "@/src/lib/cn";
-import {
-  fetchSpeciesForMap,
-  PUBLIC_SPECIES_MAP_QUERY_KEYS,
-} from "@/src/screens/SpeciesMap/service";
 import type {
   SpeciesMobileColumns,
   SpeciesTaxonomyFilters,
@@ -29,6 +26,7 @@ import SpeciesToolbar from "./components/SpeciesToolbar";
 import {
   fetchPublicSpeciesGroups,
   fetchPublicSpeciesList,
+  fetchPublicSpeciesSummary,
   fetchPublicThreatenedLevels,
   PUBLIC_SPECIES_QUERY_KEYS,
 } from "./service";
@@ -122,16 +120,9 @@ export default function SpeciesPage({
     retry: 1,
   });
 
-  const mapSummaryQuery = useQuery({
-    queryKey: PUBLIC_SPECIES_MAP_QUERY_KEYS.all,
-    queryFn: () => fetchSpeciesForMap(),
-    staleTime: 5 * 60_000,
-    retry: 1,
-  });
-
-  const totalDatasetSpeciesQuery = useQuery({
-    queryKey: PUBLIC_SPECIES_QUERY_KEYS.list({ page: 1, limit: 1 }),
-    queryFn: () => fetchPublicSpeciesList({ page: 1, limit: 1 }),
+  const summaryQuery = useQuery({
+    queryKey: PUBLIC_SPECIES_QUERY_KEYS.summary,
+    queryFn: () => fetchPublicSpeciesSummary(),
     staleTime: 5 * 60_000,
     retry: 1,
   });
@@ -144,14 +135,8 @@ export default function SpeciesPage({
   const threatenedLevels =
     threatenedLevelsQuery.data ?? THREATENED_SPECIES_LEVELS;
 
-  const totalDatasetCoordinates = (mapSummaryQuery.data ?? []).reduce(
-    (sum, item) => sum + item.coordinates.length,
-    0
-  );
-  const totalDatasetSpecies =
-    totalDatasetSpeciesQuery.data?.total ??
-    mapSummaryQuery.data?.length ??
-    total;
+  const totalDatasetCoordinates = summaryQuery.data?.coordinates_total ?? 0;
+  const totalDatasetSpecies = summaryQuery.data?.species_total ?? total;
 
   const activeTaxonomyEntries = SPECIES_TAXONOMY_RANKS.reduce<
     Array<{ key: SpeciesTaxonomyRank; label: string; value: string }>
@@ -206,11 +191,14 @@ export default function SpeciesPage({
           <div className="max-w-3xl border-l-4 border-brand-sky pl-4">
             <h1
               id="species-page-heading"
-              className="text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+              className="motion-enter-up text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
             >
               Dữ liệu sinh vật biển
             </h1>
-            <p className="mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base">
+            <p
+              style={{ "--m-delay": "110ms" } as React.CSSProperties}
+              className="motion-enter-up mt-2 text-pretty text-justify text-sm leading-relaxed text-foreground-secondary sm:text-base"
+            >
               Tra cứu danh mục các loài sinh vật biển Việt&nbsp;Nam theo tên khoa
               học, tên phổ thông và mức độ đe dọa theo chuẩn&nbsp;IUCN.
             </p>
@@ -224,12 +212,21 @@ export default function SpeciesPage({
         aria-label="Danh sách sinh vật biển"
         className="mx-auto max-w-7xl scroll-mt-[84px] space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:pb-16"
       >
-        <SpeciesMapBanner
-          totalSpecies={totalDatasetSpecies}
-          totalCoordinates={totalDatasetCoordinates}
-        />
+        <div
+          style={{ "--m-delay": "180ms" } as React.CSSProperties}
+          className="motion-enter-up"
+        >
+          <SpeciesMapBanner
+            totalSpecies={totalDatasetSpecies}
+            totalCoordinates={totalDatasetCoordinates}
+          />
+        </div>
 
-        <SpeciesToolbar
+        <div
+          style={{ "--m-delay": "260ms" } as React.CSSProperties}
+          className="motion-enter-up"
+        >
+          <SpeciesToolbar
           searchInput={searchInput}
           onSearchInputChange={(value) => {
             setSearchInput(value);
@@ -260,6 +257,7 @@ export default function SpeciesPage({
           hasActiveFilters={hasActiveFilters}
           onResetFilters={handleResetFilters}
         />
+        </div>
 
         {activeTaxonomyEntries.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -373,7 +371,7 @@ export default function SpeciesPage({
             <button
               type="button"
               onClick={() => void speciesQuery.refetch()}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
+              className="motion-btn mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Thử lại</span>
@@ -395,27 +393,33 @@ export default function SpeciesPage({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
+                className="motion-btn mt-5 inline-flex items-center rounded-md bg-brand-sky px-4 py-2 text-sm font-semibold text-white hover:bg-brand-sky-dark"
               >
                 Đặt lại bộ lọc
               </button>
             )}
           </div>
         ) : (
-          <div>
+          <div key={safePage}>
             <div
               className={cn(
                 "grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
                 MOBILE_GRID_CLASS_MAP[mobileColumns]
               )}
             >
-              {paginatedItems.map((item) => (
-                <SpeciesCard
+              {paginatedItems.map((item, idx) => (
+                <ScrollReveal
                   key={item.id}
-                  item={item}
-                  mobileColumns={mobileColumns}
-                  threatenedLevels={threatenedLevels}
-                />
+                  delayMs={(idx % 4) * 90}
+                  distance="md"
+                  className="flex flex-col"
+                >
+                  <SpeciesCard
+                    item={item}
+                    mobileColumns={mobileColumns}
+                    threatenedLevels={threatenedLevels}
+                  />
+                </ScrollReveal>
               ))}
             </div>
 

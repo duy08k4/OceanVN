@@ -16,7 +16,7 @@ export default function ContributionFormCard({
   const isMedia = form.kind === "media";
 
   return (
-    <article className="flex flex-col justify-between gap-5 rounded-xl border border-border bg-background p-6 transition-colors hover:border-brand-sky/70">
+    <article className="motion-card group flex h-full flex-col justify-between gap-5 rounded-xl border border-border bg-background p-6 hover:border-brand-sky/70">
       <div className="space-y-3.5">
         <div className="flex items-center gap-3">
           <span
@@ -54,12 +54,15 @@ export default function ContributionFormCard({
           rel="noopener noreferrer"
           className={
             isMedia
-              ? "inline-flex items-center gap-1.5 rounded-md bg-brand-sky px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-sky-dark"
-              : "inline-flex items-center gap-1.5 rounded-md bg-brand-steel px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-steel-dark"
+              ? "motion-btn group/cta inline-flex items-center gap-1.5 rounded-md bg-brand-sky px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-sky-dark"
+              : "motion-btn group/cta inline-flex items-center gap-1.5 rounded-md bg-brand-steel px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-steel-dark"
           }
         >
           <span>{presentation.ctaLabel}</span>
-          <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <ArrowUpRight
+            className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover/cta:translate-x-0.5 group-hover/cta:-translate-y-0.5"
+            aria-hidden="true"
+          />
         </a>
       </div>
     </article>

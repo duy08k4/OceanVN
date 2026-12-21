@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -26,14 +26,16 @@ import {
   isLightHexColor,
 } from "@/src/screens/Species/speciesHelpers";
 import type {
-  Species,
+  SpeciesMapItem,
   SpeciesThreatenedFilter,
   ThreatenedSpeciesLevel,
 } from "@/src/types";
 import MobileBottomSheet, { type BottomSheetSnap } from "./MobileBottomSheet";
 
+const RESULT_BATCH_SIZE = 35;
+
 interface SpeciesMapSidebarProps {
-  filteredSpecies: Species[];
+  filteredSpecies: SpeciesMapItem[];
   totalCoordinates: number;
   searchInput: string;
   onSearchInputChange: (value: string) => void;
@@ -49,7 +51,7 @@ interface SpeciesMapSidebarProps {
   hasSelectedSpecies: boolean;
   mobileSheetSnap: BottomSheetSnap;
   onMobileSheetSnapChange: (nextSnap: BottomSheetSnap) => void;
-  onSelectSpeciesFromList: (item: Species) => void;
+  onSelectSpeciesFromList: (item: SpeciesMapItem) => void;
 }
 
 const SpeciesResultList = memo(function SpeciesResultList({
@@ -58,11 +60,49 @@ const SpeciesResultList = memo(function SpeciesResultList({
   threatenedLevels,
   onSelect,
 }: {
-  items: Species[];
+  items: SpeciesMapItem[];
   selectedSpeciesId: string | null;
   threatenedLevels?: ThreatenedSpeciesLevel[];
-  onSelect: (item: Species) => void;
+  onSelect: (item: SpeciesMapItem) => void;
 }) {
+  const [limitState, setLimitState] = useState<{
+    sourceItems: SpeciesMapItem[];
+    limit: number;
+  }>({ sourceItems: items, limit: RESULT_BATCH_SIZE });
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const effectiveLimit =
+    limitState.sourceItems === items ? limitState.limit : RESULT_BATCH_SIZE;
+  const hasMore = effectiveLimit < items.length;
+  const visibleItems = hasMore ? items.slice(0, effectiveLimit) : items;
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || !hasMore || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setLimitState((prev) => {
+            const base =
+              prev.sourceItems === items ? prev.limit : RESULT_BATCH_SIZE;
+            if (base >= items.length) return prev;
+            return {
+              sourceItems: items,
+              limit: Math.min(items.length, base + RESULT_BATCH_SIZE),
+            };
+          });
+        }
+      },
+      { rootMargin: "120px" }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, items]);
+
   if (items.length === 0) {
     return (
       <div className="px-4 py-10 text-center">
@@ -77,8 +117,9 @@ const SpeciesResultList = memo(function SpeciesResultList({
   }
 
   return (
-    <ul className="divide-y divide-border">
-      {items.map((item) => {
+    <div>
+      <ul className="divide-y divide-border">
+        {visibleItems.map((item) => {
         const scientificName = getScientificName(item);
         const commonName = getPrimaryCommonName(item);
         const thumb = getPrimaryThumbnail(item);
@@ -149,7 +190,31 @@ const SpeciesResultList = memo(function SpeciesResultList({
           </li>
         );
       })}
-    </ul>
+      </ul>
+
+      {hasMore && (
+        <div
+          ref={sentinelRef}
+          className="flex flex-col items-center gap-2 border-t border-border bg-surface/50 px-4 py-3 text-center"
+        >
+          <span className="font-mono text-[11px] text-foreground-muted">
+            Đang hiển thị {visibleItems.length} / {items.length} loài
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              setLimitState({
+                sourceItems: items,
+                limit: Math.min(items.length, effectiveLimit + RESULT_BATCH_SIZE),
+              })
+            }
+            className="rounded-md border border-border-strong bg-background px-3 py-1 text-xs font-semibold text-brand-steel-dark transition-colors hover:border-brand-sky hover:bg-brand-sky-soft hover:text-brand-sky-dark"
+          >
+            Tải thêm loài
+          </button>
+        </div>
+      )}
+    </div>
   );
 });
 
@@ -516,6 +581,7 @@ export default function SpeciesMapSidebar({
               <SpeciesResultList
                 items={filteredSpecies}
                 selectedSpeciesId={selectedSpeciesId}
+                threatenedLevels={threatenedLevels}
                 onSelect={onSelectSpeciesFromList}
               />
             </div>

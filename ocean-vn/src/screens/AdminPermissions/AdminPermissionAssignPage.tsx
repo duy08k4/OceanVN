@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -338,7 +338,15 @@ function UserAssignEditor({
 export default function AdminPermissionAssignPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<string>("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const usersQuery = useQuery({
     queryKey: ["admin", "perm", "users-list"],
@@ -360,14 +368,14 @@ export default function AdminPermissionAssignPage() {
   const catalog = catalogQuery.data ?? [];
 
   const filteredUsers = useMemo(() => {
-    const q = normalizeVietnameseText(search);
+    const q = normalizeVietnameseText(debouncedSearch);
     if (!q) return users;
     return users.filter((u) =>
       [u.name, u.email ?? "", u.permission_group_name ?? ""].some((f) =>
         normalizeVietnameseText(f).includes(q)
       )
     );
-  }, [users, search]);
+  }, [users, debouncedSearch]);
 
   const selectedUser = useMemo(() => {
     if (selectedUserId) {

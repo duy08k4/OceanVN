@@ -70,7 +70,7 @@ export default function ScrollToTopButton({
       aria-label="Quay lại đầu danh sách"
       title="Quay lại đầu danh sách"
       className={cn(
-        "group inline-flex h-11 w-11 items-center justify-center rounded-full bg-background shadow-[0_8px_24px_rgba(0,0,0,0.22)] transition-transform hover:-translate-y-0.5 active:scale-95",
+        "motion-enter-up group inline-flex h-11 w-11 items-center justify-center rounded-full bg-background shadow-[0_8px_24px_rgba(0,0,0,0.22)] transition-transform hover:-translate-y-0.5 active:scale-95",
         className
       )}
     >

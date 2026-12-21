@@ -2,6 +2,7 @@ import { THREATENED_SPECIES_LEVELS, THREATENED_SPECIES_MAP } from "@/src/config"
 import { normalizeVietnameseText } from "@/src/lib/format";
 import type {
   Species,
+  SpeciesMapItem,
   SpeciesTaxonomyRank,
   SpeciesThreatenedFilter,
   SpeciesThumbnail,
@@ -341,26 +342,32 @@ export function getScientificNameSegments(
   return merged;
 }
 
-export function getPrimaryCommonName(item: Species): string | null {
+export function getPrimaryCommonName(
+  item: Pick<SpeciesMapItem, "common_names">
+): string | null {
   const first = item.common_names.find((cn) => cn.name.trim().length > 0);
   return first ? first.name.trim() : null;
 }
 
-export function getPrimaryThumbnail(item: Species): SpeciesThumbnail | null {
+export function getPrimaryThumbnail(
+  item: Pick<SpeciesMapItem, "thumbnails">
+): SpeciesThumbnail | null {
   if (!item.thumbnails || item.thumbnails.length === 0) {
     return null;
   }
   return item.thumbnails.find((t) => t.is_primary) ?? item.thumbnails[0];
 }
 
-export function getSecondaryThumbnails(item: Species): SpeciesThumbnail[] {
+export function getSecondaryThumbnails(
+  item: Pick<SpeciesMapItem, "thumbnails">
+): SpeciesThumbnail[] {
   const primary = getPrimaryThumbnail(item);
   if (!primary) return [];
   return item.thumbnails.filter((t) => t.id !== primary.id);
 }
 
 export function getTaxonomyRows(
-  item: Species
+  item: Species | SpeciesMapItem
 ): { label: string; value: string }[] {
   return [
     { label: "Nhóm", value: item.group },
@@ -449,14 +456,32 @@ export function getThreatenedLevel(
   );
 }
 
-export function filterSpeciesList(
-  speciesList: Species[],
+export function buildSpeciesSearchText(item: SpeciesMapItem): string {
+  const searchableFields = [
+    getScientificName(item),
+    item.group ?? "",
+    item.phylum ?? "",
+    item.class ?? "",
+    item.order ?? "",
+    item.family ?? "",
+    item.genus ?? "",
+    item.species ?? "",
+    ...item.common_names.map((cn) => cn.name),
+  ];
+  return searchableFields
+    .map((field) => normalizeVietnameseText(field))
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function filterSpeciesList<T extends SpeciesMapItem>(
+  speciesList: T[],
   filters: {
     query: string;
     threatenedFilter: SpeciesThreatenedFilter;
     groupFilter: string;
   }
-): Species[] {
+): T[] {
   const normalizedQuery = normalizeVietnameseText(filters.query);
 
   return speciesList.filter((item) => {
@@ -472,21 +497,6 @@ export function filterSpeciesList(
     }
 
     if (!normalizedQuery) return true;
-
-    const searchableFields = [
-      getScientificName(item),
-      item.group ?? "",
-      item.phylum ?? "",
-      item.class ?? "",
-      item.order ?? "",
-      item.family ?? "",
-      item.genus ?? "",
-      item.species ?? "",
-      ...item.common_names.map((cn) => cn.name),
-    ];
-
-    return searchableFields.some((field) =>
-      normalizeVietnameseText(field).includes(normalizedQuery)
-    );
+    return buildSpeciesSearchText(item).includes(normalizedQuery);
   });
 }

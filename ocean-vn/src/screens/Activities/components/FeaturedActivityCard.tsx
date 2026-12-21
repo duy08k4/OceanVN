@@ -25,8 +25,8 @@ export default function FeaturedActivityCard({
       <div
         className={
           isExternal
-            ? "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-brand-steel/45 bg-surface-muted lg:col-span-7"
-            : "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-surface-muted lg:col-span-7"
+            ? "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-brand-steel/45 bg-surface-muted transition-colors duration-200 group-hover:border-brand-steel lg:col-span-7"
+            : "relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-surface-muted transition-colors duration-200 group-hover:border-brand-sky/55 lg:col-span-7"
         }
       >
         <MediaPlaceholder
@@ -35,7 +35,7 @@ export default function FeaturedActivityCard({
           aspectHint="Ảnh nổi bật 16:10"
           priority
           cloudinaryVariant="full"
-          className="transition-transform duration-300 group-hover:scale-[1.02]"
+          className="transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
         />
 
         {isExternal && (
@@ -99,14 +99,20 @@ export default function FeaturedActivityCard({
 
             <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-background px-3 py-1.5 text-xs font-semibold text-brand-steel-dark transition-colors group-hover:bg-brand-steel group-hover:text-white">
               <span>Đọc tại nguồn</span>
-              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <ArrowUpRight
+                className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                aria-hidden="true"
+              />
             </span>
           </div>
         ) : (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-sky-dark transition-colors group-hover:text-brand-steel-dark">
               <span>Đọc chi tiết bài viết</span>
-              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <ArrowRight
+                className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
             </span>
 
             {post.assets.length > 1 && (
@@ -122,7 +128,7 @@ export default function FeaturedActivityCard({
   );
 
   return (
-    <article className="group border-b border-border pb-10">
+    <article className="group border-b border-border pb-10 transition-transform duration-150 ease-[cubic-bezier(0.2,0.8,0.2,1)] hover:-translate-y-0.5">
       {isExternal && post.source_url ? (
         <a
           href={post.source_url}
