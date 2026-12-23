@@ -890,6 +890,14 @@ export default function AdminSpeciesPage() {
             payload,
           })
         }
+        onQueueSaved={({ succeededCount }) => {
+          if (succeededCount > 0) {
+            setPage(1);
+            void queryClient.invalidateQueries({
+              queryKey: ADMIN_SPECIES_QUERY_KEYS.all,
+            });
+          }
+        }}
       />
 
       <AdminModal

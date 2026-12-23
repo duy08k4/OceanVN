@@ -26,6 +26,32 @@ interface AdminImageUploadFieldProps {
   onChange: (next: AdminImageFieldValue) => void;
 }
 
+export function LocalFilePreviewImg({
+  file,
+  alt,
+  className,
+}: {
+  file: File;
+  alt: string;
+  className: string;
+}) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    const node = imgRef.current;
+    if (!node) return;
+    const url = URL.createObjectURL(file);
+    node.src = url;
+    return () => {
+      URL.revokeObjectURL(url);
+      node.removeAttribute("src");
+    };
+  }, [file]);
+
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img ref={imgRef} alt={alt} className={className} />;
+}
+
 export default function AdminImageUploadField({
   id,
   label,
@@ -39,25 +65,7 @@ export default function AdminImageUploadField({
   onChange,
 }: AdminImageUploadFieldProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const objectUrlRef = useRef<string | null>(null);
-  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-      }
-    };
-  }, []);
-
-  function revokeObjectUrl() {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
-    setLocalPreviewUrl(null);
-  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -74,11 +82,6 @@ export default function AdminImageUploadField({
     }
 
     setFileError(null);
-    revokeObjectUrl();
-    const previewUrl = URL.createObjectURL(file);
-    objectUrlRef.current = previewUrl;
-    setLocalPreviewUrl(previewUrl);
-
     onChange({
       url: value.url,
       cloudinary_public_id: value.cloudinary_public_id,
@@ -88,7 +91,6 @@ export default function AdminImageUploadField({
 
   function handleClearImage() {
     setFileError(null);
-    revokeObjectUrl();
     onChange({
       url: "",
       cloudinary_public_id: null,
@@ -98,7 +100,6 @@ export default function AdminImageUploadField({
 
   function handleManualUrlChange(nextUrl: string) {
     setFileError(null);
-    revokeObjectUrl();
     onChange({
       url: nextUrl,
       cloudinary_public_id:
@@ -110,12 +111,11 @@ export default function AdminImageUploadField({
   }
 
   const trimmedUrl = value.url.trim();
-  const displayedPreview =
-    value.pendingFile && localPreviewUrl
-      ? localPreviewUrl
-      : trimmedUrl
-        ? getOptimizedCloudinaryUrl(trimmedUrl, "card")
-        : null;
+  const remotePreviewUrl =
+    !value.pendingFile && trimmedUrl
+      ? getOptimizedCloudinaryUrl(trimmedUrl, "card")
+      : null;
+  const hasPreview = Boolean(value.pendingFile || remotePreviewUrl);
 
   const previewFrameClass =
     previewShape === "logo"
@@ -123,6 +123,11 @@ export default function AdminImageUploadField({
       : previewShape === "qr"
         ? "h-24 w-24 bg-white p-1.5"
         : "h-24 w-20 bg-surface-muted";
+
+  const previewImageClass =
+    previewShape === "portrait"
+      ? "h-full w-full object-cover"
+      : "h-full w-full object-contain";
 
   return (
     <div className="space-y-2">
@@ -142,16 +147,18 @@ export default function AdminImageUploadField({
             previewFrameClass
           )}
         >
-          {displayedPreview ? (
+          {value.pendingFile ? (
+            <LocalFilePreviewImg
+              file={value.pendingFile}
+              alt="Xem trước ảnh"
+              className={previewImageClass}
+            />
+          ) : remotePreviewUrl ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
-              src={displayedPreview}
+              src={remotePreviewUrl}
               alt="Xem trước ảnh"
-              className={
-                previewShape === "portrait"
-                  ? "h-full w-full object-cover"
-                  : "h-full w-full object-contain"
-              }
+              className={previewImageClass}
             />
           ) : (
             <ImageIcon className="h-5 w-5" aria-hidden="true" />
@@ -177,11 +184,11 @@ export default function AdminImageUploadField({
             >
               <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
-                {displayedPreview ? "Chọn ảnh khác" : "Tải ảnh từ máy"}
+                {hasPreview ? "Chọn ảnh khác" : "Tải ảnh từ máy"}
               </span>
             </button>
 
-            {(allowClear || value.pendingFile) && displayedPreview && (
+            {(allowClear || value.pendingFile) && hasPreview && (
               <button
                 type="button"
                 disabled={disabled}

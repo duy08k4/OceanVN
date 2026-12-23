@@ -589,9 +589,16 @@ export async function fetchSpeciesDetail(id: string): Promise<Species> {
   return res.species;
 }
 
+export interface SaveSpeciesOptions {
+  existingSignature?: CloudinarySignatureResponse | null;
+  skipCachePurge?: boolean;
+  signal?: AbortSignal;
+}
+
 export async function saveSpeciesWithMedia(
   editingId: string | null,
-  draft: SpeciesFormSubmitPayload
+  draft: SpeciesFormSubmitPayload,
+  options: SaveSpeciesOptions = {}
 ): Promise<{
   message: string;
   species: Species;
@@ -601,6 +608,8 @@ export async function saveSpeciesWithMedia(
   const res = await saveWithCloudinaryMediaList({
     items: draft.thumbnails,
     scope: "species",
+    existingSignature: options.existingSignature,
+    signal: options.signal,
     saveFn: (resolvedThumbnails) => {
       const payload = {
         species: draft.species,
@@ -642,10 +651,101 @@ export async function saveSpeciesWithMedia(
       }>("/admin/species", payload);
     },
   });
-  await purgePublicCache(
-    editingId ? ["species", `species:${editingId}`] : ["species"]
-  );
+  if (!options.skipCachePurge) {
+    await purgePublicCache(
+      editingId ? ["species", `species:${editingId}`] : ["species"]
+    );
+  }
   return res;
+}
+
+export interface SpeciesQueueSaveInput {
+  queueId: string;
+  payload: SpeciesFormSubmitPayload;
+}
+
+export interface SpeciesQueueSaveProgress {
+  currentIndex: number;
+  total: number;
+  currentSpeciesName: string;
+  succeededCount: number;
+  failedCount: number;
+}
+
+export interface SpeciesQueueSaveFailure {
+  queueId: string;
+  errorMessage: string;
+}
+
+export interface SpeciesQueueSaveResult {
+  succeededIds: string[];
+  failedItems: SpeciesQueueSaveFailure[];
+  cleanupFailedCount: number;
+}
+
+/**
+ * Lưu tuần tự hàng chờ các loài thêm lẻ:
+ * - Xin chữ ký Cloudinary 1 lần dùng chung (nếu có ảnh mới).
+ * - Với từng loài: tải ảnh của riêng loài đó -> `POST /admin/species` -> lỗi thì dọn ảnh loài đó.
+ * - Chỉ `purgePublicCache(["species"])` 1 lần duy nhất ở cuối đợt.
+ */
+export async function saveSpeciesQueue(params: {
+  items: SpeciesQueueSaveInput[];
+  onProgress?: (progress: SpeciesQueueSaveProgress) => void;
+  onItemSucceeded?: (queueId: string, species: Species) => void;
+  onItemFailed?: (failure: SpeciesQueueSaveFailure) => void;
+}): Promise<SpeciesQueueSaveResult> {
+  const { items, onProgress, onItemSucceeded, onItemFailed } = params;
+  const succeededIds: string[] = [];
+  const failedItems: SpeciesQueueSaveFailure[] = [];
+  let cleanupFailedCount = 0;
+
+  if (items.length === 0) {
+    return { succeededIds, failedItems, cleanupFailedCount };
+  }
+
+  const hasAnyPendingImage = items.some((entry) =>
+    entry.payload.thumbnails.some((thumb) => Boolean(thumb.pendingFile))
+  );
+
+  let sharedSignature: CloudinarySignatureResponse | null = null;
+  if (hasAnyPendingImage) {
+    sharedSignature = await requestCloudinarySignature("species");
+  }
+
+  for (let idx = 0; idx < items.length; idx += 1) {
+    const entry = items[idx];
+    onProgress?.({
+      currentIndex: idx + 1,
+      total: items.length,
+      currentSpeciesName: entry.payload.species,
+      succeededCount: succeededIds.length,
+      failedCount: failedItems.length,
+    });
+
+    try {
+      const res = await saveSpeciesWithMedia(null, entry.payload, {
+        existingSignature: sharedSignature,
+        skipCachePurge: true,
+      });
+      cleanupFailedCount += res.cleanupFailedCount;
+      succeededIds.push(entry.queueId);
+      onItemSucceeded?.(entry.queueId, res.species);
+    } catch (err) {
+      const failure: SpeciesQueueSaveFailure = {
+        queueId: entry.queueId,
+        errorMessage: extractReadableError(err),
+      };
+      failedItems.push(failure);
+      onItemFailed?.(failure);
+    }
+  }
+
+  if (succeededIds.length > 0) {
+    await purgePublicCache(["species"]);
+  }
+
+  return { succeededIds, failedItems, cleanupFailedCount };
 }
 
 export async function deleteSpeciesWithCleanup(id: string): Promise<{

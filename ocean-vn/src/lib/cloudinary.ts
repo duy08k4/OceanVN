@@ -240,6 +240,8 @@ export async function saveWithCloudinaryMediaList<
 >(params: {
   items: TItem[];
   scope: CloudinaryFolderScope;
+  existingSignature?: CloudinarySignatureResponse | null;
+  signal?: AbortSignal;
   saveFn: (
     resolved: Array<{
       item: TItem;
@@ -252,7 +254,8 @@ export async function saveWithCloudinaryMediaList<
   try {
     const hasPendingFiles = params.items.some((it) => Boolean(it.pendingFile));
     const signature = hasPendingFiles
-      ? await requestCloudinarySignature(params.scope)
+      ? (params.existingSignature ??
+        (await requestCloudinarySignature(params.scope, params.signal)))
       : null;
 
     const resolved: Array<{
@@ -265,7 +268,8 @@ export async function saveWithCloudinaryMediaList<
       if (item.pendingFile && signature) {
         const uploaded = await uploadImageDirectlyToCloudinary(
           item.pendingFile,
-          signature
+          signature,
+          params.signal
         );
         uploadedPublicIds.push(uploaded.public_id);
         resolved.push({
