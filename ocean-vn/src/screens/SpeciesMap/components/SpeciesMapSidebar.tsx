@@ -210,7 +210,7 @@ const SpeciesResultList = memo(function SpeciesResultList({
               <div className="relative h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-muted">
                 <MediaPlaceholder
                   imageUrl={thumb?.thumbnail}
-                  alt={thumb?.description ?? scientificName}
+                  alt={scientificName}
                   aspectHint="4:3"
                 />
               </div>

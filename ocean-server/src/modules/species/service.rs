@@ -95,8 +95,15 @@ struct TaxonomyCountsResponse {
 }
 
 #[derive(Clone, Serialize, FromRow)]
+pub struct SpeciesMapCommonNameRow {
+    #[serde(skip_serializing)]
+    pub(super) species_id: String,
+    pub(super) name: Option<String>,
+}
+
+#[derive(Clone, Serialize, FromRow)]
 pub struct SpeciesMapCoordinateRow {
-    pub(super) id: String,
+    #[serde(skip_serializing)]
     pub(super) species_id: String,
     pub(super) latitude: Option<f64>,
     pub(super) longitude: Option<f64>,
@@ -111,13 +118,17 @@ pub struct SpeciesMapThumbnailRow {
     pub(super) is_primary: bool,
 }
 
+#[derive(Clone, Serialize, FromRow)]
+pub struct SpeciesMapThumbnailSlimRow {
+    #[serde(skip_serializing)]
+    pub(super) species_id: String,
+    pub(super) thumbnail: Option<String>,
+}
+
 #[derive(FromRow)]
 pub(super) struct SpeciesMapBaseRow {
     pub(super) id: String,
     pub(super) group: Option<String>,
-    pub(super) phylum: Option<String>,
-    pub(super) class: Option<String>,
-    pub(super) order: Option<String>,
     pub(super) family: Option<String>,
     pub(super) genus: Option<String>,
     pub(super) species: String,
@@ -128,16 +139,13 @@ pub(super) struct SpeciesMapBaseRow {
 pub(super) struct SpeciesMapItemResponse {
     id: String,
     group: Option<String>,
-    phylum: Option<String>,
-    class: Option<String>,
-    order: Option<String>,
     family: Option<String>,
     genus: Option<String>,
     species: String,
     threatened_symbol: Option<String>,
-    common_names: Vec<CommonNameRow>,
+    common_names: Vec<SpeciesMapCommonNameRow>,
     coordinates: Vec<SpeciesMapCoordinateRow>,
-    thumbnails: Vec<SpeciesMapThumbnailRow>,
+    thumbnails: Vec<SpeciesMapThumbnailSlimRow>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -1103,11 +1111,11 @@ fn assemble_species(
 
 pub(super) fn assemble_species_map_items(
     bases: Vec<SpeciesMapBaseRow>,
-    common_names: Vec<CommonNameRow>,
+    common_names: Vec<SpeciesMapCommonNameRow>,
     coordinates: Vec<SpeciesMapCoordinateRow>,
-    thumbnails: Vec<SpeciesMapThumbnailRow>,
+    thumbnails: Vec<SpeciesMapThumbnailSlimRow>,
 ) -> Vec<SpeciesMapItemResponse> {
-    let mut names_map: HashMap<String, Vec<CommonNameRow>> = HashMap::new();
+    let mut names_map: HashMap<String, Vec<SpeciesMapCommonNameRow>> = HashMap::new();
     for item in common_names {
         names_map.entry(item.species_id.clone()).or_default().push(item);
     }
@@ -1117,7 +1125,7 @@ pub(super) fn assemble_species_map_items(
         coords_map.entry(item.species_id.clone()).or_default().push(item);
     }
 
-    let mut thumbs_map: HashMap<String, Vec<SpeciesMapThumbnailRow>> = HashMap::new();
+    let mut thumbs_map: HashMap<String, Vec<SpeciesMapThumbnailSlimRow>> = HashMap::new();
     for item in thumbnails {
         thumbs_map.entry(item.species_id.clone()).or_default().push(item);
     }
@@ -1129,9 +1137,6 @@ pub(super) fn assemble_species_map_items(
             SpeciesMapItemResponse {
                 id: base.id,
                 group: base.group,
-                phylum: base.phylum,
-                class: base.class,
-                order: base.order,
                 family: base.family,
                 genus: base.genus,
                 species: base.species,
@@ -1615,7 +1620,7 @@ pub async fn list_species_for_map(
     let search = normalize_optional(query.search);
 
     let bases = sqlx::query_as::<_, SpeciesMapBaseRow>(
-        "SELECT s.id::text, s.\"group\", s.phylum, s.class, s.\"order\", s.family, s.genus, s.species,
+        "SELECT s.id::text, s.\"group\", s.family, s.genus, s.species,
                 s.threatened_symbol
          FROM species s
          WHERE EXISTS (SELECT 1 FROM species_coordinates sc WHERE sc.species_id = s.id)
@@ -1653,8 +1658,8 @@ pub async fn list_species_for_map(
         internal_server_error()
     })?;
 
-    let common_names = sqlx::query_as::<_, CommonNameRow>(
-        "SELECT id::text, species_id::text, name
+    let common_names = sqlx::query_as::<_, SpeciesMapCommonNameRow>(
+        "SELECT species_id::text, name
          FROM common_names
          WHERE species_id = ANY($1::text[]::uuid[])
          ORDER BY created_at ASC",
@@ -1668,7 +1673,7 @@ pub async fn list_species_for_map(
     })?;
 
     let coordinates = sqlx::query_as::<_, SpeciesMapCoordinateRow>(
-        "SELECT id::text, species_id::text, latitude::float8 AS latitude,
+        "SELECT species_id::text, latitude::float8 AS latitude,
                 longitude::float8 AS longitude
          FROM species_coordinates
          WHERE species_id = ANY($1::text[]::uuid[])
@@ -1682,9 +1687,9 @@ pub async fn list_species_for_map(
         internal_server_error()
     })?;
 
-    let thumbnails = sqlx::query_as::<_, SpeciesMapThumbnailRow>(
+    let thumbnails = sqlx::query_as::<_, SpeciesMapThumbnailSlimRow>(
         "SELECT DISTINCT ON (species_id)
-                id::text, species_id::text, description, thumbnail, is_primary
+                species_id::text, thumbnail
          FROM species_thumbnails
          WHERE species_id = ANY($1::text[]::uuid[])
          ORDER BY species_id, is_primary DESC, created_at ASC",

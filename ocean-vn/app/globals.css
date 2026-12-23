@@ -185,11 +185,11 @@ body {
   outline-offset: 2px;
 }
 
-.maplibregl-popup {
+.maplibregl-map .maplibregl-popup {
   z-index: 8;
 }
 
-.maplibregl-popup-content {
+.maplibregl-map .maplibregl-popup-content {
   background-color: var(--background);
   color: var(--foreground);
   border: 1px solid var(--border);
@@ -198,20 +198,63 @@ body {
   padding: 0;
 }
 
-.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+.maplibregl-map .maplibregl-popup-close-button {
+  color: var(--foreground-muted);
+  border-radius: 0 var(--radius-md) 0 var(--radius-sm);
+  padding: 2px 6px;
+}
+
+.maplibregl-map .maplibregl-popup-close-button:hover {
+  background-color: var(--surface-muted);
+  color: var(--foreground);
+}
+
+.maplibregl-map .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
   border-bottom-color: var(--background);
 }
 
-.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+.maplibregl-map .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
   border-top-color: var(--background);
 }
 
-.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+.maplibregl-map .maplibregl-popup-anchor-left .maplibregl-popup-tip {
   border-right-color: var(--background);
 }
 
-.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+.maplibregl-map .maplibregl-popup-anchor-right .maplibregl-popup-tip {
   border-left-color: var(--background);
+}
+
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib,
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact,
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  background-color: var(--glass-bg);
+  color: var(--foreground-secondary);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: var(--foreground-secondary);
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib a:hover {
+  color: var(--foreground);
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button,
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+  background-color: transparent;
+}
+
+.dark .maplibregl-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+  filter: invert(0.92);
 }
 
 /* =========================================================

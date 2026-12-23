@@ -10,6 +10,7 @@ import {
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { LocateFixed, Minus, Plus } from "lucide-react";
+import { useTheme, type ThemeMode } from "@/src/components/ThemeProvider";
 import {
   fetchCleanVietnamMapStyle,
   mountVietnamSovereigntyMarkers,
@@ -29,9 +30,9 @@ function createLocationMarkerElement(shortName: string): HTMLButtonElement {
   button.style.gap = "6px";
   button.style.padding = "5px 10px";
   button.style.borderRadius = "9999px";
-  button.style.background = "#ffffff";
-  button.style.border = "2px solid #1d92df";
-  button.style.boxShadow = "0 4px 14px rgba(0, 0, 0, 0.16)";
+  button.style.background = "var(--background)";
+  button.style.border = "2px solid var(--brand-sky)";
+  button.style.boxShadow = "var(--shadow-card)";
   button.style.cursor = "pointer";
   button.style.fontFamily = "var(--font-inter), sans-serif";
 
@@ -39,7 +40,7 @@ function createLocationMarkerElement(shortName: string): HTMLButtonElement {
   dot.style.width = "10px";
   dot.style.height = "10px";
   dot.style.borderRadius = "9999px";
-  dot.style.background = "#38a9f4";
+  dot.style.background = "var(--brand-sky)";
   dot.style.flexShrink = "0";
   button.appendChild(dot);
 
@@ -47,7 +48,7 @@ function createLocationMarkerElement(shortName: string): HTMLButtonElement {
   label.textContent = shortName;
   label.style.fontSize = "12px";
   label.style.fontWeight = "700";
-  label.style.color = "#000000";
+  label.style.color = "var(--foreground)";
   label.style.whiteSpace = "nowrap";
   button.appendChild(label);
 
@@ -83,9 +84,17 @@ function createLocationPopupContent(
 export default function ContactLocationMap({
   location,
 }: ContactLocationMapProps) {
+  const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const sovereigntyMarkersRef = useRef<Marker[]>([]);
+  const themeRef = useRef<ThemeMode>(theme);
+  const appliedThemeRef = useRef<ThemeMode | null>(null);
   const [isMapReady, setIsMapReady] = useState(false);
+
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -93,6 +102,7 @@ export default function ContactLocationMap({
 
     let isDisposed = false;
     const abortController = new AbortController();
+    const initialTheme = themeRef.current;
     const markers: Marker[] = [];
     let popup: Popup | null = null;
 
@@ -102,6 +112,7 @@ export default function ContactLocationMap({
       const mapStyle = await fetchCleanVietnamMapStyle({
         signal: abortController.signal,
         preserveStreetAndCityLabels: true,
+        theme: initialTheme,
       });
 
       if (isDisposed || !containerRef.current || mapRef.current) return;
@@ -127,7 +138,11 @@ export default function ContactLocationMap({
       );
 
       map.on("load", () => {
-        markers.push(...mountVietnamSovereigntyMarkers(map));
+        appliedThemeRef.current = initialTheme;
+        sovereigntyMarkersRef.current = mountVietnamSovereigntyMarkers(
+          map,
+          initialTheme
+        );
 
         popup = new Popup({
           offset: 20,
@@ -159,6 +174,11 @@ export default function ContactLocationMap({
     return () => {
       isDisposed = true;
       abortController.abort();
+      appliedThemeRef.current = null;
+      for (const marker of sovereigntyMarkersRef.current) {
+        marker.remove();
+      }
+      sovereigntyMarkersRef.current = [];
       for (const marker of markers) {
         marker.remove();
       }
@@ -168,6 +188,51 @@ export default function ContactLocationMap({
       setIsMapReady(false);
     };
   }, [location]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isMapReady || appliedThemeRef.current === theme) return;
+
+    let cancelled = false;
+    const abortController = new AbortController();
+    let handleStyleLoad: (() => void) | null = null;
+
+    async function switchStyle() {
+      const activeMap = mapRef.current;
+      if (!activeMap) return;
+      const nextStyle = await fetchCleanVietnamMapStyle({
+        signal: abortController.signal,
+        preserveStreetAndCityLabels: true,
+        theme,
+      });
+      if (cancelled || mapRef.current !== activeMap) return;
+
+      handleStyleLoad = () => {
+        if (cancelled || mapRef.current !== activeMap) return;
+        for (const marker of sovereigntyMarkersRef.current) {
+          marker.remove();
+        }
+        sovereigntyMarkersRef.current = mountVietnamSovereigntyMarkers(
+          activeMap,
+          theme
+        );
+        appliedThemeRef.current = theme;
+      };
+
+      activeMap.once("style.load", handleStyleLoad);
+      activeMap.setStyle(nextStyle);
+    }
+
+    void switchStyle();
+
+    return () => {
+      cancelled = true;
+      abortController.abort();
+      if (handleStyleLoad) {
+        map.off("style.load", handleStyleLoad);
+      }
+    };
+  }, [isMapReady, theme]);
 
   function handleZoomIn() {
     mapRef.current?.zoomIn({ duration: 350 });

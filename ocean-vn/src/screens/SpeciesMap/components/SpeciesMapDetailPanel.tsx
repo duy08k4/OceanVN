@@ -155,7 +155,7 @@ const ClusterSpeciesListContent = memo(function ClusterSpeciesListContent({
                   <div className="relative h-12 w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-muted">
                     <MediaPlaceholder
                       imageUrl={thumb?.thumbnail}
-                      alt={thumb?.description ?? scientificName}
+                      alt={scientificName}
                       aspectHint="4:3"
                     />
                   </div>
@@ -229,6 +229,9 @@ const SpeciesDetailContent = memo(function SpeciesDetailContent({
   const displaySpecies = fullDetail ?? species;
   const scientificName = getScientificName(displaySpecies);
   const primaryThumb = getPrimaryThumbnail(displaySpecies);
+  const primaryThumbDescription = fullDetail
+    ? getPrimaryThumbnail(fullDetail)?.description
+    : null;
   const taxonomyRows = getTaxonomyRows(displaySpecies);
 
   return (
@@ -236,7 +239,7 @@ const SpeciesDetailContent = memo(function SpeciesDetailContent({
       <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-border bg-surface-muted">
         <MediaPlaceholder
           imageUrl={primaryThumb?.thumbnail}
-          alt={primaryThumb?.description ?? scientificName}
+          alt={primaryThumbDescription ?? scientificName}
           aspectHint="Ảnh loài 16:10"
         />
       </div>
@@ -253,9 +256,9 @@ const SpeciesDetailContent = memo(function SpeciesDetailContent({
             </p>
           )}
 
-          {primaryThumb?.description && (
+          {primaryThumbDescription && (
             <p className="mt-1.5 text-xs leading-relaxed text-foreground-muted">
-              {primaryThumb.description}
+              {primaryThumbDescription}
             </p>
           )}
 
@@ -378,7 +381,7 @@ const SpeciesDetailContent = memo(function SpeciesDetailContent({
 
             <ul className="mt-2 space-y-1.5">
               {displaySpecies.coordinates.map((coord, idx) => (
-                <li key={coord.id}>
+                <li key={`${coord.latitude}:${coord.longitude}:${idx}`}>
                   <button
                     type="button"
                     onClick={() =>

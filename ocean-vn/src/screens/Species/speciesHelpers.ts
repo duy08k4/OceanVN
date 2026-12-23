@@ -349,9 +349,9 @@ export function getPrimaryCommonName(
   return first ? first.name.trim() : null;
 }
 
-export function getPrimaryThumbnail(
-  item: Pick<SpeciesMapItem, "thumbnails">
-): SpeciesThumbnail | null {
+export function getPrimaryThumbnail<
+  T extends { thumbnail: string; is_primary?: boolean },
+>(item: { thumbnails: T[] }): T | null {
   if (!item.thumbnails || item.thumbnails.length === 0) {
     return null;
   }
@@ -359,7 +359,7 @@ export function getPrimaryThumbnail(
 }
 
 export function getSecondaryThumbnails(
-  item: Pick<SpeciesMapItem, "thumbnails">
+  item: Pick<Species, "thumbnails">
 ): SpeciesThumbnail[] {
   const primary = getPrimaryThumbnail(item);
   if (!primary) return [];
@@ -367,7 +367,12 @@ export function getSecondaryThumbnails(
 }
 
 export function getTaxonomyRows(
-  item: Species | SpeciesMapItem
+  item: Partial<
+    Pick<
+      Species,
+      "group" | "phylum" | "class" | "order" | "family" | "genus" | "species"
+    >
+  >
 ): { label: string; value: string }[] {
   return [
     { label: "Nhóm", value: item.group },
@@ -456,7 +461,13 @@ export function getThreatenedLevel(
   );
 }
 
-export function buildSpeciesSearchText(item: SpeciesMapItem): string {
+export function buildSpeciesSearchText(
+  item: Pick<
+    SpeciesMapItem,
+    "group" | "family" | "genus" | "species" | "common_names"
+  > &
+    Partial<Pick<Species, "phylum" | "class" | "order">>
+): string {
   const searchableFields = [
     getScientificName(item),
     item.group ?? "",

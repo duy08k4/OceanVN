@@ -120,6 +120,7 @@ export const VIETNAM_MARINE_MAP_CONFIG = {
   minZoom: 2,
   maxZoom: 13,
   styleUrl: "https://tiles.openfreemap.org/styles/positron",
+  darkStyleUrl: "https://tiles.openfreemap.org/styles/fiord",
 };
 
 export const VIETNAM_SOVEREIGNTY_LABELS: VietnamMapLabel[] = [

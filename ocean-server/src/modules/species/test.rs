@@ -23,8 +23,9 @@ mod tests {
                 },
                 service::{
                     CommonNameRow, SpeciesListBaseRow, SpeciesListCountsRow, SpeciesMapBaseRow,
-                    SpeciesMapCoordinateRow, SpeciesMapThumbnailRow, ThumbnailRow,
-                    assemble_species_list_items, assemble_species_map_items, bulk_create_species,
+                    SpeciesMapCommonNameRow, SpeciesMapCoordinateRow, SpeciesMapThumbnailRow,
+                    SpeciesMapThumbnailSlimRow, ThumbnailRow, assemble_species_list_items,
+                    assemble_species_map_items, bulk_create_species,
                     bulk_delete_species, bulk_patch_species, bulk_update_species,
                     collect_removed_thumbnail_public_ids, create_species, create_threatened_level,
                     delete_species, delete_threatened_level, get_species_detail, update_species,
@@ -531,9 +532,6 @@ mod tests {
                 SpeciesMapBaseRow {
                     id: "sp-1".into(),
                     group: Some("San hô cứng".into()),
-                    phylum: Some("Cnidaria".into()),
-                    class: Some("Hexacorallia".into()),
-                    order: Some("Scleractinia".into()),
                     family: Some("Acroporidae".into()),
                     genus: Some("Isopora".into()),
                     species: "Isopora palifera (Lamarck, 1816)".into(),
@@ -542,40 +540,31 @@ mod tests {
                 SpeciesMapBaseRow {
                     id: "sp-2".into(),
                     group: None,
-                    phylum: None,
-                    class: None,
-                    order: None,
                     family: None,
                     genus: None,
                     species: "Acropora millepora".into(),
                     threatened_symbol: None,
                 },
             ],
-            vec![CommonNameRow {
-                id: "cn-1".into(),
+            vec![SpeciesMapCommonNameRow {
                 species_id: "sp-1".into(),
                 name: Some("San hô sừng".into()),
             }],
             vec![
                 SpeciesMapCoordinateRow {
-                    id: "c-1".into(),
                     species_id: "sp-1".into(),
                     latitude: Some(16.5),
                     longitude: Some(112.0),
                 },
                 SpeciesMapCoordinateRow {
-                    id: "c-2".into(),
                     species_id: "sp-1".into(),
                     latitude: Some(10.7),
                     longitude: Some(115.8),
                 },
             ],
-            vec![SpeciesMapThumbnailRow {
-                id: "t-1".into(),
+            vec![SpeciesMapThumbnailSlimRow {
                 species_id: "sp-1".into(),
-                description: Some("Ảnh đại diện".into()),
                 thumbnail: Some("https://example.com/a.jpg".into()),
-                is_primary: true,
             }],
         );
 
@@ -584,8 +573,19 @@ mod tests {
         assert_eq!(serialized[0]["id"], "sp-1");
         assert_eq!(serialized[0]["coordinates"].as_array().unwrap().len(), 2);
         assert_eq!(serialized[0]["thumbnails"].as_array().unwrap().len(), 1);
+        assert!(serialized[0].get("phylum").is_none());
+        assert!(serialized[0].get("class").is_none());
+        assert!(serialized[0].get("order").is_none());
         assert!(serialized[0].get("description").is_none());
         assert!(serialized[0].get("references").is_none());
+        assert!(serialized[0]["common_names"][0].get("id").is_none());
+        assert!(serialized[0]["common_names"][0].get("species_id").is_none());
+        assert!(serialized[0]["coordinates"][0].get("id").is_none());
+        assert!(serialized[0]["coordinates"][0].get("species_id").is_none());
+        assert!(serialized[0]["thumbnails"][0].get("id").is_none());
+        assert!(serialized[0]["thumbnails"][0].get("species_id").is_none());
+        assert!(serialized[0]["thumbnails"][0].get("description").is_none());
+        assert!(serialized[0]["thumbnails"][0].get("is_primary").is_none());
         assert_eq!(serialized[1]["coordinates"].as_array().unwrap().len(), 0);
     }
 

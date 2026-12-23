@@ -11,13 +11,13 @@ import {
   type MapLayerMouseEvent,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { useTheme, type ThemeMode } from "@/src/components/ThemeProvider";
 import { VIETNAM_MARINE_MAP_CONFIG } from "@/src/config";
 import {
   fetchCleanVietnamMapStyle,
   mountVietnamSovereigntyMarkers,
 } from "@/src/lib/vietnamMap";
 import {
-  getScientificName,
   getScientificNameSegments,
   getThreatenedLevel,
 } from "@/src/screens/Species/speciesHelpers";
@@ -66,6 +66,84 @@ const POINT_LAYER_ID = "species-unclustered-points";
 const SELECTED_LAYER_ID = "species-selected-points";
 const CLUSTER_MAX_ZOOM = 9;
 
+function addSpeciesMapLayers(
+  map: MapLibreMap,
+  data: GeoJSON.FeatureCollection<GeoJSON.Point>,
+  selectedSpeciesId: string | null,
+  theme: ThemeMode
+) {
+  if (!map.getSource(SOURCE_ID)) {
+    map.addSource(SOURCE_ID, {
+      type: "geojson",
+      data,
+      cluster: true,
+      clusterMaxZoom: CLUSTER_MAX_ZOOM,
+      clusterRadius: 44,
+    });
+  }
+
+  if (!map.getLayer(CLUSTER_LAYER_ID)) {
+    map.addLayer({
+      id: CLUSTER_LAYER_ID,
+      type: "circle",
+      source: SOURCE_ID,
+      filter: ["has", "point_count"],
+      paint: {
+        "circle-color": [
+          "step",
+          ["get", "point_count"],
+          "#eef8ff",
+          10,
+          "#93d5fc",
+          30,
+          "#38a9f4",
+        ],
+        "circle-radius": [
+          "step",
+          ["get", "point_count"],
+          16,
+          10,
+          20,
+          30,
+          24,
+        ],
+        "circle-stroke-width": 2,
+        "circle-stroke-color": theme === "dark" ? "#38a9f4" : "#1d92df",
+      },
+    });
+  }
+
+  if (!map.getLayer(POINT_LAYER_ID)) {
+    map.addLayer({
+      id: POINT_LAYER_ID,
+      type: "circle",
+      source: SOURCE_ID,
+      filter: ["!", ["has", "point_count"]],
+      paint: {
+        "circle-color": ["get", "threatenedHex"],
+        "circle-radius": 7,
+        "circle-stroke-width": 1.75,
+        "circle-stroke-color": theme === "dark" ? "#f1f5f9" : "#18181b",
+      },
+    });
+  }
+
+  if (!map.getLayer(SELECTED_LAYER_ID)) {
+    map.addLayer({
+      id: SELECTED_LAYER_ID,
+      type: "circle",
+      source: SOURCE_ID,
+      filter: ["==", ["get", "speciesId"], selectedSpeciesId ?? ""],
+      paint: {
+        "circle-color": ["get", "threatenedHex"],
+        "circle-radius": 11,
+        "circle-stroke-width": 3,
+        "circle-stroke-color": "#38a9f4",
+      },
+    });
+  }
+}
+
 export default function SpeciesMapCanvas({
   species,
   threatenedLevels,
@@ -79,14 +157,28 @@ export default function SpeciesMapCanvas({
   onSelectClusterSpecies,
   onClearSelection,
 }: SpeciesMapCanvasProps) {
+  const { theme } = useTheme();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const sovereigntyMarkersRef = useRef<Marker[]>([]);
   const clusterMarkersRef = useRef<Marker[]>([]);
   const clusterSyncRafRef = useRef<number | null>(null);
+  const scheduleSyncClusterRef = useRef<() => void>(() => {});
   const lastClusterSignatureRef = useRef("");
   const popupRef = useRef<Popup | null>(null);
+  const themeRef = useRef<ThemeMode>(theme);
+  const appliedThemeRef = useRef<ThemeMode | null>(null);
+  const selectedSpeciesIdRef = useRef<string | null>(selectedSpeciesId);
 
   const [isMapReady, setIsMapReady] = useState(false);
+
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    selectedSpeciesIdRef.current = selectedSpeciesId;
+  }, [selectedSpeciesId]);
 
   const speciesById = useMemo(
     () => new Map(species.map((item) => [item.id, item])),
@@ -116,7 +208,6 @@ export default function SpeciesMapCanvas({
     const features: GeoJSON.Feature<GeoJSON.Point>[] = [];
 
     for (const item of species) {
-      const scientificName = getScientificName(item);
       const level = getThreatenedLevel(
         item.threatened_symbol,
         threatenedLevels
@@ -130,13 +221,8 @@ export default function SpeciesMapCanvas({
             coordinates: [coord.longitude, coord.latitude],
           },
           properties: {
-            coordId: coord.id,
             speciesId: item.id,
-            scientificName,
-            threatenedSymbol: item.threatened_symbol ?? "NE",
             threatenedHex: level.hex,
-            latitude: coord.latitude,
-            longitude: coord.longitude,
           },
         });
       }
@@ -148,13 +234,18 @@ export default function SpeciesMapCanvas({
     };
   }, [species, threatenedLevels]);
 
+  const geojsonRef = useRef(geojson);
+  useEffect(() => {
+    geojsonRef.current = geojson;
+  }, [geojson]);
+
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || mapRef.current) return;
 
     let isDisposed = false;
     const abortController = new AbortController();
-    const sovereigntyMarkers: Marker[] = [];
+    const initialTheme = themeRef.current;
 
     async function initMap() {
       if (!container || isDisposed) return;
@@ -162,6 +253,7 @@ export default function SpeciesMapCanvas({
       const mapStyle = await fetchCleanVietnamMapStyle({
         signal: abortController.signal,
         preserveStreetAndCityLabels: false,
+        theme: initialTheme,
       });
 
       if (isDisposed || !mapContainerRef.current || mapRef.current) return;
@@ -262,72 +354,20 @@ export default function SpeciesMapCanvas({
           syncClusterCountMarkers();
         });
       }
+      scheduleSyncClusterRef.current = scheduleSyncClusterCountMarkers;
 
       map.on("load", () => {
-        sovereigntyMarkers.push(...mountVietnamSovereigntyMarkers(map));
-
-        map.addSource(SOURCE_ID, {
-          type: "geojson",
-          data: { type: "FeatureCollection", features: [] },
-          cluster: true,
-          clusterMaxZoom: CLUSTER_MAX_ZOOM,
-          clusterRadius: 44,
-        });
-
-        map.addLayer({
-          id: CLUSTER_LAYER_ID,
-          type: "circle",
-          source: SOURCE_ID,
-          filter: ["has", "point_count"],
-          paint: {
-            "circle-color": [
-              "step",
-              ["get", "point_count"],
-              "#eef8ff",
-              10,
-              "#93d5fc",
-              30,
-              "#38a9f4",
-            ],
-            "circle-radius": [
-              "step",
-              ["get", "point_count"],
-              16,
-              10,
-              20,
-              30,
-              24,
-            ],
-            "circle-stroke-width": 2,
-            "circle-stroke-color": "#1d92df",
-          },
-        });
-
-        map.addLayer({
-          id: POINT_LAYER_ID,
-          type: "circle",
-          source: SOURCE_ID,
-          filter: ["!", ["has", "point_count"]],
-          paint: {
-            "circle-color": ["get", "threatenedHex"],
-            "circle-radius": 7,
-            "circle-stroke-width": 1.75,
-            "circle-stroke-color": "#18181b",
-          },
-        });
-
-        map.addLayer({
-          id: SELECTED_LAYER_ID,
-          type: "circle",
-          source: SOURCE_ID,
-          filter: ["==", ["get", "speciesId"], ""],
-          paint: {
-            "circle-color": ["get", "threatenedHex"],
-            "circle-radius": 11,
-            "circle-stroke-width": 3,
-            "circle-stroke-color": "#38a9f4",
-          },
-        });
+        appliedThemeRef.current = initialTheme;
+        sovereigntyMarkersRef.current = mountVietnamSovereigntyMarkers(
+          map,
+          initialTheme
+        );
+        addSpeciesMapLayers(
+          map,
+          geojsonRef.current,
+          selectedSpeciesIdRef.current,
+          initialTheme
+        );
 
         // Gom xử lý click cụm cluster, điểm loài và click vùng trống vào 1 listener duy nhất
         map.on("click", async (event: MapLayerMouseEvent) => {
@@ -498,9 +538,12 @@ export default function SpeciesMapCanvas({
         clusterSyncRafRef.current = null;
       }
       lastClusterSignatureRef.current = "";
-      for (const marker of sovereigntyMarkers) {
+      scheduleSyncClusterRef.current = () => {};
+      appliedThemeRef.current = null;
+      for (const marker of sovereigntyMarkersRef.current) {
         marker.remove();
       }
+      sovereigntyMarkersRef.current = [];
       for (const marker of clusterMarkersRef.current) {
         marker.remove();
       }
@@ -512,6 +555,59 @@ export default function SpeciesMapCanvas({
       setIsMapReady(false);
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isMapReady || appliedThemeRef.current === theme) return;
+
+    let cancelled = false;
+    const abortController = new AbortController();
+    let handleStyleLoad: (() => void) | null = null;
+
+    async function switchStyle() {
+      const activeMap = mapRef.current;
+      if (!activeMap) return;
+      const nextStyle = await fetchCleanVietnamMapStyle({
+        signal: abortController.signal,
+        preserveStreetAndCityLabels: false,
+        theme,
+      });
+      if (cancelled || mapRef.current !== activeMap) return;
+
+      handleStyleLoad = () => {
+        if (cancelled || mapRef.current !== activeMap) return;
+        for (const marker of sovereigntyMarkersRef.current) {
+          marker.remove();
+        }
+        sovereigntyMarkersRef.current = mountVietnamSovereigntyMarkers(
+          activeMap,
+          theme
+        );
+        addSpeciesMapLayers(
+          activeMap,
+          geojsonRef.current,
+          selectedSpeciesIdRef.current,
+          theme
+        );
+        lastClusterSignatureRef.current = "";
+        scheduleSyncClusterRef.current();
+        appliedThemeRef.current = theme;
+      };
+
+      activeMap.once("style.load", handleStyleLoad);
+      activeMap.setStyle(nextStyle);
+    }
+
+    void switchStyle();
+
+    return () => {
+      cancelled = true;
+      abortController.abort();
+      if (handleStyleLoad) {
+        map.off("style.load", handleStyleLoad);
+      }
+    };
+  }, [isMapReady, theme]);
 
   useEffect(() => {
     const map = mapRef.current;

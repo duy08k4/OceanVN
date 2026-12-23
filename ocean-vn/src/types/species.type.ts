@@ -119,10 +119,47 @@ export interface SpeciesSummary {
 }
 
 /**
+ * Tên gọi phổ thông tối giản cho bản đồ (`GET /species/map`).
+ */
+export interface SpeciesMapCommonName {
+  name: string;
+}
+
+/**
+ * Tọa độ tối giản cho bản đồ (`GET /species/map`).
+ */
+export interface SpeciesMapCoordinate {
+  latitude: number;
+  longitude: number;
+}
+
+/**
+ * Ảnh đại diện tối giản cho bản đồ (`GET /species/map`, tối đa 1 ảnh/loài).
+ */
+export interface SpeciesMapThumbnail {
+  thumbnail: string;
+}
+
+/**
  * Dữ liệu rút gọn cho chế độ bản đồ phân bố (`GET /species/map`),
- * chỉ giữ thông tin định danh, tọa độ và tối đa 1 ảnh đại diện để tối ưu băng thông mobile.
+ * chỉ giữ các trường thực sự hiển thị/lọc trên bản đồ để tối ưu băng thông mobile.
  */
 export interface SpeciesMapItem {
+  id: string;
+  group: string | null;
+  family: string | null;
+  genus: string | null;
+  species: string | null;
+  threatened_symbol: ThreatenedSymbol | null;
+  common_names: SpeciesMapCommonName[];
+  coordinates: SpeciesMapCoordinate[];
+  thumbnails: SpeciesMapThumbnail[];
+}
+
+/**
+ * Bản ghi loài sinh vật biển (`species`) kèm các bảng quan hệ.
+ */
+export interface Species {
   id: string;
   group: string | null;
   phylum: string | null;
@@ -135,12 +172,6 @@ export interface SpeciesMapItem {
   common_names: SpeciesCommonName[];
   coordinates: SpeciesCoordinate[];
   thumbnails: SpeciesThumbnail[];
-}
-
-/**
- * Bản ghi loài sinh vật biển (`species`) kèm các bảng quan hệ.
- */
-export interface Species extends SpeciesMapItem {
   impact: string | null;
   description: string | null;
   characteristic: string | null;
