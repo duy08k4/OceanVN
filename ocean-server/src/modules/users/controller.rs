@@ -29,12 +29,12 @@ pub fn router() -> OpenApiRouter<AppState> {
             routes!(service::update_user_status)
                 .layer(require_permissions(&["users::status::update"])),
         )
-        .route_layer(require_roles(&[UserRole::Operator]))
+        .route_layer(require_roles(UserRole::ADMIN_PORTAL_ROLES))
         .route_layer(require_auth());
 
     let superadmin_routes = OpenApiRouter::new()
         .routes(routes!(service::update_user_role))
-        .route_layer(require_roles(&[UserRole::Superadmin]))
+        .route_layer(require_roles(UserRole::TOP_ADMIN_ROLES))
         .route_layer(require_auth());
 
     operator_routes.merge(superadmin_routes)

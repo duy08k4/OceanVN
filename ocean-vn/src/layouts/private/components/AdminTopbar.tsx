@@ -12,6 +12,7 @@ import {
   UserCircle2,
 } from "lucide-react";
 import ThemeToggle from "@/src/components/ThemeToggle";
+import { ROLE_DEFINITIONS } from "@/src/lib/permissions";
 import type { UserRole } from "@/src/types";
 import { getAdminBreadcrumbs } from "./adminNav";
 
@@ -22,12 +23,6 @@ interface AdminTopbarProps {
   onLogout: () => void;
   loggingOut?: boolean;
 }
-
-const ROLE_BADGE_LABELS: Record<UserRole, string> = {
-  superadmin: "Superadmin",
-  operator: "Operator",
-  user: "User",
-};
 
 export default function AdminTopbar({
   userName,
@@ -111,7 +106,7 @@ export default function AdminTopbar({
             </span>
             {userRole && (
               <span className="hidden rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground-muted lg:inline">
-                {ROLE_BADGE_LABELS[userRole]}
+                {ROLE_DEFINITIONS[userRole].shortLabel}
               </span>
             )}
           </Link>

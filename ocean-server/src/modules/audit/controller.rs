@@ -22,6 +22,6 @@ pub fn router() -> OpenApiRouter<AppState> {
             routes!(service::get_audit_log_detail)
                 .layer(require_permissions(&["audit::log::read"])),
         )
-        .route_layer(require_roles(&[UserRole::Operator]))
+        .route_layer(require_roles(UserRole::ADMIN_PORTAL_ROLES))
         .route_layer(require_auth())
 }

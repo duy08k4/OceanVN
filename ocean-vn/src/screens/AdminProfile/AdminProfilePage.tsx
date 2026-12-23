@@ -12,6 +12,7 @@ import {
   Save,
   ShieldCheck,
 } from "lucide-react";
+import { isFullAccessRole } from "@/src/lib/permissions";
 import { validatePasswordStrength } from "@/src/lib/validation";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import {
@@ -367,7 +368,7 @@ function AdminProfileContent({ session }: AdminProfileContentProps) {
               </h2>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {user.role === "superadmin" ? (
+              {isFullAccessRole(user.role) ? (
                 <span className="rounded border border-border bg-surface px-2.5 py-1 font-mono text-xs text-foreground">
                   * (Toàn quyền quản trị)
                 </span>

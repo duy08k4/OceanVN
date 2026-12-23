@@ -11,9 +11,10 @@ mod tests {
     use tower::ServiceExt;
 
     use crate::{
-        config::state::AppState,
+        config::{r#enum::UserRole, state::AppState},
         modules::{
             audit::service::AuditContext,
+            auth::middleware::AuthUser,
             perm::{
                 controller,
                 dto::{
@@ -30,6 +31,16 @@ mod tests {
             },
         },
     };
+
+    fn make_superadmin_actor() -> AuthUser {
+        AuthUser {
+            account_id: "550e8400-e29b-41d4-a716-446655440010".into(),
+            user_id: "550e8400-e29b-41d4-a716-446655440020".into(),
+            role: Some(UserRole::Superadmin),
+            permissions: vec![],
+            must_change_password: false,
+        }
+    }
 
     fn lazy_state() -> AppState {
         let pool = PgPoolOptions::new()
@@ -212,8 +223,11 @@ mod tests {
         assert_eq!(get_empty_user_err.0, StatusCode::NOT_FOUND);
         assert_eq!(get_empty_user_err.1.0["message"], "User not found");
 
+        let superadmin = make_superadmin_actor();
+
         let assign_missing_payload = assign_permission(
             State(state.clone()),
+            Extension(superadmin.clone()),
             AuditContext::default(),
             Json(AssignPermissionRequest {
                 user_id: "550e8400-e29b-41d4-a716-446655440000".into(),
@@ -227,6 +241,7 @@ mod tests {
 
         let unassign_missing_payload = unassign_permision(
             State(state),
+            Extension(superadmin),
             AuditContext::default(),
             Json(UnassignPermissionRequest {
                 user_id: "550e8400-e29b-41d4-a716-446655440000".into(),

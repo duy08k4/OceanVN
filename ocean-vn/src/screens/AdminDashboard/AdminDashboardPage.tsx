@@ -11,7 +11,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { formatDateTimeVi } from "@/src/lib/format";
-import { hasAnyPermission } from "@/src/lib/permissions";
+import { hasAnyPermission, isFullAccessRole } from "@/src/lib/permissions";
 import {
   AUDIT_ACTION_LABELS,
   formatAdminErrorMessage,
@@ -50,7 +50,7 @@ export default function AdminDashboardPage() {
 
   const role = sessionQuery.data?.user.role ?? null;
   const permissions = sessionQuery.data?.permissions ?? [];
-  const isSuperadmin = role === "superadmin";
+  const isSuperadmin = isFullAccessRole(role);
   const hasSession = Boolean(sessionQuery.data);
 
   const canImportSpecies = hasAnyPermission(role, permissions, [

@@ -1056,14 +1056,14 @@ pub async fn logout(
     post,
     path = "/auth/admin/register",
     tag = "Auth",
-    summary = "Create a new account and issue a 6-digit email verification OTP (Superadmin only)",
+    summary = "Create a new account and issue a 6-digit email verification OTP (Lead Developer / Superadmin)",
     security(("bearer_auth" = [])),
     request_body = AdminRequestRegister,
     responses(
         (status = 201, description = "Registered successfully", content_type = "application/json", example = json!({ "message": "Registered successfully. Please verify your email with the OTP code" })),
-        (status = 400, description = "Invalid input or weak password", content_type = "application/json", example = json!({ "message": "Weak password" })),
+        (status = 400, description = "Invalid input, restricted role, or weak password", content_type = "application/json", example = json!({ "message": "Weak password" })),
         (status = 401, description = "Unauthorized", content_type = "application/json"),
-        (status = 403, description = "Forbidden — Superadmin role required", content_type = "application/json"),
+        (status = 403, description = "Forbidden — Lead Developer or Superadmin role required", content_type = "application/json"),
         (status = 409, description = "Email or phone already exists", content_type = "application/json", example = json!({ "message": "Email already exists" })),
         (status = 500, description = "Internal server error", content_type = "application/json", example = json!({ "message": "Internal server error" })),
     )
@@ -1071,6 +1071,7 @@ pub async fn logout(
 #[axum::debug_handler]
 pub async fn admin_register(
     State(state): State<AppState>,
+    Extension(auth_user): Extension<AuthUser>,
     audit: AuditContext,
     Json(body): Json<AdminRequestRegister>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -1084,7 +1085,10 @@ pub async fn admin_register(
     } = body;
 
     let target_role = role.unwrap_or(UserRole::Operator);
-    if target_role == UserRole::Superadmin {
+    if target_role == UserRole::LeadDeveloper {
+        return Err(bad_request("Cannot assign lead_developer role during registration"));
+    }
+    if target_role == UserRole::Superadmin && auth_user.role != Some(UserRole::LeadDeveloper) {
         return Err(bad_request("Cannot assign superadmin role during registration"));
     }
 

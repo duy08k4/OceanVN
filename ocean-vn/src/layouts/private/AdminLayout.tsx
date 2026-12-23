@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, LogOut, ShieldAlert } from "lucide-react";
 import { clearAccessToken } from "@/src/lib/apiClient";
+import { canAccessAdminPortal } from "@/src/lib/permissions";
 import {
   fetchCurrentSession,
   logoutAdmin,
@@ -77,10 +78,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
   const session = sessionQuery.data;
 
-  if (
-    session.user.role !== "superadmin" &&
-    session.user.role !== "operator"
-  ) {
+  if (!canAccessAdminPortal(session.user.role)) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-surface px-4 py-10 text-foreground">
         <div className="w-full max-w-md rounded-lg border border-border bg-background p-6 shadow-elevated sm:p-8">
@@ -98,7 +96,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 <span className="font-mono text-foreground">
                   {session.user.email ?? session.user.name}
                 </span>{" "}
-                không thuộc nhóm vai trò quản lý (Superadmin / Operator).
+                không thuộc nhóm vai trò được phép truy cập cổng quản trị (Lead
+                Developer / Superadmin / Developer / Operator / Member).
               </p>
             </div>
           </div>

@@ -238,12 +238,78 @@ mod tests {
             .insert(make_pending_pw_user(Some(UserRole::Superadmin), vec!["*"]));
         assert_eq!(
             superadmin_app
+                .clone()
                 .oneshot(must_change_pw_denied)
                 .await
                 .unwrap()
                 .status(),
             StatusCode::FORBIDDEN
         );
+
+        let admin_portal_app = Router::new()
+            .route("/portal", get(ok_handler))
+            .route_layer(require_roles(UserRole::ADMIN_PORTAL_ROLES));
+        for allowed in [
+            UserRole::LeadDeveloper,
+            UserRole::Superadmin,
+            UserRole::Developer,
+            UserRole::Operator,
+            UserRole::Member,
+        ] {
+            let mut req = Request::builder()
+                .uri("/portal")
+                .body(Body::empty())
+                .unwrap();
+            req.extensions_mut().insert(make_user(Some(allowed), vec![]));
+            assert_eq!(
+                admin_portal_app.clone().oneshot(req).await.unwrap().status(),
+                StatusCode::OK,
+                "portal should allow {allowed:?}"
+            );
+        }
+        let mut req_public_user = Request::builder()
+            .uri("/portal")
+            .body(Body::empty())
+            .unwrap();
+        req_public_user
+            .extensions_mut()
+            .insert(make_user(Some(UserRole::User), vec!["*"]));
+        assert_eq!(
+            admin_portal_app
+                .oneshot(req_public_user)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+
+        let top_admin_app = Router::new()
+            .route("/top-admin", get(ok_handler))
+            .route_layer(require_roles(UserRole::TOP_ADMIN_ROLES));
+        for allowed in [UserRole::LeadDeveloper, UserRole::Superadmin] {
+            let mut req = Request::builder()
+                .uri("/top-admin")
+                .body(Body::empty())
+                .unwrap();
+            req.extensions_mut().insert(make_user(Some(allowed), vec![]));
+            assert_eq!(
+                top_admin_app.clone().oneshot(req).await.unwrap().status(),
+                StatusCode::OK,
+                "top admin should allow {allowed:?}"
+            );
+        }
+        for denied in [UserRole::Developer, UserRole::Operator, UserRole::Member] {
+            let mut req = Request::builder()
+                .uri("/top-admin")
+                .body(Body::empty())
+                .unwrap();
+            req.extensions_mut().insert(make_user(Some(denied), vec!["*"]));
+            assert_eq!(
+                top_admin_app.clone().oneshot(req).await.unwrap().status(),
+                StatusCode::FORBIDDEN,
+                "top admin should deny {denied:?}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -615,8 +681,12 @@ mod tests {
         let state = lazy_state();
         let user = make_user(Some(UserRole::User), vec![]);
 
+        let superadmin_actor = make_user(Some(UserRole::Superadmin), vec![]);
+        let lead_dev_actor = make_user(Some(UserRole::LeadDeveloper), vec![]);
+
         let empty_name = admin_register(
             State(state.clone()),
+            Extension(superadmin_actor.clone()),
             AuditContext::default(),
             Json(AdminRequestRegister {
                 name: "   ".into(),
@@ -630,9 +700,11 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(empty_name.0, StatusCode::BAD_REQUEST);
+        assert_eq!(empty_name.1.0["message"], "Name is required");
 
         let superadmin_role_rejected = admin_register(
             State(state.clone()),
+            Extension(superadmin_actor.clone()),
             AuditContext::default(),
             Json(AdminRequestRegister {
                 name: "Tester".into(),
@@ -646,9 +718,54 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(superadmin_role_rejected.0, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            superadmin_role_rejected.1.0["message"],
+            "Cannot assign superadmin role during registration"
+        );
+
+        let lead_dev_role_rejected = admin_register(
+            State(state.clone()),
+            Extension(lead_dev_actor.clone()),
+            AuditContext::default(),
+            Json(AdminRequestRegister {
+                name: "Tester".into(),
+                email: "a@b.com".into(),
+                phone: None,
+                role: Some(UserRole::LeadDeveloper),
+                password: "Password1!".into(),
+                confirm_password: "Password1!".into(),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(lead_dev_role_rejected.0, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            lead_dev_role_rejected.1.0["message"],
+            "Cannot assign lead_developer role during registration"
+        );
+
+        // LeadDeveloper is permitted to create a Superadmin (so validation continues to name check).
+        let lead_creating_superadmin = admin_register(
+            State(state.clone()),
+            Extension(lead_dev_actor),
+            AuditContext::default(),
+            Json(AdminRequestRegister {
+                name: "   ".into(),
+                email: "a@b.com".into(),
+                phone: None,
+                role: Some(UserRole::Superadmin),
+                password: "Password1!".into(),
+                confirm_password: "Password1!".into(),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(lead_creating_superadmin.0, StatusCode::BAD_REQUEST);
+        assert_eq!(lead_creating_superadmin.1.0["message"], "Name is required");
 
         let empty_email = admin_register(
             State(state.clone()),
+            Extension(superadmin_actor),
             AuditContext::default(),
             Json(AdminRequestRegister {
                 name: "Tester".into(),

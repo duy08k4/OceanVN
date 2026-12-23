@@ -8,8 +8,11 @@ use crate::config::r#enum::{AccountStatus, UserRole, UserSex};
 pub enum UserRoleFilter {
     #[default]
     All,
+    LeadDeveloper,
     Superadmin,
+    Developer,
     Operator,
+    Member,
     User,
 }
 
@@ -17,8 +20,11 @@ impl UserRoleFilter {
     pub fn as_filter_str(self) -> Option<&'static str> {
         match self {
             Self::All => None,
+            Self::LeadDeveloper => Some("lead_developer"),
             Self::Superadmin => Some("superadmin"),
+            Self::Developer => Some("developer"),
             Self::Operator => Some("operator"),
+            Self::Member => Some("member"),
             Self::User => Some("user"),
         }
     }

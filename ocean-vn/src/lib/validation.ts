@@ -44,6 +44,49 @@ export function validatePasswordStrength(password: string): string | null {
   return null;
 }
 
+const PASSWORD_UPPERCASE = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const PASSWORD_LOWERCASE = "abcdefghijkmnopqrstuvwxyz";
+const PASSWORD_DIGITS = "23456789";
+const PASSWORD_SPECIALS = "!@#$%^&*-_+=?";
+const PASSWORD_POOL =
+  PASSWORD_UPPERCASE + PASSWORD_LOWERCASE + PASSWORD_DIGITS + PASSWORD_SPECIALS;
+
+function randomIndex(maxExclusive: number): number {
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    const arr = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(arr);
+    return arr[0] % maxExclusive;
+  }
+  return Math.floor(Math.random() * maxExclusive);
+}
+
+/**
+ * Sinh mật khẩu khởi tạo ngẫu nhiên đáp ứng `validatePasswordStrength` (12 ký tự).
+ */
+export function generateStrongInitialPassword(length = 12): string {
+  const safeLength = Math.min(
+    MAX_PASSWORD_LENGTH,
+    Math.max(MIN_PASSWORD_LENGTH, length)
+  );
+  const chars = [
+    PASSWORD_UPPERCASE[randomIndex(PASSWORD_UPPERCASE.length)],
+    PASSWORD_LOWERCASE[randomIndex(PASSWORD_LOWERCASE.length)],
+    PASSWORD_DIGITS[randomIndex(PASSWORD_DIGITS.length)],
+    PASSWORD_SPECIALS[randomIndex(PASSWORD_SPECIALS.length)],
+  ];
+
+  while (chars.length < safeLength) {
+    chars.push(PASSWORD_POOL[randomIndex(PASSWORD_POOL.length)]);
+  }
+
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = randomIndex(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+
+  return chars.join("");
+}
+
 /**
  * Khớp validate_group_name & validate_description của perm/service.rs:
  * tên nhóm tối đa 100 ký tự, chỉ chữ/số/khoảng trắng; mô tả tối đa 300 ký tự.

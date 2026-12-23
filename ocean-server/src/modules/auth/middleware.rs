@@ -16,7 +16,7 @@ use axum::{
 };
 use jsonwebtoken::{DecodingKey, Validation, decode};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::FromRow;
 use tower::{Layer, Service};
 
@@ -39,19 +39,20 @@ pub struct AuthUser {
 }
 
 impl AuthUser {
-    /// Returns `true` if the user is a `Superadmin` or holds one of `allowed_roles`.
+    /// Returns `true` if the user holds a full-access role (`LeadDeveloper`/`Superadmin`)
+    /// or one of `allowed_roles`.
     pub fn has_any_role(&self, allowed_roles: &[UserRole]) -> bool {
         match self.role {
-            Some(UserRole::Superadmin) => true,
+            Some(role) if role.is_full_access() => true,
             Some(role) => allowed_roles.contains(&role),
             None => false,
         }
     }
 
-    /// Returns `true` if the user is a `Superadmin` or holds a matching permission
+    /// Returns `true` if the user holds a full-access role or a matching permission
     /// (supporting exact match, `*`, and `<resource>:*` / `<resource>.*` wildcards).
     pub fn has_permission(&self, required: &str) -> bool {
-        if self.role == Some(UserRole::Superadmin) {
+        if self.role.is_some_and(UserRole::is_full_access) {
             return true;
         }
         self.permissions
@@ -61,7 +62,7 @@ impl AuthUser {
 
     /// Returns `true` if the user satisfies every permission in `required`.
     pub fn has_all_permissions(&self, required: &[&str]) -> bool {
-        if self.role == Some(UserRole::Superadmin) {
+        if self.role.is_some_and(UserRole::is_full_access) {
             return true;
         }
         required.iter().all(|perm| self.has_permission(perm))
@@ -69,11 +70,57 @@ impl AuthUser {
 
     /// Returns `true` if the user satisfies at least one permission in `required`.
     pub fn has_any_permission(&self, required: &[&str]) -> bool {
-        if self.role == Some(UserRole::Superadmin) {
+        if self.role.is_some_and(UserRole::is_full_access) {
             return true;
         }
         required.iter().any(|perm| self.has_permission(perm))
     }
+}
+
+fn forbidden_json(message: &str) -> (StatusCode, Json<Value>) {
+    (StatusCode::FORBIDDEN, Json(json!({ "message": message })))
+}
+
+/// Validates role hierarchy before modifying a user's account, role, or permissions.
+pub fn ensure_role_hierarchy_guard(
+    actor_role: Option<UserRole>,
+    target_role: Option<UserRole>,
+    new_role: Option<UserRole>,
+) -> Result<(), (StatusCode, Json<Value>)> {
+    if new_role == Some(UserRole::LeadDeveloper) {
+        return Err(forbidden_json(
+            "Lead developer role cannot be assigned through the admin API",
+        ));
+    }
+
+    let Some(actor) = actor_role else {
+        return Err(forbidden_json("Insufficient role permissions"));
+    };
+
+    if target_role == Some(UserRole::LeadDeveloper) && actor != UserRole::LeadDeveloper {
+        return Err(forbidden_json(
+            "Only lead developer can modify a lead developer account",
+        ));
+    }
+
+    let involves_superadmin =
+        target_role == Some(UserRole::Superadmin) || new_role == Some(UserRole::Superadmin);
+    if involves_superadmin && !actor.is_full_access() {
+        return Err(forbidden_json(
+            "Only lead developer or superadmin can modify or assign a superadmin account",
+        ));
+    }
+
+    if !actor.is_full_access() {
+        if target_role.is_some_and(|role| role.rank() > actor.rank()) {
+            return Err(forbidden_json("Cannot modify a user with a higher role"));
+        }
+        if new_role.is_some_and(|role| role.rank() > actor.rank()) {
+            return Err(forbidden_json("Cannot assign a role higher than your own"));
+        }
+    }
+
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -403,7 +450,8 @@ where
 }
 
 /// 2. Role authorization middleware layer:
-/// Allows `UserRole::Superadmin` by default or any user whose role is in `allowed_roles`.
+///
+/// Allows full-access roles (`LeadDeveloper`, `Superadmin`) by default or any user whose role is in `allowed_roles`.
 #[derive(Clone, Copy)]
 pub struct RoleLayer {
     allowed_roles: &'static [UserRole],

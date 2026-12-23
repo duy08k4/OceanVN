@@ -1,4 +1,4 @@
-import type { UserRole, UserSex } from "./admin.type";
+import type { CreatableUserRole, UserRole, UserSex } from "./admin.type";
 
 export interface AuthUserProfile {
   id: string;
@@ -56,7 +56,7 @@ export interface CreateAdminAccountValues {
   name: string;
   email: string;
   phone: string;
-  role: "operator" | "user";
+  role: CreatableUserRole;
   password: string;
   confirmPassword: string;
 }

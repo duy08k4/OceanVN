@@ -25,7 +25,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         )
         .routes(routes!(service::update_post).layer(require_permissions(&["posts::record::update"])))
         .routes(routes!(service::delete_post).layer(require_permissions(&["posts::record::delete"])))
-        .route_layer(require_roles(&[UserRole::Operator]))
+        .route_layer(require_roles(UserRole::ADMIN_PORTAL_ROLES))
         .route_layer(require_auth());
 
     public_routes.merge(admin_routes)

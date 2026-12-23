@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/src/lib/cn";
 import { normalizeVietnameseText } from "@/src/lib/format";
+import { isFullAccessRole, ROLE_DEFINITIONS } from "@/src/lib/permissions";
 import { mergeEffectivePermissions } from "@/src/lib/validation";
 import {
   formatAdminErrorMessage,
@@ -134,7 +135,7 @@ function UserAssignEditor({
             {user.email ?? "Không có email"}
           </p>
         </div>
-        {user.role !== "superadmin" && (
+        {!isFullAccessRole(user.role) && (
           <button
             type="button"
             disabled={isSaving}
@@ -161,10 +162,14 @@ function UserAssignEditor({
         )}
       </div>
 
-      {user.role === "superadmin" ? (
+      {isFullAccessRole(user.role) ? (
         <div className="rounded-md border border-border bg-surface px-4 py-3 text-xs leading-relaxed text-foreground-secondary">
-          Tài khoản <strong>Superadmin</strong> có toàn quyền mặc định trên hệ
-          thống nên không cần gán nhóm hoặc mã quyền lẻ.
+          Tài khoản{" "}
+          <strong>
+            {user.role ? ROLE_DEFINITIONS[user.role].shortLabel : "Superadmin"}
+          </strong>{" "}
+          có toàn quyền mặc định trên hệ thống nên không cần gán nhóm hoặc mã
+          quyền lẻ.
         </div>
       ) : (
         <>
@@ -383,7 +388,11 @@ export default function AdminPermissionAssignPage() {
       const match = users.find((u) => u.id === selectedUserId);
       if (match) return match;
     }
-    return users.find((u) => u.role === "operator") ?? users[0] ?? null;
+    return (
+      users.find((u) => !isFullAccessRole(u.role) && u.role !== "user") ??
+      users[0] ??
+      null
+    );
   }, [users, selectedUserId]);
 
   const activeUserId = selectedUser?.id ?? "";
@@ -433,7 +442,7 @@ export default function AdminPermissionAssignPage() {
     <div className="space-y-5">
       <AdminPageHeader
         title="Gán quyền tài khoản"
-        description="Mỗi tài khoản Operator có thể gắn tối đa một nhóm quyền và bổ sung quyền lẻ hoặc wildcard."
+        description="Mỗi tài khoản Developer, Operator hoặc Member có thể gắn tối đa một nhóm quyền và bổ sung quyền lẻ hoặc wildcard."
         actions={
           <Link
             href="/admin/permissions/groups"

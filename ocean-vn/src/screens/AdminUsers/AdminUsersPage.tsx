@@ -6,7 +6,12 @@ import { toast } from "sonner";
 import { Loader2, Plus, RefreshCw, Search, UserCog } from "lucide-react";
 import { cn } from "@/src/lib/cn";
 import { formatDateTimeVi } from "@/src/lib/format";
-import { hasAnyPermission } from "@/src/lib/permissions";
+import {
+  hasAnyPermission,
+  isFullAccessRole,
+  ROLE_DEFINITIONS,
+  USER_ROLE_ORDER,
+} from "@/src/lib/permissions";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
 import AdminPagination from "@/src/screens/Admin/components/AdminPagination";
@@ -38,7 +43,7 @@ export default function AdminUsersPage() {
   const role = sessionQuery.data?.user.role ?? null;
   const permissions = sessionQuery.data?.permissions ?? [];
   const currentUserId = sessionQuery.data?.user.id ?? null;
-  const isSuperadmin = role === "superadmin";
+  const isSuperadmin = isFullAccessRole(role);
   const canReadDetail = hasAnyPermission(role, permissions, [
     "users::account::read",
   ]);
@@ -152,9 +157,11 @@ export default function AdminUsersPage() {
           className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium"
         >
           <option value="all">Tất cả vai trò</option>
-          <option value="superadmin">Superadmin</option>
-          <option value="operator">Operator</option>
-          <option value="user">User</option>
+          {USER_ROLE_ORDER.map((roleOption) => (
+            <option key={roleOption} value={roleOption}>
+              {ROLE_DEFINITIONS[roleOption].label}
+            </option>
+          ))}
         </select>
 
         <select
@@ -267,7 +274,7 @@ export default function AdminUsersPage() {
                         <AccountStatusBadge status={user.account_status} />
                       </td>
                       <td className="px-3 py-3 text-xs">
-                        {user.role === "superadmin" ? (
+                        {isFullAccessRole(user.role) ? (
                           <span className="text-foreground-muted">
                             Toàn quyền mặc định
                           </span>
@@ -318,6 +325,7 @@ export default function AdminUsersPage() {
         <CreateAccountModal
           key={createOpen ? "create-open" : "create-closed"}
           open={createOpen}
+          actorRole={role}
           onClose={() => setCreateOpen(false)}
           onCreate={() => void handleAccountCreated()}
         />
@@ -327,6 +335,7 @@ export default function AdminUsersPage() {
         open={Boolean(selectedUser)}
         initialUser={selectedUser}
         currentUserId={currentUserId}
+        actorRole={role}
         isSuperadmin={isSuperadmin}
         canReadDetail={canReadDetail}
         canUpdateProfile={canUpdateProfile}

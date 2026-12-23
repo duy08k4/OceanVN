@@ -52,7 +52,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         )
         .routes(routes!(service::update_species).layer(require_permissions(&["species::record::update"])))
         .routes(routes!(service::delete_species).layer(require_permissions(&["species::record::delete"])))
-        .route_layer(require_roles(&[UserRole::Operator]))
+        .route_layer(require_roles(UserRole::ADMIN_PORTAL_ROLES))
         .route_layer(require_auth());
 
     public_routes.merge(admin_routes)

@@ -1,16 +1,17 @@
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State},
     http::StatusCode,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 
 use crate::{
-    config::state::AppState,
+    config::{r#enum::UserRole, state::AppState},
     modules::{
         audit::service::{AuditContext, AuditEntry, record_audit_log_in_tx},
+        auth::middleware::{AuthUser, ensure_role_hierarchy_guard},
         perm::{
             dto::{
                 AssignPermissionRequest, GroupPermUpdateParameter, RemovePermGroupRequest,
@@ -477,6 +478,27 @@ pub async fn remove_perm_group(
     ))
 }
 
+async fn lock_target_user_role(
+    conn: &mut PgConnection,
+    user_id: &str,
+    not_found_message: &str,
+) -> Result<Option<UserRole>, (StatusCode, Json<Value>)> {
+    sqlx::query_scalar::<_, Option<UserRole>>(
+        "SELECT role FROM users WHERE id = $1::uuid LIMIT 1 FOR UPDATE",
+    )
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await
+    .map_err(|e| {
+        if is_pg_code(&e, "22P02") {
+            return not_found(not_found_message);
+        }
+        eprintln!("Failed to lock target user role: {e:?}");
+        internal_server_error()
+    })?
+    .ok_or_else(|| not_found(not_found_message))
+}
+
 // Assign permission
 #[utoipa::path(
     post,
@@ -488,6 +510,7 @@ pub async fn remove_perm_group(
     responses(
         (status = 200, description = "Permissions assigned successfully", content_type = "application/json"),
         (status = 400, description = "Invalid input", content_type = "application/json"),
+        (status = 403, description = "Forbidden by role hierarchy", content_type = "application/json"),
         (status = 404, description = "User or permission group not found", content_type = "application/json"),
         (status = 500, description = "Internal server error", content_type = "application/json"),
     )
@@ -495,6 +518,7 @@ pub async fn remove_perm_group(
 #[axum::debug_handler]
 pub async fn assign_permission(
     State(state): State<AppState>,
+    Extension(auth_user): Extension<AuthUser>,
     audit: AuditContext,
     Json(body): Json<AssignPermissionRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -519,6 +543,10 @@ pub async fn assign_permission(
         eprintln!("Failed to start assign permission transaction: {e:?}");
         internal_server_error()
     })?;
+
+    let target_role =
+        lock_target_user_role(&mut tx, &user_id, "User or permission group not found").await?;
+    ensure_role_hierarchy_guard(auth_user.role, target_role, None)?;
 
     let before = sqlx::query_as::<_, UserPermissionRow>(
         "SELECT id::text, user_id::text, group_id::text, permissions
@@ -603,6 +631,7 @@ pub async fn assign_permission(
     responses(
         (status = 200, description = "Permissions unassigned successfully", content_type = "application/json"),
         (status = 400, description = "Invalid input", content_type = "application/json"),
+        (status = 403, description = "Forbidden by role hierarchy", content_type = "application/json"),
         (status = 404, description = "User permissions not found", content_type = "application/json"),
         (status = 500, description = "Internal server error", content_type = "application/json"),
     )
@@ -610,6 +639,7 @@ pub async fn assign_permission(
 #[axum::debug_handler]
 pub async fn unassign_permision(
     State(state): State<AppState>,
+    Extension(auth_user): Extension<AuthUser>,
     audit: AuditContext,
     Json(body): Json<UnassignPermissionRequest>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
@@ -633,6 +663,9 @@ pub async fn unassign_permision(
         eprintln!("Failed to start unassign permission transaction: {e:?}");
         internal_server_error()
     })?;
+
+    let target_role = lock_target_user_role(&mut tx, &user_id, "User permissions not found").await?;
+    ensure_role_hierarchy_guard(auth_user.role, target_role, None)?;
 
     let before = sqlx::query_as::<_, UserPermissionRow>(
         "SELECT id::text, user_id::text, group_id::text, permissions

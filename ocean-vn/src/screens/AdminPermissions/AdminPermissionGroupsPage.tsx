@@ -194,7 +194,7 @@ function GroupEditorForm({
             Toàn quyền hệ thống (*)
           </p>
           <p className="text-[11px] text-foreground-muted">
-            Cho phép tất cả thao tác quản trị (trừ phần dành riêng cho Superadmin).
+            Cho phép tất cả thao tác quản trị (trừ phần dành riêng cho Lead Developer / Superadmin).
           </p>
         </div>
         <input

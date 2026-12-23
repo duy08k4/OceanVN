@@ -66,7 +66,7 @@ pub fn router() -> OpenApiRouter<AppState> {
             routes!(service::delete_contribution_form)
                 .layer(require_permissions(&["org::form::delete"])),
         )
-        .route_layer(require_roles(&[UserRole::Operator]))
+        .route_layer(require_roles(UserRole::ADMIN_PORTAL_ROLES))
         .route_layer(require_auth());
 
     public_routes.merge(admin_routes)

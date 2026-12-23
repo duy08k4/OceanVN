@@ -25,7 +25,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
     let superadmin_routes = OpenApiRouter::new()
         .routes(routes!(service::admin_register))
-        .route_layer(require_roles(&[UserRole::Superadmin]))
+        .route_layer(require_roles(UserRole::TOP_ADMIN_ROLES))
         .route_layer(require_auth());
 
     public_routes

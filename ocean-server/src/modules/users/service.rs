@@ -14,7 +14,10 @@ use crate::{
     },
     modules::{
         audit::service::{AuditContext, AuditEntry, is_valid_uuid_syntax, record_audit_log_in_tx},
-        auth::{middleware::AuthUser, service::revoke_all_account_sessions},
+        auth::{
+            middleware::{AuthUser, ensure_role_hierarchy_guard},
+            service::revoke_all_account_sessions,
+        },
         users::dto::{
             AccountStatusFilter, AdminUpdateUserRequest, AdminUserListQuery, UpdateUserRoleRequest,
             UpdateUserStatusRequest, UserRoleFilter, UserSortOrder,
@@ -123,10 +126,6 @@ fn bad_request(message: &str) -> (StatusCode, Json<Value>) {
     (StatusCode::BAD_REQUEST, Json(json!({ "message": message })))
 }
 
-fn forbidden(message: &str) -> (StatusCode, Json<Value>) {
-    (StatusCode::FORBIDDEN, Json(json!({ "message": message })))
-}
-
 fn not_found(message: &str) -> (StatusCode, Json<Value>) {
     (StatusCode::NOT_FOUND, Json(json!({ "message": message })))
 }
@@ -151,14 +150,7 @@ pub(super) fn ensure_superadmin_guard(
     target_role: Option<UserRole>,
     new_role: Option<UserRole>,
 ) -> Result<(), (StatusCode, Json<Value>)> {
-    let involves_superadmin = target_role == Some(UserRole::Superadmin)
-        || new_role == Some(UserRole::Superadmin);
-    if involves_superadmin && actor_role != Some(UserRole::Superadmin) {
-        return Err(forbidden(
-            "Only superadmin can modify or assign a superadmin account",
-        ));
-    }
-    Ok(())
+    ensure_role_hierarchy_guard(actor_role, target_role, new_role)
 }
 
 async fn fetch_user_detail_with_conn(

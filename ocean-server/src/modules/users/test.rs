@@ -101,8 +101,94 @@ mod tests {
         )
         .is_ok());
 
+        // Role hierarchy protections around LeadDeveloper, Superadmin, Developer, Operator, Member
+        assert_eq!(
+            ensure_superadmin_guard(
+                Some(UserRole::Superadmin),
+                Some(UserRole::LeadDeveloper),
+                None,
+            )
+            .unwrap_err()
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ensure_superadmin_guard(
+                Some(UserRole::Superadmin),
+                Some(UserRole::Developer),
+                Some(UserRole::LeadDeveloper),
+            )
+            .unwrap_err()
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ensure_superadmin_guard(
+                Some(UserRole::LeadDeveloper),
+                Some(UserRole::Developer),
+                Some(UserRole::LeadDeveloper),
+            )
+            .unwrap_err()
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        assert!(ensure_superadmin_guard(
+            Some(UserRole::LeadDeveloper),
+            Some(UserRole::Superadmin),
+            Some(UserRole::Operator),
+        )
+        .is_ok());
+        assert!(ensure_superadmin_guard(
+            Some(UserRole::LeadDeveloper),
+            Some(UserRole::Developer),
+            Some(UserRole::Superadmin),
+        )
+        .is_ok());
+        assert_eq!(
+            ensure_superadmin_guard(
+                Some(UserRole::Developer),
+                Some(UserRole::Superadmin),
+                None,
+            )
+            .unwrap_err()
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ensure_superadmin_guard(
+                Some(UserRole::Operator),
+                Some(UserRole::Developer),
+                None,
+            )
+            .unwrap_err()
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ensure_superadmin_guard(
+                Some(UserRole::Member),
+                Some(UserRole::Operator),
+                None,
+            )
+            .unwrap_err()
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        assert!(ensure_superadmin_guard(
+            Some(UserRole::Developer),
+            Some(UserRole::Member),
+            None,
+        )
+        .is_ok());
+
         assert_eq!(UserRoleFilter::All.as_filter_str(), None);
+        assert_eq!(
+            UserRoleFilter::LeadDeveloper.as_filter_str(),
+            Some("lead_developer")
+        );
+        assert_eq!(UserRoleFilter::Developer.as_filter_str(), Some("developer"));
         assert_eq!(UserRoleFilter::Operator.as_filter_str(), Some("operator"));
+        assert_eq!(UserRoleFilter::Member.as_filter_str(), Some("member"));
         assert_eq!(AccountStatusFilter::All.as_filter_str(), None);
         assert_eq!(
             AccountStatusFilter::PendingVerification.as_filter_str(),

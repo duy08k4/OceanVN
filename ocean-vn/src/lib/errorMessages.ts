@@ -52,9 +52,23 @@ const SERVER_ERROR_TRANSLATIONS: Record<string, string> = {
   "You cannot block or change your own status":
     "Không thể tự khóa hoặc thay đổi trạng thái tài khoản của chính mình.",
   "Only superadmin can manage superadmin accounts":
-    "Chỉ Superadmin mới được chỉnh sửa tài khoản Superadmin.",
+    "Chỉ Lead Developer hoặc Superadmin mới được chỉnh sửa tài khoản Superadmin.",
   "Only superadmin can assign superadmin role":
-    "Chỉ Superadmin mới được gán vai trò Superadmin.",
+    "Chỉ Lead Developer hoặc Superadmin mới được gán vai trò Superadmin.",
+  "Only lead developer can modify a lead developer account":
+    "Chỉ Lead Developer mới có quyền tác động lên tài khoản Lead Developer.",
+  "Lead developer role cannot be assigned through the admin API":
+    "Không thể gán vai trò Lead Developer từ giao diện quản trị.",
+  "Only lead developer or superadmin can modify or assign a superadmin account":
+    "Chỉ Lead Developer hoặc Superadmin mới được chỉnh sửa hoặc gán vai trò Superadmin.",
+  "Cannot modify a user with a higher role":
+    "Bạn không có quyền thao tác lên tài khoản có vai trò cao hơn.",
+  "Cannot assign a role higher than your own":
+    "Bạn không thể gán vai trò cao hơn vai trò hiện tại của mình.",
+  "Cannot assign lead_developer role during registration":
+    "Không thể tạo tài khoản Lead Developer từ giao diện quản trị.",
+  "Cannot assign superadmin role during registration":
+    "Chỉ Lead Developer mới được tạo trực tiếp tài khoản Superadmin.",
 
   // Sinh vật biển & IUCN
   "Species already exists":

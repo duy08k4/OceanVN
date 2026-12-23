@@ -6,6 +6,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { formatDateTimeVi } from "@/src/lib/format";
+import {
+  ASSIGNABLE_USER_ROLES,
+  canManageTargetAccount,
+  isFullAccessRole,
+  ROLE_DEFINITIONS,
+} from "@/src/lib/permissions";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminDrawer from "@/src/screens/Admin/components/AdminDrawer";
 import {
@@ -31,6 +37,7 @@ interface UserDetailDrawerProps {
   open: boolean;
   initialUser: AdminUserListItem | AdminUser | null;
   currentUserId: string | null;
+  actorRole: UserRole | null;
   isSuperadmin: boolean;
   canReadDetail: boolean;
   canUpdateProfile: boolean;
@@ -142,6 +149,7 @@ function UserProfileFields({
 function UserDetailDrawerContent({
   initialUser,
   currentUserId,
+  actorRole,
   isSuperadmin,
   canReadDetail,
   canUpdateProfile,
@@ -279,11 +287,14 @@ function UserDetailDrawerContent({
   }
 
   const isSelf = currentUserId !== null && user.id === currentUserId;
-  const blockedBySuperadminGuard =
-    user.role === "superadmin" && !isSuperadmin;
-  const canEditProfile = canUpdateProfile && !blockedBySuperadminGuard;
-  const canEditStatus = canUpdateStatus && !isSelf && !blockedBySuperadminGuard;
-  const canEditRole = isSuperadmin && !isSelf;
+  const blockedByHierarchyGuard = !canManageTargetAccount(actorRole, user.role);
+  const canEditProfile = canUpdateProfile && !blockedByHierarchyGuard;
+  const canEditStatus = canUpdateStatus && !isSelf && !blockedByHierarchyGuard;
+  const canEditRole =
+    isSuperadmin &&
+    !isSelf &&
+    !blockedByHierarchyGuard &&
+    user.role !== "lead_developer";
 
   const isBusy =
     profileMutation.isPending ||
@@ -374,31 +385,39 @@ function UserDetailDrawerContent({
         </section>
 
         <section className="space-y-3 border-t border-border pt-5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-foreground">
               Vai trò hệ thống
             </h3>
             <span className="text-[11px] text-foreground-muted">
-              Chỉ Superadmin được thay đổi
+              Chỉ Lead Dev / Superadmin được thay đổi
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            {(["superadmin", "operator", "user"] as const).map((roleOption) => (
-              <button
-                key={roleOption}
-                type="button"
-                disabled={!canEditRole || isBusy}
-                onClick={() => roleMutation.mutate(roleOption)}
-                className={
-                  user.role === roleOption
-                    ? "h-9 rounded-md border border-foreground bg-foreground text-xs font-semibold text-background disabled:opacity-60"
-                    : "h-9 rounded-md border border-border bg-background text-xs font-medium text-foreground-secondary hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-                }
-              >
-                {roleOption}
-              </button>
-            ))}
-          </div>
+          {user.role === "lead_developer" ? (
+            <p className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground-muted">
+              Vai trò <strong>Lead Developer</strong> là cấp quản trị cao nhất
+              và không thể thay đổi từ giao diện quản trị.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {ASSIGNABLE_USER_ROLES.map((roleOption) => (
+                <button
+                  key={roleOption}
+                  type="button"
+                  title={ROLE_DEFINITIONS[roleOption].description}
+                  disabled={!canEditRole || isBusy}
+                  onClick={() => roleMutation.mutate(roleOption)}
+                  className={
+                    user.role === roleOption
+                      ? "h-9 rounded-md border border-foreground bg-foreground px-2 text-xs font-semibold text-background disabled:opacity-60"
+                      : "h-9 rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground-secondary hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+                  }
+                >
+                  {ROLE_DEFINITIONS[roleOption].shortLabel}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="space-y-2.5 border-t border-border pt-5">
@@ -406,7 +425,7 @@ function UserDetailDrawerContent({
             <h3 className="text-sm font-semibold text-foreground">
               Nhóm quyền & Quyền bổ sung
             </h3>
-            {isSuperadmin && (
+            {isSuperadmin && !isFullAccessRole(user.role) && (
               <Link
                 href="/admin/permissions/assign"
                 className="inline-flex items-center gap-1 text-xs font-medium text-brand-steel hover:text-foreground hover:underline"

@@ -23,6 +23,10 @@ const AUTH_ERROR_TRANSLATIONS: Record<string, string> = {
   "Weak password": "Mật khẩu chưa đạt yêu cầu bảo mật hoặc xác nhận chưa khớp.",
   "Email already exists": "Email này đã tồn tại trên hệ thống.",
   "Email or phone already exists": "Email hoặc số điện thoại đã tồn tại.",
+  "Cannot assign lead_developer role during registration":
+    "Không thể tạo tài khoản Lead Developer từ giao diện quản trị.",
+  "Cannot assign superadmin role during registration":
+    "Chỉ Lead Developer mới được tạo trực tiếp tài khoản Superadmin.",
   "Password change required before accessing this resource":
     "Vui lòng đổi mật khẩu lần đầu trước khi tiếp tục sử dụng hệ thống.",
   "Password change required before updating profile":

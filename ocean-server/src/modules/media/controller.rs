@@ -53,6 +53,6 @@ pub fn router() -> OpenApiRouter<AppState> {
                 "documents::record::delete",
             ])),
         )
-        .route_layer(require_roles(&[UserRole::Operator]))
+        .route_layer(require_roles(UserRole::ADMIN_PORTAL_ROLES))
         .route_layer(require_auth())
 }

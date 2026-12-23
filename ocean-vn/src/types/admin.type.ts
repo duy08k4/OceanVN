@@ -1,4 +1,12 @@
-export type UserRole = "superadmin" | "operator" | "user";
+export type UserRole =
+  | "lead_developer"
+  | "superadmin"
+  | "developer"
+  | "operator"
+  | "member"
+  | "user";
+
+export type CreatableUserRole = Exclude<UserRole, "lead_developer">;
 
 export type AccountStatus = "pending_verification" | "active" | "blocked";
 

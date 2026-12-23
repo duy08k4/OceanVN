@@ -4,6 +4,7 @@ import type {
   AccountStatus,
   AdminUser,
   AdminUserListItem,
+  CreatableUserRole,
   UserRole,
   UserSex,
 } from "@/src/types";
@@ -35,7 +36,7 @@ export function registerManagedAccount(payload: {
   name: string;
   email: string;
   phone?: string;
-  role: "operator" | "user";
+  role: CreatableUserRole;
   password: string;
   confirm_password: string;
 }): Promise<{ message: string }> {

@@ -17,6 +17,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(service::remove_perm_group))
         .routes(routes!(service::assign_permission))
         .routes(routes!(service::unassign_permision))
-        .route_layer(require_roles(&[UserRole::Superadmin]))
+        .route_layer(require_roles(UserRole::TOP_ADMIN_ROLES))
         .route_layer(require_auth())
 }

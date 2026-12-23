@@ -1,27 +1,7 @@
 import React from "react";
 import { cn } from "@/src/lib/cn";
+import { ROLE_DEFINITIONS } from "@/src/lib/permissions";
 import type { AccountStatus, UserRole } from "@/src/types";
-
-const ROLE_META: Record<
-  UserRole,
-  { label: string; dotClassName: string; textClassName: string }
-> = {
-  superadmin: {
-    label: "Superadmin",
-    dotClassName: "bg-brand-coral",
-    textClassName: "text-foreground",
-  },
-  operator: {
-    label: "Operator",
-    dotClassName: "bg-brand-sky",
-    textClassName: "text-foreground",
-  },
-  user: {
-    label: "User",
-    dotClassName: "bg-foreground-subtle",
-    textClassName: "text-foreground-muted",
-  },
-};
 
 const STATUS_META: Record<
   AccountStatus,
@@ -59,7 +39,7 @@ function getAuditActionStyle(action: string): string {
 
 export function RoleBadge({ role }: { role: UserRole | null }) {
   const safeRole: UserRole = role ?? "user";
-  const meta = ROLE_META[safeRole];
+  const meta = ROLE_DEFINITIONS[safeRole];
 
   return (
     <span
@@ -72,7 +52,7 @@ export function RoleBadge({ role }: { role: UserRole | null }) {
         className={cn("h-1.5 w-1.5 rounded-full", meta.dotClassName)}
         aria-hidden="true"
       />
-      <span>{meta.label}</span>
+      <span>{meta.shortLabel}</span>
     </span>
   );
 }

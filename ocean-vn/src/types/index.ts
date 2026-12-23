@@ -16,6 +16,7 @@ export type {
   AdminUserListItem,
   AuditLogEntry,
   AuditLogListItem,
+  CreatableUserRole,
   OrganizationInfo,
   OrgPartnerItem,
   OrgPersonItem,
