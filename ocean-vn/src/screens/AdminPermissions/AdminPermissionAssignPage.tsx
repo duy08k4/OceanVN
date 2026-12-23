@@ -242,7 +242,7 @@ function UserAssignEditor({
                 value={wildcardInput}
                 onChange={(e) => setWildcardInput(e.target.value)}
                 placeholder="Ví dụ: org::* hoặc species::record::*"
-                className="h-9 min-w-[240px] flex-1 rounded-md border border-border-strong bg-background px-3 font-mono text-xs focus:border-foreground focus:outline-none disabled:opacity-60"
+                className="h-9 min-w-0 flex-1 basis-52 rounded-md border border-border-strong bg-background px-3 font-mono text-xs focus:border-foreground focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"

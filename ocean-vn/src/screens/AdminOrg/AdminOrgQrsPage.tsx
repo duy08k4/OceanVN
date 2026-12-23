@@ -419,7 +419,7 @@ export default function AdminOrgQrsPage() {
             <div
               key={qr.id}
               className={cn(
-                "flex gap-4 rounded-lg border bg-background p-4",
+                "flex flex-col gap-3 rounded-lg border bg-background p-4 sm:flex-row sm:gap-4",
                 qr.is_active
                   ? "border-border"
                   : "border-dashed border-border bg-surface"

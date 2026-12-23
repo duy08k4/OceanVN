@@ -19,6 +19,10 @@ import {
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { getOptimizedCloudinaryUrl } from "@/src/lib/cloudinary";
 import { cn } from "@/src/lib/cn";
+import {
+  useIsMobileDevice,
+  useResponsiveAdminPagination,
+} from "@/src/lib/device";
 import { hasAnyPermission } from "@/src/lib/permissions";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
@@ -53,8 +57,6 @@ import {
   saveSpeciesWithMedia,
 } from "./service";
 
-const PAGE_SIZE = 10;
-
 interface BulkDraftRow {
   original: SpeciesListItem;
   species: string;
@@ -64,6 +66,7 @@ interface BulkDraftRow {
 
 export default function AdminSpeciesPage() {
   const queryClient = useQueryClient();
+  const isMobileDevice = useIsMobileDevice();
   const sessionQuery = useQuery({
     queryKey: ["auth", "me"],
     queryFn: fetchCurrentSession,
@@ -102,7 +105,7 @@ export default function AdminSpeciesPage() {
   const [groupFilter, setGroupFilter] = useState("all");
   const [threatenedFilter, setThreatenedFilter] =
     useState<SpeciesThreatenedFilter>("all");
-  const [page, setPage] = useState(1);
+  const { page, pageSize, setPage } = useResponsiveAdminPagination();
 
   const [selectedById, setSelectedById] = useState<
     Record<string, SpeciesListItem>
@@ -133,7 +136,7 @@ export default function AdminSpeciesPage() {
 
   const listParams = {
     page,
-    limit: PAGE_SIZE,
+    limit: pageSize,
     search: debouncedSearch || undefined,
     group: groupFilter,
     threatened_symbol: threatenedFilter,
@@ -376,7 +379,7 @@ export default function AdminSpeciesPage() {
                 <span>Mức IUCN</span>
               </Link>
             )}
-            {canImport && (
+            {canImport && !isMobileDevice && (
               <Link
                 href="/admin/species/import"
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-muted"
@@ -406,8 +409,8 @@ export default function AdminSpeciesPage() {
         }
       />
 
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:flex lg:items-center">
+        <div className="relative sm:col-span-2 lg:flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-foreground-subtle"
             aria-hidden="true"
@@ -431,7 +434,7 @@ export default function AdminSpeciesPage() {
             setPage(1);
           }}
           aria-label="Lọc theo nhóm loài"
-          className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium text-foreground focus:border-foreground focus:outline-none"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-3 text-xs font-medium text-foreground focus:border-foreground focus:outline-none lg:w-auto"
         >
           <option value="all">Tất cả nhóm loài</option>
           {availableGroups.map((grp) => (
@@ -448,7 +451,7 @@ export default function AdminSpeciesPage() {
             setPage(1);
           }}
           aria-label="Lọc theo mức IUCN"
-          className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium text-foreground focus:border-foreground focus:outline-none"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-3 text-xs font-medium text-foreground focus:border-foreground focus:outline-none lg:w-auto"
         >
           <option value="all">Tất cả mức IUCN</option>
           {threatenedLevels.map((lvl) => (
@@ -527,7 +530,160 @@ export default function AdminSpeciesPage() {
             </div>
           )}
           <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
+          <div className="md:hidden">
+            {canSelectRows && speciesList.length > 0 && (
+              <label className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2.5 text-xs font-medium text-foreground-muted">
+                <span className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                    aria-label="Chọn tất cả loài đang hiển thị"
+                    className="h-4 w-4 accent-foreground"
+                  />
+                  <span>Chọn tất cả trang này</span>
+                </span>
+                <span className="font-mono text-[11px] text-foreground-subtle">
+                  {speciesList.length} loài
+                </span>
+              </label>
+            )}
+
+            <div
+              className={cn(
+                "divide-y divide-border transition-opacity duration-150",
+                speciesQuery.isFetching &&
+                  !speciesQuery.isPending &&
+                  "pointer-events-none opacity-60"
+              )}
+            >
+              {speciesList.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-foreground-muted">
+                  Không tìm thấy loài nào phù hợp bộ lọc hiện tại.
+                </p>
+              ) : (
+                speciesList.map((item) => {
+                  const thumb = getPrimaryThumbnail(item);
+                  const commonName = getPrimaryCommonName(item);
+                  const level = getThreatenedLevel(
+                    item.threatened_symbol,
+                    threatenedLevels
+                  );
+                  const checked = Boolean(selectedById[item.id]);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={cn(
+                        "space-y-2.5 p-4 transition-colors",
+                        checked && "bg-surface"
+                      )}
+                    >
+                      <div className="flex items-start gap-3">
+                        {canSelectRows && (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSelectOne(item)}
+                            aria-label={`Chọn ${item.species}`}
+                            className="mt-1 h-4 w-4 shrink-0 accent-foreground"
+                          />
+                        )}
+                        <div className="h-12 w-14 shrink-0 overflow-hidden rounded border border-border bg-surface-muted">
+                          {thumb ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={getOptimizedCloudinaryUrl(
+                                thumb.thumbnail,
+                                "card"
+                              )}
+                              alt={commonName || item.species || "Ảnh loài"}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : null}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="min-w-0 text-sm font-medium text-foreground">
+                              <ScientificName item={item} />
+                            </p>
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: level.hex }}
+                              />
+                              {level.code}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-foreground-muted">
+                            {commonName ?? "Chưa có tên thường gọi"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
+                        <span>
+                          {item.group || "—"}
+                          {item.family ? ` • ${item.family}` : ""}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-mono">
+                          <MapPin
+                            className="h-3.5 w-3.5 text-foreground-subtle"
+                            aria-hidden="true"
+                          />
+                          {item.counts?.coordinates ?? 0} tọa độ
+                        </span>
+                        <span className="font-mono">
+                          {item.counts?.thumbnails ?? item.thumbnails.length} ảnh
+                        </span>
+                        <span className="font-mono text-foreground-subtle">
+                          {item.counts?.common_names ?? item.common_names.length}{" "}
+                          tên • {item.counts?.references ?? 0} nguồn
+                        </span>
+                      </div>
+
+                      {(canUpdate || canDelete) && (
+                        <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                          {canUpdate && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDrawerError(null);
+                                setEditingSpecies(item);
+                                setDrawerOpen(true);
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-surface-muted"
+                            >
+                              <Edit3
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>Sửa</span>
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => setDeletingSpecies(item)}
+                              aria-label={`Xóa ${item.species}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger"
+                            >
+                              <Trash2
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[820px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">
@@ -707,7 +863,7 @@ export default function AdminSpeciesPage() {
 
           <AdminPagination
             page={currentPage}
-            pageSize={PAGE_SIZE}
+            pageSize={pageSize}
             total={total}
             itemLabel="loài"
             onPageChange={setPage}
@@ -831,7 +987,86 @@ export default function AdminSpeciesPage() {
           </div>
 
           <div className="max-h-72 overflow-auto rounded-md border border-border">
-            <table className="w-full border-collapse text-left text-xs">
+            <div className="divide-y divide-border sm:hidden">
+              {bulkRows.map((row, idx) => (
+                <div key={row.original.id} className="space-y-2 p-3 text-xs">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-medium text-foreground-muted">
+                      Tên khoa học *
+                    </label>
+                    <input
+                      type="text"
+                      value={row.species}
+                      disabled={bulkUpdateMutation.isPending}
+                      onChange={(e) => {
+                        setBulkError(null);
+                        setBulkRows((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, species: e.target.value }
+                              : item
+                          )
+                        );
+                      }}
+                      className="h-8 w-full rounded border border-border-strong bg-background px-2.5 disabled:opacity-60"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-foreground-muted">
+                        Nhóm loài
+                      </label>
+                      <input
+                        type="text"
+                        value={row.group}
+                        disabled={bulkUpdateMutation.isPending}
+                        onChange={(e) =>
+                          setBulkRows((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, group: e.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        className="h-8 w-full rounded border border-border-strong bg-background px-2.5 disabled:opacity-60"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-foreground-muted">
+                        Mức IUCN
+                      </label>
+                      <select
+                        value={row.threatened_symbol}
+                        disabled={bulkUpdateMutation.isPending}
+                        onChange={(e) =>
+                          setBulkRows((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? {
+                                    ...item,
+                                    threatened_symbol: e.target
+                                      .value as ThreatenedSymbol,
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="h-8 w-full rounded border border-border-strong bg-background px-2 font-mono disabled:opacity-60"
+                      >
+                        {threatenedLevels.map((lvl) => (
+                          <option key={lvl.code} value={lvl.code}>
+                            {lvl.code}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <table className="hidden w-full border-collapse text-left text-xs sm:table">
               <thead>
                 <tr className="border-b border-border bg-surface text-foreground-muted">
                   <th className="px-3 py-2 font-medium">Tên khoa học *</th>

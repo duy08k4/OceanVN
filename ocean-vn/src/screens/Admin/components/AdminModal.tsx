@@ -13,6 +13,7 @@ interface AdminModalProps {
   dismissible?: boolean;
   backdropClassName?: string;
   zIndexClassName?: string;
+  onBodyScroll?: () => void;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -26,6 +27,7 @@ export default function AdminModal({
   dismissible = true,
   backdropClassName = "bg-foreground/25",
   zIndexClassName = "z-50",
+  onBodyScroll,
   footer,
   children,
 }: AdminModalProps) {
@@ -80,7 +82,10 @@ export default function AdminModal({
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+        <div
+          onScroll={onBodyScroll}
+          className="flex-1 overflow-y-auto px-5 py-5 sm:px-6"
+        >
           {children}
         </div>
 

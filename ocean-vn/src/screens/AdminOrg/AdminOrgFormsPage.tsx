@@ -304,7 +304,99 @@ export default function AdminOrgFormsPage() {
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-border md:hidden">
+            {forms.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-foreground-muted">
+                Chưa có biểu mẫu đóng góp nào.
+              </p>
+            ) : (
+              forms.map((form) => (
+                <div key={form.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[11px] text-foreground-muted">
+                        {form.kind}
+                      </span>
+                      <p className="text-sm font-medium text-foreground">
+                        {form.title}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!canUpsert || togglingId === form.id}
+                      onClick={() => toggleMutation.mutate(form)}
+                      className={cn(
+                        "shrink-0 rounded px-2 py-0.5 text-[11px] font-medium disabled:cursor-default disabled:opacity-70",
+                        form.is_active
+                          ? "bg-status-safe-soft text-status-safe"
+                          : "bg-surface-muted text-foreground-muted"
+                      )}
+                    >
+                      {togglingId === form.id
+                        ? "Đang lưu..."
+                        : form.is_active
+                          ? "Đang bật"
+                          : "Đang ẩn"}
+                    </button>
+                  </div>
+
+                  <a
+                    href={form.form_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex max-w-full items-center gap-1 font-mono text-xs text-brand-steel hover:text-foreground hover:underline"
+                  >
+                    <span className="truncate">{form.form_url}</span>
+                    <ExternalLink
+                      className="h-3 w-3 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </a>
+
+                  {(canUpsert || canDelete) && (
+                    <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                      {canUpsert && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(form);
+                            setDrawerOpen(true);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-surface-muted"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Sửa</span>
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          disabled={deletingId === form.id}
+                          onClick={() => deleteMutation.mutate(form.id)}
+                          aria-label={`Xóa ${form.title}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger disabled:opacity-60"
+                        >
+                          {deletingId === form.id ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Trash2
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">

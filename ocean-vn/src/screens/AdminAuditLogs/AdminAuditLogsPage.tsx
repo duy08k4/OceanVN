@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Eye, Loader2, RefreshCw, Search } from "lucide-react";
 import { cn } from "@/src/lib/cn";
+import { useResponsiveAdminPagination } from "@/src/lib/device";
 import { formatDateTimeVi } from "@/src/lib/format";
 import { hasAnyPermission } from "@/src/lib/permissions";
 import {
@@ -22,8 +23,6 @@ import {
   fetchAuditLogFilters,
   fetchAuditLogs,
 } from "./service";
-
-const PAGE_SIZE = 10;
 
 export default function AdminAuditLogsPage() {
   const sessionQuery = useQuery({
@@ -45,7 +44,7 @@ export default function AdminAuditLogsPage() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
-  const [page, setPage] = useState(1);
+  const { page, pageSize, setPage } = useResponsiveAdminPagination();
   const [selectedEntry, setSelectedEntry] = useState<AuditLogListItem | null>(
     null
   );
@@ -66,7 +65,7 @@ export default function AdminAuditLogsPage() {
 
   const listParams = {
     page,
-    limit: PAGE_SIZE,
+    limit: pageSize,
     search: debouncedSearch || undefined,
     action: actionFilter,
     target_table: tableFilter,
@@ -134,7 +133,7 @@ export default function AdminAuditLogsPage() {
             setPage(1);
           }}
           aria-label="Lọc theo hành động"
-          className="h-9 rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs lg:col-span-2"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs lg:col-span-2"
         >
           <option value="all">Mọi hành động</option>
           {availableActions.map((act) => (
@@ -153,7 +152,7 @@ export default function AdminAuditLogsPage() {
             setPage(1);
           }}
           aria-label="Lọc theo bảng dữ liệu"
-          className="h-9 rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs lg:col-span-2"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs lg:col-span-2"
         >
           <option value="all">Mọi bảng</option>
           {availableTables.map((tbl) => (
@@ -171,10 +170,10 @@ export default function AdminAuditLogsPage() {
             setPage(1);
           }}
           aria-label="Từ ngày"
-          className="h-9 rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs lg:col-span-2"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs lg:col-span-2"
         />
 
-        <div className="flex gap-2 lg:col-span-2">
+        <div className="flex min-w-0 gap-2 lg:col-span-2">
           <input
             type="date"
             value={toDate}
@@ -183,7 +182,7 @@ export default function AdminAuditLogsPage() {
               setPage(1);
             }}
             aria-label="Đến ngày"
-            className="h-9 min-w-0 flex-1 rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs"
+            className="h-9 w-full min-w-0 flex-1 rounded-md border border-border-strong bg-background px-2.5 font-mono text-xs"
           />
           <select
             value={sortOrder}
@@ -192,7 +191,7 @@ export default function AdminAuditLogsPage() {
               setPage(1);
             }}
             aria-label="Sắp xếp"
-            className="h-9 rounded-md border border-border-strong bg-background px-2 text-xs font-medium"
+            className="h-9 shrink-0 rounded-md border border-border-strong bg-background px-2 text-xs font-medium"
           >
             <option value="desc">Mới</option>
             <option value="asc">Cũ</option>
@@ -233,7 +232,63 @@ export default function AdminAuditLogsPage() {
             </div>
           )}
           <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
+          <div
+            className={cn(
+              "divide-y divide-border transition-opacity duration-150 md:hidden",
+              logsQuery.isFetching &&
+                !logsQuery.isPending &&
+                "pointer-events-none opacity-60"
+            )}
+          >
+            {logs.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-foreground-muted">
+                Không có bản ghi nhật ký phù hợp.
+              </p>
+            ) : (
+              logs.map((entry) => {
+                const actionLabel = AUDIT_ACTION_LABELS[entry.action];
+                return (
+                  <div key={entry.id} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <AuditActionBadge action={entry.action} />
+                        {actionLabel && (
+                          <p className="text-xs font-medium text-foreground">
+                            {actionLabel}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedEntry(entry)}
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-surface-muted"
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Xem</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-0.5 text-xs">
+                      <p className="truncate font-medium text-foreground">
+                        {entry.actor_name ?? "Hệ thống"}
+                        {entry.actor_email ? ` (${entry.actor_email})` : ""}
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-foreground-muted">
+                        {entry.target_table} / {entry.target_id}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-foreground-subtle">
+                      <span>{formatDateTimeVi(entry.created_at)}</span>
+                      {entry.ip_address && <span>• IP: {entry.ip_address}</span>}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[820px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">
@@ -320,7 +375,7 @@ export default function AdminAuditLogsPage() {
 
           <AdminPagination
             page={currentPage}
-            pageSize={PAGE_SIZE}
+            pageSize={pageSize}
             total={total}
             itemLabel="bản ghi"
             onPageChange={setPage}

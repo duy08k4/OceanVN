@@ -34,7 +34,10 @@ export default function AdminPagination({
       </p>
 
       {totalPages > 1 && (
-        <nav aria-label={`Phân trang ${itemLabel}`} className="flex items-center gap-1">
+        <nav
+          aria-label={`Phân trang ${itemLabel}`}
+          className="flex flex-wrap items-center justify-center gap-1"
+        >
           <button
             type="button"
             disabled={page <= 1}

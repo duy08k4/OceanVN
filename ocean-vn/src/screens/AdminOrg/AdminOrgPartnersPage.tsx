@@ -309,7 +309,89 @@ export default function AdminOrgPartnersPage() {
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-border md:hidden">
+            {partners.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-foreground-muted">
+                Chưa có đơn vị đồng hành nào.
+              </p>
+            ) : (
+              partners.map((partner) => (
+                <div key={partner.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-white p-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={getOptimizedCloudinaryUrl(
+                          partner.logo_url,
+                          "card"
+                        )}
+                        alt={partner.name}
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {partner.name}
+                      </p>
+                      <a
+                        href={partner.website_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-0.5 inline-flex max-w-full items-center gap-1 font-mono text-xs text-brand-steel hover:text-foreground hover:underline"
+                      >
+                        <span className="truncate">{partner.website_url}</span>
+                        <ExternalLink
+                          className="h-3 w-3 shrink-0"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    </div>
+                  </div>
+
+                  {(canUpdate || canDelete) && (
+                    <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                      {canUpdate && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(partner);
+                            setDrawerOpen(true);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-surface-muted"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Sửa</span>
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          disabled={deletingId === partner.id}
+                          onClick={() => deleteMutation.mutate(partner.id)}
+                          aria-label={`Xóa ${partner.name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger disabled:opacity-60"
+                        >
+                          {deletingId === partner.id ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Trash2
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">

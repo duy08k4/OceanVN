@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/src/lib/cn";
+import { useIsMobileDevice } from "@/src/lib/device";
 import {
   ADMIN_NAV_GROUPS,
   filterAdminNavGroups,
@@ -74,6 +75,7 @@ function SidebarContent({
   permissions: string[];
   onNavigate?: () => void;
 }) {
+  const isMobileDevice = useIsMobileDevice();
   const navGroups = useMemo(
     () => filterAdminNavGroups(userRole, permissions),
     [userRole, permissions]
@@ -203,13 +205,19 @@ function SidebarContent({
                                   href={child.href}
                                   onClick={onNavigate}
                                   className={cn(
-                                    "-ml-[13px] block border-l py-1.5 pl-3 text-[13px] transition-colors",
+                                    "-ml-[13px] flex items-center justify-between gap-2 border-l py-1.5 pl-3 text-[13px] transition-colors",
                                     active
                                       ? "border-foreground font-semibold text-foreground"
                                       : "border-transparent font-normal text-foreground-muted hover:border-border-strong hover:text-foreground"
                                   )}
                                 >
-                                  {child.label}
+                                  <span className="truncate">{child.label}</span>
+                                  {isMobileDevice &&
+                                    child.href === "/admin/species/import" && (
+                                      <span className="shrink-0 rounded border border-border bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground-subtle">
+                                        Chỉ PC
+                                      </span>
+                                    )}
                                 </Link>
                               </li>
                             );

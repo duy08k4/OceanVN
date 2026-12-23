@@ -433,7 +433,90 @@ export default function OrgPeopleManager({
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-border md:hidden">
+            {filtered.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-foreground-muted">
+                Không có dữ liệu phù hợp.
+              </p>
+            ) : (
+              filtered.map((item) => (
+                <div key={item.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-muted text-foreground-subtle">
+                      {item.thumbnail ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={getOptimizedCloudinaryUrl(
+                            item.thumbnail,
+                            "card"
+                          )}
+                          alt={item.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <User className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {item.name}
+                      </p>
+                      <p className="truncate text-xs text-foreground-secondary">
+                        {item.affiliation || "—"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {item.description && (
+                    <p className="line-clamp-2 text-xs text-foreground-muted">
+                      {item.description}
+                    </p>
+                  )}
+
+                  {(canUpdate || canDelete) && (
+                    <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                      {canUpdate && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(item);
+                            setDrawerOpen(true);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-surface-muted"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Sửa</span>
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          disabled={deletingId === item.id}
+                          onClick={() => deleteMutation.mutate(item.id)}
+                          aria-label={`Xóa ${item.name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger disabled:opacity-60"
+                        >
+                          {deletingId === item.id ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Trash2
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[700px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">

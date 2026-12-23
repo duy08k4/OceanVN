@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, Plus, RefreshCw, Search, UserCog } from "lucide-react";
 import { cn } from "@/src/lib/cn";
+import { useResponsiveAdminPagination } from "@/src/lib/device";
 import { formatDateTimeVi } from "@/src/lib/format";
 import {
   hasAnyPermission,
@@ -29,8 +30,6 @@ import type {
 import CreateAccountModal from "./components/CreateAccountModal";
 import UserDetailDrawer from "./components/UserDetailDrawer";
 import { ADMIN_USERS_QUERY_KEYS, fetchAdminUsers } from "./service";
-
-const PAGE_SIZE = 10;
 
 export default function AdminUsersPage() {
   const queryClient = useQueryClient();
@@ -61,7 +60,7 @@ export default function AdminUsersPage() {
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest" | "name_asc">(
     "newest"
   );
-  const [page, setPage] = useState(1);
+  const { page, pageSize, setPage } = useResponsiveAdminPagination();
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<
     AdminUserListItem | AdminUser | null
@@ -76,7 +75,7 @@ export default function AdminUsersPage() {
 
   const listParams = {
     page,
-    limit: PAGE_SIZE,
+    limit: pageSize,
     search: debouncedSearch || undefined,
     role: roleFilter,
     status: statusFilter,
@@ -129,8 +128,8 @@ export default function AdminUsersPage() {
         }
       />
 
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:flex lg:items-center">
+        <div className="relative sm:col-span-3 lg:flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-foreground-subtle"
             aria-hidden="true"
@@ -154,7 +153,7 @@ export default function AdminUsersPage() {
             setPage(1);
           }}
           aria-label="Lọc theo vai trò"
-          className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-3 text-xs font-medium lg:w-auto"
         >
           <option value="all">Tất cả vai trò</option>
           {USER_ROLE_ORDER.map((roleOption) => (
@@ -171,7 +170,7 @@ export default function AdminUsersPage() {
             setPage(1);
           }}
           aria-label="Lọc theo trạng thái"
-          className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-3 text-xs font-medium lg:w-auto"
         >
           <option value="all">Mọi trạng thái</option>
           <option value="active">Hoạt động</option>
@@ -188,7 +187,7 @@ export default function AdminUsersPage() {
             setPage(1);
           }}
           aria-label="Sắp xếp"
-          className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-3 text-xs font-medium lg:w-auto"
         >
           <option value="newest">Mới nhất</option>
           <option value="oldest">Cũ nhất</option>
@@ -229,7 +228,66 @@ export default function AdminUsersPage() {
             </div>
           )}
           <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
+          <div
+            className={cn(
+              "divide-y divide-border transition-opacity duration-150 md:hidden",
+              usersQuery.isFetching &&
+                !usersQuery.isPending &&
+                "pointer-events-none opacity-60"
+            )}
+          >
+            {users.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-foreground-muted">
+                Không tìm thấy tài khoản nào phù hợp.
+              </p>
+            ) : (
+              users.map((user) => (
+                <div key={user.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {user.name}
+                      </p>
+                      <p className="truncate font-mono text-xs text-foreground-muted">
+                        {user.email ?? "Chưa có email"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUser(user)}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-surface-muted"
+                    >
+                      <UserCog className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Chi tiết</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                    <RoleBadge role={user.role} />
+                    <AccountStatusBadge status={user.account_status} />
+                    {isFullAccessRole(user.role) ? (
+                      <span className="text-foreground-muted">
+                        Toàn quyền mặc định
+                      </span>
+                    ) : user.permission_group_name ? (
+                      <span className="rounded border border-border bg-surface px-2 py-0.5 text-foreground-secondary">
+                        {user.permission_group_name}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <p className="font-mono text-[11px] text-foreground-subtle">
+                    Đăng nhập gần nhất:{" "}
+                    {user.last_login_at
+                      ? formatDateTimeVi(user.last_login_at)
+                      : "Chưa đăng nhập"}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[800px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">
@@ -308,10 +366,10 @@ export default function AdminUsersPage() {
             </table>
           </div>
 
-          {totalPages > 1 || total > PAGE_SIZE ? (
+          {totalPages > 1 || total > pageSize ? (
             <AdminPagination
               page={currentPage}
-              pageSize={PAGE_SIZE}
+              pageSize={pageSize}
               total={total}
               itemLabel="tài khoản"
               onPageChange={setPage}

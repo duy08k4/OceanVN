@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { hasAnyPermission } from "@/src/lib/permissions";
 import { cn } from "@/src/lib/cn";
+import { useResponsiveAdminPagination } from "@/src/lib/device";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
@@ -34,8 +35,6 @@ import {
   fetchDocumentLocalities,
   updateDocument,
 } from "./service";
-
-const PAGE_SIZE = 10;
 
 export default function AdminDocumentsPage() {
   const queryClient = useQueryClient();
@@ -62,7 +61,7 @@ export default function AdminDocumentsPage() {
   const [locality, setLocality] = useState("all");
   const [yearPeriod, setYearPeriod] = useState<DocumentYearPeriod>("all");
   const [sort, setSort] = useState<DocumentSortOption>("year-desc");
-  const [page, setPage] = useState(1);
+  const { page, pageSize, setPage } = useResponsiveAdminPagination();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState<DocumentAdminListItem | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
@@ -77,7 +76,7 @@ export default function AdminDocumentsPage() {
 
   const listParams = {
     page,
-    limit: PAGE_SIZE,
+    limit: pageSize,
     search: debouncedSearch || undefined,
     locality,
     year_period: yearPeriod,
@@ -185,8 +184,8 @@ export default function AdminDocumentsPage() {
         }
       />
 
-      <div className="flex flex-col gap-2.5 sm:flex-row">
-        <div className="relative flex-1">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:flex lg:items-center">
+        <div className="relative sm:col-span-3 lg:flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-foreground-subtle"
             aria-hidden="true"
@@ -210,7 +209,7 @@ export default function AdminDocumentsPage() {
             setPage(1);
           }}
           aria-label="Lọc theo địa phương"
-          className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-3 text-xs font-medium lg:w-auto"
         >
           <option value="all">Tất cả địa phương</option>
           {localities.map((loc) => (
@@ -227,7 +226,7 @@ export default function AdminDocumentsPage() {
             setPage(1);
           }}
           aria-label="Lọc theo giai đoạn"
-          className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-3 text-xs font-medium lg:w-auto"
         >
           <option value="all">Mọi giai đoạn</option>
           <option value="2020-now">2020 – nay</option>
@@ -242,7 +241,7 @@ export default function AdminDocumentsPage() {
             setPage(1);
           }}
           aria-label="Sắp xếp"
-          className="h-9 rounded-md border border-border-strong bg-background px-3 text-xs font-medium"
+          className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background px-3 text-xs font-medium lg:w-auto"
         >
           <option value="year-desc">Mới nhất</option>
           <option value="year-asc">Cũ nhất</option>
@@ -283,7 +282,81 @@ export default function AdminDocumentsPage() {
             </div>
           )}
           <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <div className="overflow-x-auto">
+          <div
+            className={cn(
+              "divide-y divide-border transition-opacity duration-150 md:hidden",
+              documentsQuery.isFetching &&
+                !documentsQuery.isPending &&
+                "pointer-events-none opacity-60"
+            )}
+          >
+            {documents.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-foreground-muted">
+                Không tìm thấy tài liệu nào phù hợp.
+              </p>
+            ) : (
+              documents.map((doc) => (
+                <div key={doc.id} className="space-y-2 p-4">
+                  <div>
+                    <p className="line-clamp-2 text-sm font-medium text-foreground">
+                      {doc.name}
+                    </p>
+                    <a
+                      href={doc.path}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-flex max-w-full items-center gap-1 font-mono text-[11px] text-brand-steel hover:text-foreground hover:underline"
+                    >
+                      <span className="truncate">{doc.path}</span>
+                      <ExternalLink
+                        className="h-3 w-3 shrink-0"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
+                    <span>{doc.author || "Chưa rõ tác giả"}</span>
+                    <span>• {doc.locality || "Chưa rõ địa phương"}</span>
+                    <span className="font-mono">
+                      • {doc.release_year || "—"}
+                    </span>
+                  </div>
+
+                  {(canUpdate || canDelete) && (
+                    <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                      {canUpdate && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerError(null);
+                            setEditingDoc(doc);
+                            setDrawerOpen(true);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-surface-muted"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Sửa</span>
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletingDoc(doc)}
+                          aria-label={`Xóa ${doc.name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground-muted hover:text-status-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[780px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface text-xs font-medium text-foreground-muted">
@@ -378,7 +451,7 @@ export default function AdminDocumentsPage() {
 
           <AdminPagination
             page={currentPage}
-            pageSize={PAGE_SIZE}
+            pageSize={pageSize}
             total={total}
             itemLabel="tài liệu"
             onPageChange={setPage}

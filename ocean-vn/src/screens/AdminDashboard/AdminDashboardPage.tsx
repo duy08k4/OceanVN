@@ -11,6 +11,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { formatDateTimeVi } from "@/src/lib/format";
+import { useIsMobileDevice } from "@/src/lib/device";
 import { hasAnyPermission, isFullAccessRole } from "@/src/lib/permissions";
 import {
   AUDIT_ACTION_LABELS,
@@ -42,6 +43,7 @@ interface ShortcutItem {
 }
 
 export default function AdminDashboardPage() {
+  const isMobileDevice = useIsMobileDevice();
   const sessionQuery = useQuery({
     queryKey: ["auth", "me"],
     queryFn: fetchCurrentSession,
@@ -217,14 +219,17 @@ export default function AdminDashboardPage() {
         : "Nhóm quyền",
       superadminOnly: true,
     },
-  ].filter((item) =>
-    hasAnyPermission(
+  ].filter((item) => {
+    if (isMobileDevice && item.href === "/admin/species/import") {
+      return false;
+    }
+    return hasAnyPermission(
       role,
       permissions,
       item.requiredPermissions,
       item.superadminOnly
-    )
-  );
+    );
+  });
 
   const recentLogs = auditLogsQuery.data ?? [];
   const recentUsers = usersSummaryQuery.data?.recentUsers ?? [];
@@ -236,7 +241,7 @@ export default function AdminDashboardPage() {
         description="Theo dõi số liệu dữ liệu mở và các thay đổi gần nhất trên hệ thống."
         actions={
           <>
-            {canImportSpecies && (
+            {canImportSpecies && !isMobileDevice && (
               <Link
                 href="/admin/species/import"
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-muted"
@@ -264,22 +269,22 @@ export default function AdminDashboardPage() {
       {/* Thanh chỉ số kẻ vạch mảnh */}
       <section
         aria-label="Số liệu tổng quan"
-        className="grid grid-cols-2 divide-y divide-border overflow-hidden rounded-lg border border-border bg-background sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4"
       >
         {summaryItems.map((item) => (
           <Link
             key={item.label}
             href={item.href}
-            className="group flex flex-col justify-between p-4 transition-colors hover:bg-surface"
+            className="group flex flex-col justify-between bg-background p-3.5 transition-colors hover:bg-surface sm:p-4"
           >
             <span className="text-xs font-medium text-foreground-muted">
               {item.label}
             </span>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-2xl font-semibold tracking-tight text-foreground">
+            <div className="mt-2 flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2 sm:gap-y-0.5">
+              <span className="font-mono text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
                 {item.value}
               </span>
-              <span className="text-[11px] text-foreground-subtle group-hover:text-foreground-muted">
+              <span className="text-[11px] leading-snug text-foreground-subtle group-hover:text-foreground-muted">
                 {item.detail}
               </span>
             </div>

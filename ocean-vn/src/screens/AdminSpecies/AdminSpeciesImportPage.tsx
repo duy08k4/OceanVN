@@ -15,6 +15,7 @@ import {
   ImageOff,
   Loader2,
   MapPin,
+  Monitor,
   OctagonX,
   Play,
   RotateCcw,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { cn } from "@/src/lib/cn";
+import { useIsMobileDevice } from "@/src/lib/device";
 import { formatAdminErrorMessage } from "@/src/screens/Admin/adminConfig";
 import AdminModal from "@/src/screens/Admin/components/AdminModal";
 import AdminPageHeader from "@/src/screens/Admin/components/AdminPageHeader";
@@ -327,9 +329,11 @@ function SpeciesItemSummary({ item }: { item: SpeciesImportPreviewItem }) {
 
 export default function AdminSpeciesImportPage() {
   const queryClient = useQueryClient();
+  const isMobileDevice = useIsMobileDevice();
   const threatenedLevelsQuery = useQuery({
     queryKey: PUBLIC_SPECIES_QUERY_KEYS.threatenedLevels,
     queryFn: () => fetchPublicThreatenedLevels({ auth: true }),
+    enabled: !isMobileDevice,
     staleTime: 0,
     retry: 1,
   });
@@ -768,6 +772,10 @@ export default function AdminSpeciesImportPage() {
   async function handleSelectExcel(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
+    if (isMobileDevice) {
+      toast.error("Tính năng thêm nhiều loài tạm thời chỉ hỗ trợ trên máy tính.");
+      return;
+    }
     if (!file) return;
 
     setExcelParsing(true);
@@ -812,6 +820,10 @@ export default function AdminSpeciesImportPage() {
   async function handleSelectFolder(e: React.ChangeEvent<HTMLInputElement>) {
     const rawFiles = Array.from(e.target.files ?? []);
     e.target.value = "";
+    if (isMobileDevice) {
+      toast.error("Tính năng thêm nhiều loài tạm thời chỉ hỗ trợ trên máy tính.");
+      return;
+    }
     if (rawFiles.length === 0) return;
 
     const checks = await Promise.all(rawFiles.map((f) => isSupportedImageFile(f)));
@@ -891,6 +903,10 @@ export default function AdminSpeciesImportPage() {
   function startImportProcess(mode: SpeciesBatchImportMode) {
     setConfirmModalOpen(false);
     setConfirmCountdown(0);
+    if (isMobileDevice) {
+      toast.error("Tính năng thêm nhiều loài tạm thời chỉ hỗ trợ trên máy tính.");
+      return;
+    }
     const targetItems =
       mode === "matched_only" ? matchedItems : [...matchedItems, ...dataOnlyItems];
     if (targetItems.length === 0 || importMutation.isPending) return;
@@ -1000,6 +1016,60 @@ export default function AdminSpeciesImportPage() {
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isBusy]);
+
+  if (isMobileDevice && importState !== "running") {
+    return (
+      <div className="space-y-6">
+        <AdminPageHeader
+          title="Thêm nhiều loài"
+          description="Đối khớp bảng Excel và thư mục ảnh theo tên khoa học trước khi tải lên."
+          actions={
+            <Link
+              href="/admin/species"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-surface-muted"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Danh sách loài</span>
+            </Link>
+          }
+        />
+
+        <div className="mx-auto max-w-xl rounded-xl border border-border bg-background p-6 text-center shadow-2xs sm:p-8">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-surface text-foreground">
+            <Monitor className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <h2 className="mt-4 text-base font-semibold text-foreground">
+            Chỉ hỗ trợ trên máy tính
+          </h2>
+          <p className="mt-2 text-xs leading-relaxed text-foreground-muted">
+            Tính năng tải lên hàng loạt bằng file Excel và thư mục ảnh cần chọn cả
+            thư mục từ hệ thống tệp, tiêu tốn nhiều RAM trình duyệt và dễ bị ngắt
+            kết nối giữa chừng trên điện thoại. Trước mắt hệ thống tạm khóa chức
+            năng này trên thiết bị di động.
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-foreground-muted">
+            Trên điện thoại, bạn vẫn có thể vào mục{" "}
+            <strong className="text-foreground">Sinh vật biển</strong> để thêm
+            hoặc chỉnh sửa từng loài bình thường.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <Link
+              href="/admin/species"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-foreground px-4 text-xs font-semibold text-background hover:bg-foreground-secondary"
+            >
+              <span>Mở danh sách loài</span>
+            </Link>
+            <Link
+              href="/admin"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground hover:bg-surface-muted"
+            >
+              <span>Về bảng điều khiển</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

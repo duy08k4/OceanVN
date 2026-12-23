@@ -222,6 +222,7 @@ export default function CreateAccountModal({
     <AdminModal
       open={open}
       maxWidthClassName="max-w-xl"
+      onBodyScroll={() => setTooltip(null)}
       onClose={registerMutation.isPending ? () => {} : onClose}
       title="Tạo tài khoản mới"
       description="Chỉ Lead Developer và Superadmin có quyền cấp tài khoản. Tài khoản mới ở trạng thái chờ xác thực OTP 6 chữ số và bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên."
