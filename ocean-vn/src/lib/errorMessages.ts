@@ -26,6 +26,8 @@ const SERVER_ERROR_TRANSLATIONS: Record<string, string> = {
     "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
   "Invalid or expired token":
     "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  "Too many requests. Please slow down and try again shortly.":
+    "Bạn đang gửi yêu cầu quá nhanh. Vui lòng đợi ít giây rồi thử lại.",
   "Forbidden origin":
     "Yêu cầu không hợp lệ do sai nguồn truy cập. Vui lòng tải lại trang.",
   "Insufficient permissions":

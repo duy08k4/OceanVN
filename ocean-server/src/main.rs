@@ -68,9 +68,26 @@ async fn main() {
         .merge(users::controller::router())
         .split_for_parts();
 
+    let rate_limiter = middleware::rate_limit::RateLimiter::from_env();
+    let enable_api_docs = middleware::rate_limit::parse_bool_env(
+        std::env::var("ENABLE_API_DOCS").ok().as_deref(),
+        cfg!(debug_assertions),
+    );
+
     let app = router
-        .merge(keep_alive::controller::router())
-        .merge(Scalar::with_url("/scalar", api))
+        .layer(axum::middleware::from_fn_with_state(
+            rate_limiter,
+            middleware::rate_limit::rate_limit_middleware,
+        ))
+        .merge(keep_alive::controller::router());
+
+    let app = if enable_api_docs {
+        app.merge(Scalar::with_url("/scalar", api))
+    } else {
+        app
+    };
+
+    let app = app
         .layer(axum::Extension(state.clone()))
         .layer(middleware::cors::build_cors_layer())
         .with_state(state);
