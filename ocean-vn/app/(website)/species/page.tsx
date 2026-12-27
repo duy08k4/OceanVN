@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { toAbsoluteUrl } from "@/src/lib/siteUrl";
 import SpeciesPage from "@/src/screens/Species/SpeciesPage";
 import { SPECIES_TAXONOMY_RANKS } from "@/src/screens/Species/speciesHelpers";
 import type { SpeciesTaxonomyFilters } from "@/src/types";
@@ -7,6 +8,9 @@ export const metadata: Metadata = {
   title: "Dữ liệu sinh vật biển | SVBVN",
   description:
     "Tra cứu danh mục các loài sinh vật biển Việt Nam theo tên khoa học, mức độ đe dọa IUCN và bản đồ phân bố tổng quan.",
+  alternates: {
+    canonical: toAbsoluteUrl("/species"),
+  },
 };
 
 interface SpeciesPageAppProps {

@@ -2,13 +2,21 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ApiError } from "@/src/lib/apiClient";
+import { toAbsoluteImageUrl, toAbsoluteUrl } from "@/src/lib/siteUrl";
 import ActivityDetailPage from "@/src/screens/Activities/ActivityDetailPage";
 import { fetchPublicPostDetail } from "@/src/screens/Activities/service";
+import type { Post } from "@/src/types";
 
 export const dynamic = "force-dynamic";
 
 interface ActivityDetailRouteProps {
   params: Promise<{ id: string }>;
+}
+
+function getPrimaryPostImage(post: Post): string | undefined {
+  const asset =
+    post.assets.find((item) => item.is_primary) ?? post.assets[0] ?? null;
+  return toAbsoluteImageUrl(asset?.url);
 }
 
 const getCachedPostDetail = cache(async (id: string) => {
@@ -37,11 +45,35 @@ export async function generateMetadata({
     };
   }
 
+  const { post } = detail;
+  const description =
+    post.description ??
+    "Chi tiết hoạt động, tin tức và dự án bảo tồn sinh vật biển Việt Nam.";
+  const canonicalUrl = toAbsoluteUrl(`/activities/${post.id}`);
+  const coverImage = getPrimaryPostImage(post);
+  const publishedTime = post.published_at ?? post.created_at;
+
   return {
-    title: `${detail.post.title} | SVBVN`,
-    description:
-      detail.post.description ??
-      "Chi tiết hoạt động, tin tức và dự án bảo tồn sinh vật biển Việt Nam.",
+    title: `${post.title} | SVBVN`,
+    description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
+    openGraph: {
+      title: `${post.title} | SVBVN`,
+      description,
+      url: canonicalUrl,
+      type: "article",
+      publishedTime,
+      modifiedTime: post.updated_at,
+      images: coverImage ? [{ url: coverImage }] : undefined,
+    },
+    twitter: {
+      card: coverImage ? "summary_large_image" : "summary",
+      title: `${post.title} | SVBVN`,
+      description,
+      images: coverImage ? [coverImage] : undefined,
+    },
   };
 }
 
@@ -62,10 +94,73 @@ export default async function AppActivityDetailPage({
     notFound();
   }
 
+  const { post } = detail;
+  const canonicalUrl = toAbsoluteUrl(`/activities/${post.id}`);
+  const coverImage = getPrimaryPostImage(post);
+  const logoUrl = toAbsoluteImageUrl("/OceanVN.png");
+
+  const structuredData = [
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: post.title,
+      description:
+        post.description ??
+        "Chi tiết hoạt động, tin tức và dự án bảo tồn sinh vật biển Việt Nam.",
+      mainEntityOfPage: canonicalUrl,
+      datePublished: post.published_at ?? post.created_at,
+      dateModified: post.updated_at,
+      ...(coverImage ? { image: [coverImage] } : {}),
+      author: {
+        "@type": "Organization",
+        name: post.source_author?.trim() || "Sinh vật biển Việt Nam (SVBVN)",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Sinh vật biển Việt Nam (SVBVN)",
+        ...(logoUrl
+          ? { logo: { "@type": "ImageObject", url: logoUrl } }
+          : {}),
+      },
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: "Trang chủ",
+          item: toAbsoluteUrl("/"),
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: "Hoạt động & Tin tức",
+          item: toAbsoluteUrl("/activities"),
+        },
+        {
+          "@type": "ListItem",
+          position: 3,
+          name: post.title,
+          item: canonicalUrl,
+        },
+      ],
+    },
+  ];
+
   return (
-    <ActivityDetailPage
-      post={detail.post}
-      relatedPosts={detail.related_posts}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+        }}
+      />
+      <ActivityDetailPage
+        post={post}
+        relatedPosts={detail.related_posts}
+      />
+    </>
   );
 }

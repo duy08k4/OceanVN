@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import AppQueryProvider from "@/src/components/AppQueryProvider";
+import { getMetadataBase } from "@/src/lib/siteUrl";
 import "./globals.css";
 
 const inter = Inter({
@@ -15,10 +16,33 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const DEFAULT_TITLE = "Sinh Vật Biển Việt Nam";
+const DEFAULT_DESCRIPTION =
+  "Nền tảng cung cấp dữ liệu mở miễn phí về sinh vật biển Việt Nam dành cho cộng đồng và nghiên cứu khoa học.";
+
 export const metadata: Metadata = {
-  title: "Sinh Vật Biển Việt Nam",
-  description:
-    "Nền tảng cung cấp dữ liệu mở miễn phí về sinh vật biển Việt Nam dành cho cộng đồng và nghiên cứu khoa học.",
+  metadataBase: getMetadataBase(),
+  title: DEFAULT_TITLE,
+  description: DEFAULT_DESCRIPTION,
+  openGraph: {
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    siteName: "SVBVN — Sinh Vật Biển Việt Nam",
+    locale: "vi_VN",
+    type: "website",
+    images: [
+      {
+        url: "/OceanVN.png",
+        alt: "Logo SVBVN — Sinh vật biển Việt Nam",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: ["/OceanVN.png"],
+  },
   icons: {
     icon: [{ url: "/OceanVN.png", type: "image/png" }],
     shortcut: ["/OceanVN.png"],

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { THREATENED_SPECIES_LEVELS } from "@/src/config";
 import { ApiError } from "@/src/lib/apiClient";
+import { toAbsoluteUrl } from "@/src/lib/siteUrl";
 import SpeciesDetailPage from "@/src/screens/Species/SpeciesDetailPage";
 import {
   fetchPublicSpeciesDetail,
@@ -85,11 +86,12 @@ export async function generateMetadata({
       "SVBVN",
     ].filter(Boolean),
     alternates: {
-      canonical: `/species/${species.id}`,
+      canonical: toAbsoluteUrl(`/species/${species.id}`),
     },
     openGraph: {
       title: `${titlePrefix} | SVBVN`,
       description,
+      url: toAbsoluteUrl(`/species/${species.id}`),
       type: "article",
       images: primaryThumb ? [{ url: primaryThumb.thumbnail }] : undefined,
     },
@@ -177,7 +179,7 @@ export default async function SpeciesDetailRoute({
           value: `${coord.latitude}, ${coord.longitude}`,
         })),
       ],
-      mainEntityOfPage: `/species/${species.id}`,
+      mainEntityOfPage: toAbsoluteUrl(`/species/${species.id}`),
       ...(species.updated_at ? { dateModified: species.updated_at } : {}),
     },
     {
@@ -188,19 +190,19 @@ export default async function SpeciesDetailRoute({
           "@type": "ListItem",
           position: 1,
           name: "Trang chủ",
-          item: "/",
+          item: toAbsoluteUrl("/"),
         },
         {
           "@type": "ListItem",
           position: 2,
           name: "Dữ liệu sinh vật",
-          item: "/species",
+          item: toAbsoluteUrl("/species"),
         },
         {
           "@type": "ListItem",
           position: 3,
           name: scientificName,
-          item: `/species/${species.id}`,
+          item: toAbsoluteUrl(`/species/${species.id}`),
         },
       ],
     },
