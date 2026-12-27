@@ -24,6 +24,9 @@ export const metadata: Metadata = {
   metadataBase: getMetadataBase(),
   title: DEFAULT_TITLE,
   description: DEFAULT_DESCRIPTION,
+  verification: {
+    google: "NFV9G6dcM33MB15CLOyqsIG8lN2tLYqZJD84Iv-FmWY",
+  },
   openGraph: {
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
